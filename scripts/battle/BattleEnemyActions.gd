@@ -54,7 +54,7 @@ func _enemy_turn(e: Dictionary, slot := 0, last := true) -> void:
 	at.tween_property(aura, "modulate:a", 0.6, 0.3)
 	at.tween_property(aura, "modulate:a", 0.0, 0.2)
 	at.tween_callback(aura.queue_free)
-	# Ausholen und Vorschnellen der Figur selbst (siehe RigFactory.MON_ANIMS) —
+	# Ausholen und Vorschnellen der Figur selbst (Tweens in BattleFx/BattleEnemyActions) —
 	# der Tween darunter bewegt zusätzlich den ganzen Sprite.
 	_epose(e, "attack", 0.70)
 	var windup := create_tween()

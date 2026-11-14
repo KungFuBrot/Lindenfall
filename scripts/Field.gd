@@ -5,33 +5,19 @@ extends Node2D
 
 const TILE := 16
 const STEP_TIME := 0.18
-# DTII-Feldfiguren sind 16x28: horizontal in der 16er-Kachel zentrieren (x-2)
-# und so anheben, dass die Füße auf dem Kachelboden stehen (y -(28-16)).
-# Die Rig-Figuren sind 32x56. Seit sie erwachsene Proportionen haben (kleiner
-# Kopf, längere Beine), wurden sie auf Maßstab 0.5 zu klein zum Erkennen —
-# jetzt etwas größer, gut anderthalb Kacheln hoch wie in klassischen JRPGs.
-# Der Versatz wird aus dem Maßstab abgeleitet, damit die Füße unabhängig davon
-# auf dem Kachelboden stehen und die Figur mittig über der Kachel sitzt.
-# (Variable statt Konstante: im LPC-Gelände gilt ein anderer, pixelgenauer
-# Maßstab — siehe _ready.)
-var FIELD_CHAR_SCALE: float = 0.42 / RigFactory.BAKE
-# Halbe Sprite-Breite und volle Höhe der gebackenen Figur — daraus ergibt sich
-# der Versatz, damit die Füße auf dem Kachelboden stehen und die Figur mittig
-# über der Kachel sitzt, unabhängig vom Maßstab.
-const SPR_HALF_W := RigFactory.HERO_W * RigFactory.BAKE / 2.0
-const SPR_H := RigFactory.HERO_H * RigFactory.BAKE
-## Waagerecht die KACHELMITTE (TILE/2), nicht 6 px — mit dem alten Wert stand
-## jede Figur zwei Pixel links neben der Mitte und damit sichtbar auf der
-## Kachelkante statt im Feld.
-var CHAR_OFFSET := Vector2.ZERO  # wird in _ready aus dem Maßstab berechnet
+# Maßstab der Figuren im Feld: die LPC-Zellen liegen doppelt groß vor (128 px).
+# 0.25 ergibt bei 4-facher Kamera ein Blattpixel je Bildschirmpixel — ein
+# Kunstpixel sind damit zwei Bildschirmpixel, genau wie im Kampf.
+const FIELD_CHAR_SCALE := 0.25
+# Ersatz-Versatz für eine Figur ohne Textur; sonst rechnet _char_offset ihn
+# aus der Textur.
+const CHAR_OFFSET := Vector2(TILE * 0.5 / FIELD_CHAR_SCALE - 64.0, 16.0 / FIELD_CHAR_SCALE - 128.0)
 
-# Verkleinerung des thronenden Bosses auf der Karte.
-var FIELD_BOSS_SCALE: float = 0.30 / RigFactory.BAKE
+# Maßstab des thronenden Bosses auf der Karte.
+const FIELD_BOSS_SCALE := 0.25
 
-## LPC-Gelände (Stufe 4): Kacheln, Bäume und Häuser aus dem LPC-Basisset,
-## Kamera 4-fach, Figuren im Maßstab 0.25 — ein Kunstpixel sind dann überall
-## genau zwei Bildschirmpixel. Abschaltbar über GameState.terrain_preview.
-var lpc_ground := false
+## LPC-Gelände: Kacheln, Bäume und Häuser aus dem LPC-Basisset, Kamera 4-fach
+## (siehe scripts/sprites/LpcTerrain.gd).
 var _lpc_water_mat: ShaderMaterial
 var _lpc_canopies: Array = []  # [{top, rect, base_y}] — Kronen, die vor der Gruppe durchscheinen
 # Zeichen, an die ein Weg optisch anschließt (Türen, Portale, Brücken).
@@ -116,34 +102,15 @@ const LIGHTING := {
 		"wall_prop": "crystal", "light": Color(0.70, 0.78, 0.90)},
 }
 
-# Kacheln, die einen Kontaktschatten auf den Boden darunter werfen.
-const SOLID_ABOVE := ["t", "m", "R", "W", "D", "#", "I", "Y"]
-
-# Zeichen, die als Objekt AUF dem Grundgelände stehen (siehe _terrain_at).
-# Berge fehlen hier bewusst: sie sind selbst Gelände und bekommen dadurch
-# ausgefranste Felskanten statt einer Quadratmauer.
-const OBJECT_CHARS := ["t", "R", "W", "D", "b", "#", "I", "Y", "N",
-	"T", "C", "F", "H", "V", "X"]
-# Portale, die im Gebirge liegen statt auf der Wiese.
-const OBJECT_GROUND := {"C": "mount", "F": "mount"}
 # Dungeonwände — bekommen Front/Krone/Masse je nach Lage (siehe _wall_variant).
 const WALL_CHARS := ["#", "I", "Y", "N"]
-# Nachbarreihenfolge für die Übergangs-Bitmaske: im Uhrzeigersinn ab Norden.
-const NEIGHBOR_DIRS := [Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1),
-	Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1)]
 
 func _ready() -> void:
 	add_child(Fx.glow_environment())
 	map = MapData.get_map(map_id)
-	lpc_ground = GameState.terrain_preview and LpcMock.active() and LpcTerrain.available()
-	if lpc_ground:
-		FIELD_CHAR_SCALE = 0.25
-		FIELD_BOSS_SCALE = 0.25
-		# Figuren, Bäume und Häuser teilen sich eine Zeichenebene und werden
-		# nach ihrer y-Lage sortiert: wer weiter unten steht, verdeckt.
-		y_sort_enabled = true
-	CHAR_OFFSET = Vector2(TILE * 0.5 / FIELD_CHAR_SCALE - SPR_HALF_W,
-		16.0 / FIELD_CHAR_SCALE - SPR_H)
+	# Figuren, Bäume und Häuser teilen sich eine Zeichenebene und werden nach
+	# ihrer y-Lage sortiert: wer weiter unten steht, verdeckt.
+	y_sort_enabled = true
 	_build_tiles()
 	_spawn_npcs()
 	_spawn_party()
@@ -386,107 +353,14 @@ func _add_cloud_shadows() -> void:
 		tw.tween_property(cl, "position:x", cl.position.x, dur) \
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-func _build_tiles() -> void:
-	if lpc_ground:
-		_build_tiles_lpc()
-		return
-	var rows: Array = map["rows"]
-	for y in rows.size():
-		var row: String = rows[y]
-		for x in row.length():
-			var terr := _terrain_at(x, y)
-			var s := Sprite2D.new()
-			s.texture = SpriteFactory.tile_at(terr, x, y)
-			s.centered = false
-			s.position = Vector2(x * TILE, y * TILE)
-			if terr == "water":
-				s.material = Fx.water_material()  # sanftes Wogen + Glanzlichter
-				water_tiles.append(s)
-			add_child(s)
-			_add_ground_patch(x, y, terr)
-			_add_terrain_edges(x, y, terr)
-			var ch := row[x]
-			if OBJECT_CHARS.has(ch):
-				_place_map_object(ch, x, y)
-	_add_tile_details()
-	_add_plague_signs()
-
-## Gelände unter einer Kartenposition. Bäume, Berge, Häuser, Wände und
-## Portalsymbole sind Objekte, die auf dem Grundgelände der Karte STEHEN —
-## dadurch laufen Gras, Ufer und Wege ununterbrochen darunter hindurch,
-## statt an jeder Blockkante hart abzubrechen.
-func _terrain_at(x: int, y: int) -> String:
-	var rows: Array = map["rows"]
-	if y < 0 or y >= rows.size():
-		return ""
-	var row: String = rows[y]
-	if x < 0 or x >= row.length():
-		return ""
-	var ch := row[x]
-	if ch == "b":
-		return "water"  # die Brücke steht im Fluss
-	if OBJECT_GROUND.has(ch):
-		return OBJECT_GROUND[ch]
-	if OBJECT_CHARS.has(ch):
-		return map.get("ground", "grass")
-	return MapData.TILE_FOR_CHAR[ch]
-
-## Unregelmäßige Flecken auf etwa jeder fünften Boden-Kachel. Sie brechen die
-## Wiederholung der wenigen Grundkacheln auf — ohne sie erkennt man auf großen
-## Flächen sofort das Raster.
-func _add_ground_patch(x: int, y: int, terr: String) -> void:
-	if not SpriteFactory.PATCH_TINTS.has(terr):
-		return
-	var h := ((x * 92837111) ^ (y * 689287499)) & 0x7fffffff
-	if h % 5 != 0:
-		return
-	var s := Sprite2D.new()
-	s.texture = SpriteFactory.ground_patch(terr, (h / 5) % 12)
-	s.centered = false
-	s.position = Vector2(x * TILE, y * TILE)
-	add_child(s)
-
-## Übergänge: jedes höherrangige Nachbargelände greift in diese Kachel hinein
-## (Ufer, Wegränder). Ohne das stoßen Gras/Weg/Wasser mit Linealkanten
-## aneinander und die Karte wirkt wie ein Tabellenblatt.
-func _add_terrain_edges(x: int, y: int, terr: String) -> void:
-	var rank: int = SpriteFactory.TERRAIN_RANK.get(terr, -1)
-	if rank < 0:
-		return
-	var masks := {}
-	for i in NEIGHBOR_DIRS.size():
-		var d: Vector2i = NEIGHBOR_DIRS[i]
-		var nt := _terrain_at(x + d.x, y + d.y)
-		if SpriteFactory.TERRAIN_RANK.get(nt, -1) > rank:
-			masks[nt] = int(masks.get(nt, 0)) | (1 << i)
-	var kinds: Array = masks.keys()
-	kinds.sort_custom(func(a: String, b: String) -> bool:
-		return SpriteFactory.TERRAIN_RANK[a] < SpriteFactory.TERRAIN_RANK[b])
-	for k: String in kinds:
-		var ov := Sprite2D.new()
-		ov.texture = SpriteFactory.edge_overlay(k, terr, masks[k], x, y)
-		ov.centered = false
-		ov.position = Vector2(x * TILE, y * TILE)
-		add_child(ov)
-
-## Objekt auf dem Grundgelände: Baum, Berg, Hauswand, Portalsymbol, Dungeonwand.
+## Objekte, die noch ihr altes Symbol tragen (Brücke, Riss zur Leere,
+## Dungeon-Ausgang) — siehe LPC_KEEP_OBJECTS.
 func _place_map_object(ch: String, x: int, y: int) -> void:
-	if ch == "t":
-		_place_tree(x, y)
-		return
 	var s := Sprite2D.new()
 	s.texture = SpriteFactory.tile_at(_wall_variant(ch, x, y), x, y)
 	s.centered = false
 	s.position = Vector2(x * TILE, y * TILE)
 	s.z_index = 2
-	# Häuser standen auf einer einzigen Kachel und waren auf der Überlandkarte
-	# kaum als Gebäude zu erkennen. Dach und Wand wachsen deshalb nach OBEN aus
-	# ihrer Kachel heraus — die Grundfläche (und damit das Begehbare) bleibt
-	# unverändert, das Haus wirkt aber anderthalb Kacheln hoch.
-	if ch == "R" or ch == "W":
-		s.scale = Vector2(1.0, 1.7)
-		s.position.y -= TILE * 0.7
-		s.z_index = 3
 	add_child(s)
 
 ## Dungeonwände dreistufig statt überall dieselbe Ziegelfläche: die Reihe am
@@ -512,75 +386,6 @@ func _char_at(x: int, y: int) -> String:
 		return ""
 	return row[x]
 
-## Baum als 16x48-Säule: Krone ragt zwei Kacheln nach oben, Fuß steht auf der
-## eigenen Kachel. Weil die Reihen von oben nach unten gebaut werden,
-## überdecken vordere Bäume automatisch die dahinterliegenden.
-func _place_tree(x: int, y: int) -> void:
-	var n := _tile_noise(x, y)
-	var s := Sprite2D.new()
-	s.texture = SpriteFactory.tree_tex(int(n * 977.0))
-	s.centered = false
-	s.position = Vector2(x * TILE, y * TILE + TILE - SpriteFactory.TREE_H)
-	s.z_index = 3
-	add_child(s)
-	var sh := Sprite2D.new()
-	sh.texture = SpriteFactory.shadow(7, 3)
-	sh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sh.position = Vector2(x * TILE + 8, y * TILE + 13)
-	sh.z_index = 1
-	add_child(sh)
-
-## Detailschicht über den Kacheln: Kontaktschatten unter massiven Kacheln
-## (verankert Wände und Bäume am Boden) plus gestreute Requisiten.
-func _add_tile_details() -> void:
-	var rows: Array = map["rows"]
-	var shade := 0.5 if LIGHTING.has(map_id) else 0.3
-	for y in rows.size():
-		var row: String = rows[y]
-		for x in row.length():
-			var ch := row[x]
-			if MapData.WALKABLE.has(ch) and y > 0 and SOLID_ABOVE.has((rows[y - 1] as String)[x]):
-				var sh := Sprite2D.new()
-				sh.texture = SpriteFactory.gradient(16, 10, Color(0, 0, 0, shade), Color(0, 0, 0, 0))
-				sh.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-				sh.centered = false
-				sh.position = Vector2(x * TILE, y * TILE)
-				sh.z_index = 1
-				add_child(sh)
-			var n := _tile_noise(x, y)
-			match ch:
-				"g":
-					if n < 0.09:
-						_place_prop("flower%d" % (int(n * 1000.0) % 4), x, y, n)
-					elif n < 0.18:
-						_place_prop("tuft", x, y, n)
-				"f":
-					# Schlotwerk: Risse, Giftfässer, Schlammpfützen, Mutantenpilze
-					if n < 0.05:
-						_place_prop("pebble", x, y, n)
-					elif n < 0.09:
-						_place_prop("crack", x, y, n)
-					elif n < 0.115:
-						_place_prop("barrel", x, y, n)
-					elif n < 0.14:
-						_place_prop("sludge", x, y, n)
-					elif n > 0.975:
-						_place_mushroom(x, y)
-				"i":
-					# Konzernturm: Münzhaufen und Frachtkisten
-					if n < 0.05:
-						_place_prop("coins", x, y, n)
-					elif n < 0.08:
-						_place_prop("crate", x, y, n)
-				"y":
-					# Hassfestung: Risse, Schutt, Knochen
-					if n < 0.05:
-						_place_prop("crack", x, y, n)
-					elif n < 0.08:
-						_place_prop("pebble", x, y, n)
-					elif n < 0.105:
-						_place_prop("bones", x, y, n)
-
 func _tile_noise(x: int, y: int) -> float:
 	return fposmod(sin(float(x) * 12.9898 + float(y) * 78.233) * 43758.5453, 1.0)
 
@@ -594,27 +399,6 @@ func _place_prop(kind: String, x: int, y: int, n: float) -> void:
 	s.position = Vector2(x * TILE + ox, y * TILE + oy)
 	s.z_index = 1
 	add_child(s)
-
-## Leuchtpilz mit additivem Schein — kleine Lichtinseln im dunklen Dungeon.
-func _place_mushroom(x: int, y: int) -> void:
-	var s := Sprite2D.new()
-	s.texture = SpriteFactory.prop("mushroom")
-	s.centered = false
-	s.position = Vector2(x * TILE + 4, y * TILE + 7)
-	s.z_index = 1
-	add_child(s)
-	var halo := Sprite2D.new()
-	halo.texture = SpriteFactory.circle(9, Color(0.70, 0.45, 1.0, 0.40))
-	halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	halo.material = _additive()
-	halo.position = Vector2(x * TILE + 7, y * TILE + 10)
-	halo.z_index = 2
-	add_child(halo)
-	var tw := halo.create_tween().set_loops()
-	tw.tween_property(halo, "modulate:a", 0.55, 1.3) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(halo, "modulate:a", 1.0, 1.3) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 ## ---------- Plagen-Spuren (Story-Schicht) ----------
 ## Sichtbare Zeichen der drei Plagen in Dorf und Überwelt: vergiftetes Wasser,
@@ -836,7 +620,7 @@ func _spawn_npcs() -> void:
 		s.centered = false
 		s.offset = _char_offset(s.texture)
 		s.scale = Vector2(FIELD_CHAR_SCALE, FIELD_CHAR_SCALE)
-		s.position = Vector2(npc["pos"].x * TILE + (0 if lpc_ground else 2), npc["pos"].y * TILE)
+		s.position = Vector2(npc["pos"].x * TILE, npc["pos"].y * TILE)
 		s.z_index = 5
 		add_child(s)
 		_attach_drop_shadow(s)
@@ -913,35 +697,34 @@ func _spawn_party() -> void:
 	player.centered = false
 	player.offset = _char_offset(player.texture)
 	player.scale = Vector2(FIELD_CHAR_SCALE, FIELD_CHAR_SCALE)
-	player.z_index = 5 if lpc_ground else 10
+	player.z_index = 5
 	add_child(player)
 	_attach_drop_shadow(player)
 	follower = Sprite2D.new()
 	follower.centered = false
 	follower.offset = _char_offset(follower.texture)
 	follower.scale = Vector2(FIELD_CHAR_SCALE, FIELD_CHAR_SCALE)
-	follower.z_index = 5 if lpc_ground else 9
+	follower.z_index = 5
 	add_child(follower)
 	_attach_drop_shadow(follower)
 	follower2 = Sprite2D.new()
 	follower2.centered = false
 	follower2.offset = _char_offset(follower2.texture)
 	follower2.scale = Vector2(FIELD_CHAR_SCALE, FIELD_CHAR_SCALE)
-	follower2.z_index = 5 if lpc_ground else 8
+	follower2.z_index = 5
 	add_child(follower2)
 	_attach_drop_shadow(follower2)
 	player.position = _tile_pos(player_tile)
 	follower.position = _tile_pos(follower_tile)
 	follower2.position = _tile_pos(follower2_tile)
 	_update_sprites()
-	if lpc_ground:
-		# Bei gleicher y-Lage entscheidet die Reihenfolge der Knoten: die
-		# Heldin soll vor ihren Begleitern stehen, wenn alle auf einem Feld sind.
-		move_child(follower, get_child_count() - 1)
-		move_child(player, get_child_count() - 1)
+	# Bei gleicher y-Lage entscheidet die Reihenfolge der Knoten: die Heldin
+	# soll vor ihren Begleitern stehen, wenn alle auf einem Feld sind.
+	move_child(follower, get_child_count() - 1)
+	move_child(player, get_child_count() - 1)
 
 	camera = Camera2D.new()
-	camera.zoom = Vector2(4, 4) if lpc_ground else Vector2(3, 3)
+	camera.zoom = Vector2(4, 4)
 	var rows: Array = map["rows"]
 	camera.limit_left = 0
 	camera.limit_top = 0
@@ -954,7 +737,7 @@ func _spawn_party() -> void:
 	camera.make_current()
 
 func _tile_pos(t: Vector2i) -> Vector2:
-	return Vector2(t.x * TILE + (0 if lpc_ground else 2), t.y * TILE)
+	return Vector2(t.x * TILE, t.y * TILE)
 
 ## Weicher Bodenschatten unter einer 12x16-Figur (verankert sie optisch).
 func _attach_drop_shadow(s: Sprite2D) -> void:
@@ -994,16 +777,6 @@ func _step_dust(pos: Vector2) -> void:
 	var tw := create_tween()
 	tw.tween_interval(0.8)
 	tw.tween_callback(p.queue_free)
-
-## Abfedern beim Aufkommen: kurz stauchen, dann zurück. Zwei Prozent reichen —
-## mehr wirkt wie Gummi.
-func _step_squash(s: Sprite2D) -> void:
-	var base := Vector2(FIELD_CHAR_SCALE, FIELD_CHAR_SCALE)
-	var tw := s.create_tween()
-	tw.tween_property(s, "scale", base * Vector2(1.07, 0.93), STEP_TIME * 0.35) \
-		.set_trans(Tween.TRANS_SINE)
-	tw.tween_property(s, "scale", base, STEP_TIME * 0.65) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 ## Derselbe Versatz wie CHAR_OFFSET, aber aus der Textur gerechnet statt aus den
 ## Rig-Konstanten. Noetig, seit Figuren auch aus anderen Quellen kommen koennen
@@ -1046,19 +819,14 @@ func _update_sprites() -> void:
 	follower2.flip_h = fd2n == "side" and fd2.x < 0
 
 func _process(delta: float) -> void:
-	if lpc_ground:
-		_lpc_fade_canopies(delta)
-	# Weiterlaufende Idle-/Lauf-Animation (4 Frames, ~7 fps).
+	_lpc_fade_canopies(delta)
+	# Das Gehen taktet passend zur Schrittweite (sonst gleiten die Füße über
+	# den Boden), das Atmen im Stand dagegen ganz ruhig.
 	anim_accum += delta
-	# Im LPC-Gelände taktet das Gehen passend zur Schrittweite (sonst gleiten
-	# die Füße über den Boden), das Atmen im Stand dagegen ganz ruhig.
-	var tick := 0.14
-	if lpc_ground:
-		tick = 0.075 if moving else 0.5
+	var tick := 0.075 if moving else 0.5
 	if anim_accum >= tick:
 		anim_accum = 0.0
-		if lpc_ground:
-			_npcs_face_player()
+		_npcs_face_player()
 		# 18 = gemeinsames Vielfaches von Gehen (9 Bilder) und Stehen (2 Bilder)
 		# der LPC-Blaetter; mit 16 sprang der Gehzyklus beim Umlauf.
 		anim_frame = (anim_frame + 1) % 18
@@ -1108,8 +876,6 @@ func _try_step(dir: Vector2i) -> void:
 	_update_sprites()
 	AudioManager.play_sfx("step")
 	_step_dust(_tile_pos(old) + Vector2(8, 15))
-	if not lpc_ground:
-		_step_squash(player)  # die LPC-Gehbilder federn selbst
 	# Die Kamera schaut ein Stück in Laufrichtung voraus, statt starr auf der
 	# Figur zu kleben — das nimmt der Bewegung die Steifheit.
 	if is_instance_valid(camera):
@@ -1346,7 +1112,7 @@ func _close_shop() -> void:
 
 ## ---------- LPC-Gelände (Stufe 4) ----------
 
-func _build_tiles_lpc() -> void:
+func _build_tiles() -> void:
 	var rows: Array = map["rows"]
 	var outdoor: bool = map.get("ground", "grass") == "grass"
 	for y in rows.size():

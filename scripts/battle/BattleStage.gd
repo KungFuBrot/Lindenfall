@@ -91,7 +91,6 @@ func _palette_raw() -> Dictionary:
 				"fg": Color(0.02, 0.04, 0.02), "ambient": Color(0.60, 0.68, 0.58),
 			}
 
-
 ## Kulissen-Silhouette je Schauplatz. Vorher standen überall dieselben
 ## Dreiecke — dadurch sahen alle vier Arenen gleich aus und die Kulisse las
 ## sich als Farbverlauf. Grundlinie ist y = 0, die Form wächst nach oben.
@@ -218,10 +217,10 @@ func _build_scene() -> void:
 	bg.scale = Vector2(1200.0 / 8, 700.0 / 64)
 	bg.z_index = -20
 	add_child(bg)
-	# Neue Kulisse (Stufe 3): gemalte Mehrebenen-Hintergründe mit echtem
-	# Parallax. Abschaltbar im Titelmenü (GameState.backdrop_preview); Die Leere
-	# bleibt prozedural.
-	var new_backdrop: bool = GameState.backdrop_preview and BACKDROPS.has(arena_theme)
+	# Gemalte Mehrebenen-Hintergründe mit echtem Parallax, wo es welche gibt
+	# (BACKDROPS). Die Leere hat keine — sie behält die prozedurale Kulisse
+	# aus Felswand, Silhouetten und Himmel.
+	var new_backdrop: bool = BACKDROPS.has(arena_theme)
 	var keep_sil: Array = BACKDROPS[arena_theme].get("silhouettes", []) if new_backdrop else []
 	# Felswand mit echter Struktur hinter den Silhouetten: FastNoiseLite-FBM
 	# statt flachem Verlauf — die Fackeln haben damit etwas zu beleuchten.
@@ -350,7 +349,7 @@ func _build_scene() -> void:
 		# Einheitlicher Maßstab für alle Kampffiguren: die Leinwand des Rigs
 		# wächst mit der Figur, nicht die Vergrößerung. Dadurch ist ein Pixel
 		# bei Held, Monster und Boss gleich groß.
-		var hscale := RigFactory.BATTLE_SCALE
+		var hscale := LpcSprites.BATTLE_SCALE
 		s.scale = Vector2(hscale, hscale)
 		# Kanonische Größe festhalten: alle Squash-/Pose-Tweens lesen sie von
 		# hier statt von s.scale — sonst friert ein überlappender Tween einen
@@ -457,29 +456,6 @@ func _attach_shadow(s: Sprite2D, rx: int, ry: int, foot_y: float) -> void:
 	sh.z_index = -1
 	sh.show_behind_parent = true
 	s.add_child(sh)
-
-## Waffe des Helden als Overlay in die (linke, zum Gegner gewandte) Hand.
-## Liefert das Waffen-Sprite zurück, damit Angriffe es schwingen können.
-func _attach_weapon(s: Sprite2D, hero_id: String) -> Sprite2D:
-	var tex := SpriteFactory.hero_weapon(hero_id)
-	if tex == null:
-		return null
-	var w := Sprite2D.new()
-	w.texture = tex
-	# Der Held ist flip_h → die Waffenhand liegt bildlinks. Der Griff (unteres
-	# Textur-Ende) wird per offset zum Drehpunkt: die Waffe schwingt um die
-	# Faust statt um die Klingenmitte.
-	w.offset = Vector2(0, -tex.get_height() * 0.5 + 3.0)
-	var grip: Dictionary = WEAPON_GRIP.get(hero_id, {"pos": Vector2(-7, 3), "rest": WEAPON_REST})
-	w.position = grip["pos"]
-	w.rotation = grip["rest"]
-	w.set_meta("rest", grip["rest"])
-	w.set_meta("grip_x", (grip["pos"] as Vector2).x)
-	var ws: float = grip.get("wscale", 0.85)  # Milos Stab z. B. etwas kleiner
-	w.scale = Vector2(ws, ws)
-	w.z_index = 1
-	s.add_child(w)
-	return w
 
 ## Additiver Lichtkreis unter dem Kämpfer — hebt ihn wie ein Spot hervor.
 func _attach_glow_pool(s: Sprite2D, foot_y: float, color: Color) -> void:
@@ -936,7 +912,7 @@ func _start_idle_animations() -> void:
 					h["tick"] = int(h.get("tick", 0)) + 1
 					if int(h["tick"]) % 3 != 0:
 						return
-				h["frame"] = (h["frame"] + 1) % RigFactory.anim_frames(h["anim"], h["data"]["id"])
+				h["frame"] = (h["frame"] + 1) % LpcSprites.anim_frames(h["anim"], h["data"]["id"])
 				_hero_tex(h, h["anim"], h["frame"]))
 	# Drohgebärde: alle paar Sekunden richtet sich eine wartende Kreatur auf
 	# und lehnt sich vor. Sonst steht die Gegnerseite zwischen den Zügen nur
@@ -1205,7 +1181,7 @@ func _start_enemy_ticker(e: Dictionary) -> void:
 			e["tick"] = int(e.get("tick", 0)) + 1
 			if int(e["tick"]) % 3 != 0:
 				return
-		e["frame"] = (e["frame"] + 1) % RigFactory.mon_frames(anim, e["id"])
+		e["frame"] = (e["frame"] + 1) % LpcSprites.mon_frames(anim, e["id"])
 		var tex := SpriteFactory.enemy_frame(e["id"], e["frame"], anim)
 		(e["sprite"] as Sprite2D).texture = tex
 		if is_instance_valid(e["refl"]):
@@ -1233,12 +1209,12 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 	# Derselbe Maßstab wie bei den Helden: die Größe steckt in der Leinwand
 	# des Rigs (Monster 52x52, Boss 112x128), nicht in der Vergrößerung —
 	# nur so ist ein Pixel bei allen Figuren gleich groß.
-	s.scale = Vector2(RigFactory.BATTLE_SCALE, RigFactory.BATTLE_SCALE)
+	s.scale = Vector2(LpcSprites.BATTLE_SCALE, LpcSprites.BATTLE_SCALE)
 	s.set_meta("base_scale", s.scale)
 	s.position = home - Vector2(500, 0)
 	var um := Fx.unit_material(_rim_color())
 	# Gegner mit nur einem Bild atmen über den Shader (Oberkörper sinkt im Takt).
-	if LpcMock.active() and LpcMock.monster_frames(def["sprite"]) == 1:
+	if LpcSprites.monster_frames(def["sprite"]) == 1:
 		um.set_shader_parameter("breathe", 1.0)
 		um.set_shader_parameter("rate", randf_range(0.32, 0.46))
 		um.set_shader_parameter("phase", randf())

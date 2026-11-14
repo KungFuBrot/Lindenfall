@@ -7,8 +7,9 @@ LPC-Blättern (`assets/lpc/`), Kacheln und Partikel aus DTII und Kenney.
 
 **Abgeschlossen (2026-11-13):** Optik-Aufwertung und fordernde Bosse in den
 Stufen 0–7, siehe `docs/optik-und-bosse-plan.md` (Stand, Messwerte und offene
-Reste stehen dort ganz oben). Der alte Look bleibt über drei Schalter im
-Titelmenü erreichbar (LPC-Figuren, gemalte Kulissen, LPC-Gelände).
+Reste stehen dort ganz oben). Am 2026-11-14 wurden die Schalter für den alten
+Look samt Rückfallcode entfernt (RigFactory, 3D-Pipeline `proto/`,
+`assets/rig3d`, altes 16-px-Feldgelände) — es gibt nur noch den neuen Look.
 
 ## Konventionen
 
@@ -19,8 +20,8 @@ Titelmenü erreichbar (LPC-Figuren, gemalte Kulissen, LPC-Gelände).
   Credits-Bildschirm (`Title.gd`); bei CC-BY-SA jede*n Autor*in namentlich.
 - ACHTUNG Grafikstil: Stil-Umbauten nur nach In-Game-Mock und Freigabe
   (mehrere Anläufe wurden abgelehnt, siehe `docs/ki-grafikstil-plan.md`).
-  Der LPC-Figurenstil ist freigegeben und bleibt; große Umbauten laufen zuerst
-  hinter einem Menüschalter (Muster: `GameState.lpc_preview`).
+  Der LPC-Figurenstil ist freigegeben und bleibt. Große Umbauten zuerst als
+  Vorher/Nachher-Bilder zeigen (`SHOT` + `tools/compare_shots.gd`).
 
 ## Dateikarte — gezielt lesen statt alles laden
 
@@ -90,8 +91,8 @@ Je Arena-Thema eine Liste gemalter Ebenen aus `assets/backdrops/` (CC0, Luis
 Zuno). `_build_backdrop` kachelt sie über die Bildbreite,
 `Fx.backdrop_material` färbt sie per Farbleiter auf das Thema um (`keep`,
 `depth`, `gain` je Ebene), `_process` führt sie als Parallax der Kamera
-nach. Abschaltbar über `GameState.backdrop_preview` (dann die alte
-Polygon-Kulisse); „void" hat keine Ebenen und bleibt prozedural. Bilder immer
+nach. „void" hat keine Ebenen und behält die prozedurale Kulisse
+(Felswand, Silhouetten, Himmel — derselbe Code in `_build_scene`). Bilder immer
 mit `--rendering-method gl_compatibility` beurteilen — so sieht es im Web aus
 (deutlich heller als Forward+ am Desktop).
 
@@ -114,88 +115,39 @@ mit `--rendering-method gl_compatibility` beurteilen — so sieht es im Web aus
 
 ### SpriteFactory-Kette (`scripts/sprites/` + `scripts/SpriteFactory.gd`)
 
-`SpriteFactoryLib` (Asset-Loader, Kacheln, Gelände-Übergänge, Pixel-Helfer) →
+`SpriteFactoryLib` (Asset-Loader, DTII/Kenney-Kacheln, Pixel-Helfer) →
 `SpriteFactoryChars` (Figuren-Einstiege) → `SpriteFactory` (Beschwörungen,
 Gegner, Props). Alle Aufrufe von außen laufen über `SpriteFactory.*`
 (statische Vererbung).
 
-### Figuren: LPC ist Standard (`scripts/sprites/LpcMock.gd`)
+### Figuren (`scripts/sprites/LpcSprites.gd`)
 
 Alle Helden, Dorfbewohner, 13 Monster und 4 Bosse werden aus LPC-Blättern
 geschnitten (`assets/lpc/heroes`, `assets/lpc/enemies`; Zelle 128 px = LPC 64 px
 doppelt). `SpriteFactoryChars.field_char` / `hero_battle_frame` und
-`SpriteFactory.enemy_frame` fragen zuerst `LpcMock`; nur bei abgeschaltetem
-Menüschalter oder fehlendem Blatt greift `RigFactory`. Die Bildzahl je Pose
-liefern `LpcMock.hero_frames` / `monster_anim_frames` (erreichbar über
-`RigFactory.anim_frames` / `mon_frames`). Gegner haben nur Leerlauf-, Angriffs-
-und (Bosse) Brüll-Blätter; Treffer und Sturz sind Verformung per Tween.
-Beschwörungen sind prozedural (`SpriteFactory.gd`).
+`SpriteFactory.enemy_frame` reichen nur dorthin durch. Bildzahlen je Pose:
+`LpcSprites.anim_frames` (Helden) / `mon_frames` (Gegner); Maßstab aller
+Kampffiguren `LpcSprites.BATTLE_SCALE`. Unbekannte Heldenposen zeigen den
+Leerlauf. Gegner haben nur Leerlauf-, Angriffs- und (Bosse) Brüll-Blätter;
+Treffer und Sturz sind Verformung per Tween. Beschwörungen sind prozedural
+(`SpriteFactory.gd`).
 
-**Alles Folgende zu `proto/` und `RigFactory` beschreibt nur noch den Rückfall.**
-
-### 3D-zu-Pixel-Pipeline (`scripts/proto/`) — Rückfall ohne LPC
-
-Seit dem Stilwechsel werden Figuren **nicht mehr gezeichnet**, sondern als
-3D-Gelenkskelett modelliert, orthografisch sehr klein und ohne Kantenglättung
-gerendert und als Sprite-Streifen nach `assets/rig3d/` gebacken (Verfahren von
-Motion Twin / Dead Cells). `RigFactory` lädt die Streifen und schneidet die
-Einzelbilder heraus; fehlt ein Streifen, fällt die Figur automatisch auf die
-alte 2D-Zeichnung zurück.
-
-| Datei | Inhalt |
-|---|---|
-| `proto/Rig3D.gd` | Bauformen (Humanoid parametriert, Blob, Vierbeiner, Spinne) + Animationstabellen als Gelenkwinkel |
-| `proto/Figures3D.gd` | Bauplan jeder Spielfigur, Leinwandgrößen, Kameragrößen |
-| `proto/Proto3D.gd` | Backvorgang: SubViewport, Dreipunktlicht, Farbstufen, Kontur |
-
-**Neu backen** (Godot NICHT headless starten — headless hat kein Rendergerät):
-```powershell
-$env:PROTO3D = "$PWD\assets\rig3d"; godot --path .
-```
-Danach `--headless --editor --quit`, damit die neuen PNGs importiert werden.
-
-Kein Skinning: jeder Körperteil ist ein starres Mesh an einem Gelenk-Node.
-Leinwandgrößen (Held 32x56, Monster 52x52, Boss 112x128) sind identisch zum
-alten 2D-Rig — deshalb blieb die gesamte Kampf- und Feldaufstellung unberührt.
-
-**`scripts/sprites/RigFactory.gd` steht daneben, nicht in der Kette.** Dort
-werden ALLE Kampffiguren gezeichnet — Helden, 13 Monster, 4 Bosse, Dorf-NPCs:
-Körperteil-Karte → Schattierung je Glied über dessen eigene Ausdehnung →
-farbige Kontur. Eine Lichtrichtung (oben links), eine Tonwertleiter, ein
-Maßstab (`BATTLE_SCALE = 2.0`); die Größe steckt in der Leinwand
-(Held 32x56, Monster 52x52, Boss 112x128), nicht in der Vergrößerung — nur so
-ist ein Pixel bei allen Figuren gleich groß. `SpriteFactoryChars.field_char` /
-`hero_battle_frame` und `SpriteFactory.enemy_frame` reichen nur noch dorthin
-durch. DTII liefert seither ausschließlich Kacheln und Requisiten.
-
-Der Posen-Bestand steht: Helden idle/walk/run/attack/attack2/cast/aim/block/
-hit/down/cheer (im Feld zusätzlich `_up`/`_down` als Blickrichtung), Kreaturen
+Posen: Helden idle/walk/run/attack/attack2/attack3/cast/cast_hold/aim/block/
+hit/down/cheer (`HERO_ANIM`, je Figur `HERO_OVERRIDE`), Kreaturen
 idle/attack/hit/down/taunt, Bosse zusätzlich roar. Der Kampf setzt sie über
 `_pose` (Helden) bzw. `_epose` (Gegner); `_sprint` schaltet auf "run".
 
-### LPC-Gelände im Feld (`scripts/sprites/LpcTerrain.gd`, `Field._build_tiles_lpc`)
+### Gelände im Feld (`scripts/sprites/LpcTerrain.gd`, `Field._build_tiles`)
 
-Standard seit Stufe 4 (`GameState.terrain_preview`, abschaltbar im Titelmenü;
-für Prüfläufe schaltet env `CLASSIC_LOOK=1` Gelände und Kulissen ab).
 `TILE` bleibt 16 Welt-Einheiten; LPC-Kacheln (32 px) werden auf 0.5
 gezeichnet, die Kamera zoomt 4-fach, Figuren stehen auf 0.25 — überall sind
 zwei Bildschirmpixel ein Kunstpixel. Übergänge (Weg, Wasser) setzt
 `LpcTerrain.quarters` aus Viertelkacheln zusammen. Figuren, Bäume und Häuser
 liegen auf z 5 und werden nach y sortiert (`y_sort_enabled`); Kronen vor der
 Heldin werden durchscheinend (`_lpc_fade_canopies`). Dungeons nutzen
-Burgboden/-mauern, je Thema eingefärbt (`LPC_TINT`). Portal-Symbole und
-Story-Requisiten sind noch alte 16-px-Grafik (`LPC_KEEP_OBJECTS`).
-
-Alles Folgende beschreibt den alten Aufbau (Schalter aus).
-
-### Gelände-Übergänge (`SpriteFactoryLib.edge_overlay`)
-
-Karten werden nicht mehr aus Vollkacheln gestapelt: `TERRAIN_RANK` legt fest,
-welches Gelände in die Kachel des niedrigeren hineingreift (Fels > Weg > Gras >
-Wasser). Die Kante bleibt pixelscharf, mäandert aber über tieffrequentes
-Rauschen; am Saum liegt Kontaktschatten bzw. Ufersaum. Bäume, Häuser, Wände und
-Portalsymbole sind Objekte AUF dem Gelände (`Field.OBJECT_CHARS`), damit der
-Untergrund durchläuft.
+Burgboden/-mauern, je Thema eingefärbt (`LPC_TINT`). Brücke, Riss zur Leere
+und Dungeon-Ausgang sowie Story-Requisiten sind noch alte 16-px-Grafik
+(`LPC_KEEP_OBJECTS` → `_place_map_object` → `SpriteFactory.tile_at`).
 
 ## Befehle
 

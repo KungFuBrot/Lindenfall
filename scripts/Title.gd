@@ -55,9 +55,6 @@ var settings_panel: PanelContainer
 var credits_panel: PanelContainer
 var pad_label: Label
 var debug_label: Label
-var style_label: Label
-var backdrop_label: Label
-var terrain_label: Label
 var settings_index := 0
 var ui: CanvasLayer
 var _locked := false
@@ -370,18 +367,6 @@ func _build_ui() -> void:
 	debug_label.add_theme_font_size_override("font_size", 18)
 	debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	svb.add_child(debug_label)
-	style_label = Label.new()
-	style_label.add_theme_font_size_override("font_size", 18)
-	style_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	svb.add_child(style_label)
-	backdrop_label = Label.new()
-	backdrop_label.add_theme_font_size_override("font_size", 18)
-	backdrop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	svb.add_child(backdrop_label)
-	terrain_label = Label.new()
-	terrain_label.add_theme_font_size_override("font_size", 18)
-	terrain_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	svb.add_child(terrain_label)
 	var shint := Label.new()
 	shint.text = "↑↓: Select   ·   Z: Toggle   ·   X: Back"
 	shint.add_theme_font_size_override("font_size", 15)
@@ -395,7 +380,7 @@ func _build_ui() -> void:
 	shint2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	svb.add_child(shint2)
 	var shint3 := Label.new()
-	shint3.text = "Debug: everything unlocked  ·  Art preview: work-in-progress LPC graphics"
+	shint3.text = "Debug: all abilities and dungeons unlocked"
 	shint3.add_theme_font_size_override("font_size", 13)
 	shint3.add_theme_color_override("font_color", Color(0.6, 0.6, 0.75))
 	shint3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -440,18 +425,6 @@ func _refresh_settings_labels() -> void:
 	debug_label.text = "%sDebug mode:  %s" % [dcur, "ON" if GameState.debug_mode else "OFF"]
 	debug_label.add_theme_color_override("font_color",
 		Color(0.55, 1.0, 0.6) if GameState.debug_mode else Color(1.0, 0.55, 0.5))
-	var scur := "> " if settings_index == 2 else "   "
-	style_label.text = "%sArt preview (LPC):  %s" % [scur, "ON" if GameState.lpc_preview else "OFF"]
-	style_label.add_theme_color_override("font_color",
-		Color(0.55, 1.0, 0.6) if GameState.lpc_preview else Color(1.0, 0.55, 0.5))
-	var bcur := "> " if settings_index == 3 else "   "
-	backdrop_label.text = "%sPainted battle backdrops:  %s" % [bcur, "ON" if GameState.backdrop_preview else "OFF"]
-	backdrop_label.add_theme_color_override("font_color",
-		Color(0.55, 1.0, 0.6) if GameState.backdrop_preview else Color(1.0, 0.55, 0.5))
-	var tcur := "> " if settings_index == 4 else "   "
-	terrain_label.text = "%sLPC terrain on the map:  %s" % [tcur, "ON" if GameState.terrain_preview else "OFF"]
-	terrain_label.add_theme_color_override("font_color",
-		Color(0.55, 1.0, 0.6) if GameState.terrain_preview else Color(1.0, 0.55, 0.5))
 
 func _label(text: String, size: int, color: Color, y: float) -> Label:
 	var l := Label.new()
@@ -491,21 +464,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.is_action_pressed("move_up") or event.is_action_pressed("move_down"):
 			AudioManager.play_sfx("menu")
 			var step := -1 if event.is_action_pressed("move_up") else 1
-			settings_index = (settings_index + step + 5) % 5
+			settings_index = (settings_index + step + 2) % 2
 			_refresh_settings_labels()
 		elif event.is_action_pressed("confirm"):
 			# Ausgewählte Einstellung umschalten (sofort angewendet + gespeichert)
 			AudioManager.play_sfx("buy")
 			if settings_index == 0:
 				GameState.set_touch_pad(not GameState.touch_pad)
-			elif settings_index == 1:
-				GameState.set_debug_mode(not GameState.debug_mode)
-			elif settings_index == 2:
-				GameState.set_lpc_preview(not GameState.lpc_preview)
-			elif settings_index == 3:
-				GameState.set_backdrop_preview(not GameState.backdrop_preview)
 			else:
-				GameState.set_terrain_preview(not GameState.terrain_preview)
+				GameState.set_debug_mode(not GameState.debug_mode)
 			_refresh_settings_labels()
 		elif event.is_action_pressed("cancel"):
 			AudioManager.play_sfx("menu")

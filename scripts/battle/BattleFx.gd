@@ -42,7 +42,7 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 	var frames := create_tween().set_loops()
 	frames.tween_interval(0.06)
 	frames.tween_callback(func():
-		h["frame"] = (h["frame"] + 1) % RigFactory.anim_frames(h["anim"], h["data"]["id"])
+		h["frame"] = (h["frame"] + 1) % LpcSprites.anim_frames(h["anim"], h["data"]["id"])
 		_hero_tex(h, "run", h["frame"]))
 	_ghost_trail(s, dur)
 	# In Laufrichtung lehnen, am Ziel aufrichten und abfedern.
@@ -469,7 +469,7 @@ func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
 	# Schläge, Zauber und Treffer laufen EINMAL sauber von vorn durch. Früher
 	# stieg die Pose mitten im Zyklus ein und der Leerlauf-Ticker zeigte in der
 	# kurzen Zeit nur zwei, drei beliebige Bilder davon.
-	var n: int = mini(RigFactory.anim_frames(name, h["data"]["id"]), int(POSE_ONCE.get(name, 0)))
+	var n: int = mini(LpcSprites.anim_frames(name, h["data"]["id"]), int(POSE_ONCE.get(name, 0)))
 	if n > 1:
 		h["lock"] = name
 		var run := create_tween()
@@ -533,13 +533,13 @@ func _play_once(h: Dictionary, name: String, dur := 0.42) -> void:
 		return
 	h["anim"] = name
 	h["lock"] = name
-	var n: int = maxi(RigFactory.anim_frames(name, h["data"]["id"]), 1)
+	var n: int = maxi(LpcSprites.anim_frames(name, h["data"]["id"]), 1)
 	# LPC hält "down" als einzelnes Endbild — der Sturz selbst steckt im
 	# Trefferblatt. Also dessen Bilder durchspielen; das letzte IST "down".
 	var src := name
-	if name == "down" and n == 1 and RigFactory.anim_frames("hit", h["data"]["id"]) > 1:
+	if name == "down" and n == 1 and LpcSprites.anim_frames("hit", h["data"]["id"]) > 1:
 		src = "hit"
-		n = RigFactory.anim_frames("hit", h["data"]["id"])
+		n = LpcSprites.anim_frames("hit", h["data"]["id"])
 	var tw := create_tween()
 	tw.tween_method(_play_once_step.bind(h, name, n, src), 0.0, float(n - 1), dur)
 
@@ -551,7 +551,7 @@ func _play_once_step(f: float, h: Dictionary, name: String, n: int, src := "") -
 	_hero_tex(h, name if src == "" else src, i)
 
 ## Dasselbe für Gegner. Sie haben kein Skelett, ihre Animation läuft über
-## Stauchen, Vorschnellen und Kippen (siehe RigFactory.MON_ANIMS).
+## Stauchen, Vorschnellen und Kippen (Tweens in BattleFx/BattleEnemyActions).
 ## "down" bleibt stehen — der Zusammenbruch fällt nicht auf idle zurück.
 func _epose(e: Dictionary, name: String, dur := 0.45) -> void:
 	if e.is_empty() or not is_instance_valid(e["sprite"]):
@@ -567,7 +567,7 @@ func _epose(e: Dictionary, name: String, dur := 0.45) -> void:
 		return
 	# Angriff und Aufbäumen haben eigene Bildfolgen: einmal von vorn bis
 	# hinten durchspielen statt sie vom Leerlauf-Ticker anreißen zu lassen.
-	var n: int = RigFactory.mon_frames(name, e["id"])
+	var n: int = LpcSprites.mon_frames(name, e["id"])
 	if n > 1 and (name == "attack" or name == "roar"):
 		e["lock"] = name
 		var run := create_tween()

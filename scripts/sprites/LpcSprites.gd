@@ -1,14 +1,15 @@
-class_name LpcMock
+class_name LpcSprites
 extends RefCounted
-## LPC-Figuren (siehe docs/lpc-umstellung-plan.md) — seit der Freigabe der
-## Standard: alle Helden, Dorfbewohner, 13 Monster und 4 Bosse kommen von hier.
-## Abschaltbar ueber den Menuepunkt "Art preview (LPC)" (`GameState.lpc_preview`);
-## dann greift der alte Weg ueber RigFactory. Der Klassenname ist ein Ueberbleibsel
-## aus der Mock-Phase.
+## Alle Figuren des Spiels — Helden, Dorfbewohner, 13 Monster und 4 Bosse —
+## aus LPC-Blättern (assets/lpc/heroes, assets/lpc/enemies; siehe
+## docs/lpc-umstellung-plan.md und assets/lpc/LICENSE.txt).
 ##
 ## LPC-Blattaufbau: Zeilen sind Blickrichtungen (0 hoch, 1 links, 2 runter,
-## 3 rechts), Spalten die Einzelbilder. Wir nehmen Zeile 1 (links), weil die
-## Gegner links stehen — dieselbe Blickrichtung wie beim bisherigen Rig.
+## 3 rechts), Spalten die Einzelbilder.
+
+## Maßstab aller Kampffiguren. Die Größe steckt im Blatt, nicht in der
+## Vergrößerung — nur so ist ein Pixel bei Held, Monster und Boss gleich groß.
+const BATTLE_SCALE := 1.0
 
 const DIR := "res://assets/lpc/"
 ## Heldenraster. LPC zeichnet auf 64x64; die Blaetter liegen doppelt so gross
@@ -107,17 +108,6 @@ const ENEMY_FRAMES := {
 
 static var _cache := {}
 static var _sheets := {}
-static var _env := -1
-
-## Ist die Vorschau eingeschaltet? Entweder per Umgebungsvariable (Screenshot-
-## Laeufe am Rechner) oder ueber den Menuepunkt — Letzteres ist der einzige Weg
-## im Web-Export, wo es keine Umgebungsvariablen gibt. Der Menue-Schalter wird
-## bei JEDEM Aufruf gelesen, damit er sofort wirkt; nur die Umgebungsvariable
-## wird gemerkt.
-static func active() -> bool:
-	if _env < 0:
-		_env = 1 if OS.get_environment("LPCMOCK") != "" else 0
-	return _env == 1 or GameState.lpc_preview
 
 static func _sheet(file: String) -> Texture2D:
 	if _sheets.has(file):
@@ -140,26 +130,24 @@ static func _cut(file: String, x: int, y: int, w: int, h: int) -> Texture2D:
 	_cache[key] = at
 	return at
 
-## Held*in im Kampf. Gibt null zurueck, wenn Figur oder Pose (noch) nicht
-## abgebildet sind — dann faellt der Aufrufer auf das bisherige Rig zurueck.
+## Held*in im Kampf. Unbekannte Posen zeigen den Leerlauf, damit nie eine
+## Figur ohne Bild dasteht; null gibt es nur für unbekannte Figuren.
 static func hero(id: String, frame: int, anim: String) -> Texture2D:
 	var f: String = HERO_FILES.get(id, "")
 	if f == "":
 		return null
 	var over: Dictionary = HERO_OVERRIDE.get(id, {})
-	var d: Dictionary = over.get(anim, HERO_ANIM.get(anim, {}))
-	if d.is_empty():
-		return null
+	var d: Dictionary = over.get(anim, HERO_ANIM.get(anim, HERO_ANIM["idle"]))
 	var cols: int = d["cols"]
 	var hold: int = d["hold"]
 	var cell: int = int(d.get("cell", CELL))
 	var col: int = frame % cols if hold < 0 else mini(hold, cols - 1)
 	return _cut("heroes/%s_%s.png" % [f, d["sheet"]], col * cell, int(d["row"]) * cell, cell, cell)
 
-## Gegner im Kampf. Die Bosse bringen mehr als Atmen mit — ihre Blaetter haben
-## mehrere Zeilen, aus denen Angriff und Aufbaeumen gebacken sind (enemies/
-## <id>_attack.png bzw. _roar.png). Fuer alles andere (Treffer, Zusammenbruch)
-## und fuer die normalen Gegner bleibt es bei der Verformung in BattleFx.
+## Gegner im Kampf. Leerlauf kommt aus enemies/<id>.png; Angriff und (bei
+## Bossen) Aufbäumen haben eigene Blätter (<id>_attack.png, <id>_roar.png).
+## Treffer und Zusammenbruch nutzen den Leerlauf-Streifen — die Bewegung dazu
+## macht die Verformung in BattleFx.
 static func monster(id: String, frame: int, anim := "idle") -> Texture2D:
 	if not ENEMY_FRAMES.has(id):
 		return null
@@ -195,10 +183,15 @@ static func hero_frames(id: String, anim: String) -> int:
 	if not HERO_FILES.has(id):
 		return 0
 	var over: Dictionary = HERO_OVERRIDE.get(id, {})
-	var d: Dictionary = over.get(anim, HERO_ANIM.get(anim, {}))
-	if d.is_empty():
-		return 0
+	var d: Dictionary = over.get(anim, HERO_ANIM.get(anim, HERO_ANIM["idle"]))
 	return 1 if int(d["hold"]) >= 0 else int(d["cols"])
+
+## Bilderzahl für Aufrufer, die durchtakten (nie kleiner als 1).
+static func anim_frames(anim: String, id: String) -> int:
+	return maxi(hero_frames(id, anim), 1)
+
+static func mon_frames(anim: String, id: String) -> int:
+	return maxi(monster_anim_frames(id, anim), 1)
 
 ## Bilderzahl einer Gegner-Animation: Angriff und Aufbaeumen haben eigene
 ## Blaetter, alles andere laeuft auf dem Leerlauf-Streifen.

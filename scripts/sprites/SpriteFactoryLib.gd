@@ -20,37 +20,6 @@ static func dtii(name: String) -> Texture2D:
 	_cache[key] = t
 	return t
 
-# Held → Basissprite (16x28) + Waffe fürs Kampfbild.
-const HERO_DTII := {
-	"serena": {"base": "elf_f", "weapon": "weapon_regular_sword"},
-	"milo": {"base": "wizzard_m", "weapon": "weapon_green_magic_staff"},
-}
-
-# Gegner-ID → animiertes DTII-Sprite (alle 4 Frames), plus Kampfmaßstab.
-const MON_DTII := {
-	# Schlotwerk (Umweltverschmutzer)
-	"schlammschleim": {"anim": "muddy_anim", "big": false},
-	"qualmgeist": {"anim": "swampy_anim", "big": false},
-	"muellgnom": {"anim": "goblin_idle_anim", "big": false},
-	"boss": {"anim": "big_zombie_idle_anim", "big": true},
-	# Konzernturm (Kapitalisten)
-	"gierschlund": {"anim": "chort_idle_anim", "big": false},
-	"paragraphengeist": {"anim": "necromancer_anim", "big": false},
-	"zinshund": {"anim": "wogol_idle_anim", "big": false},
-	"boss2": {"anim": "ogre_idle_anim", "big": true},
-	# Hassfestung (Rassisten und Nationalisten)
-	"hetzer": {"anim": "masked_orc_idle_anim", "big": false},
-	"wutgeist": {"anim": "imp_idle_anim", "big": false},
-	"schlaeger": {"anim": "orc_warrior_idle_anim", "big": false},
-	"hassprediger": {"anim": "orc_shaman_idle_anim", "big": false},
-	"boss3": {"anim": "big_demon_idle_anim", "big": true},
-	# Die Leere (keine Emotionen, Einsamkeit, Gleichgültigkeit)
-	"hohlgaenger": {"anim": "wizzard_f_idle_anim", "big": false},
-	"grauschemen": {"anim": "ice_zombie_anim", "big": false},
-	"namenlose": {"anim": "elf_f_idle_anim", "big": false},
-	"boss4": {"anim": "skelet_idle_anim", "big": true},
-}
-
 # Dungeon-Kacheln aus DTII (der Rest bleibt prozedural).
 const DTII_TILES := {
 	"floor": "floor_1", "dwall": "wall_mid",
@@ -67,14 +36,6 @@ const DTII_PROPS := {
 	"banner_red": "wall_banner_red", "banner_yellow": "wall_banner_yellow",
 	"crate": "crate", "goo": "wall_goo",
 }
-
-# Feldfiguren (Erkundung) → DTII-Basissprite (16x28). Identisch zu den
-# Kampfsprites bei den Helden, damit die Party überall gleich aussieht.
-const FIELD_DTII := {
-	"serena": "elf_f", "milo": "wizzard_m",
-	"npc_elder": "dwarf_m", "npc_kid": "lizard_m", "npc_shop": "dwarf_f",
-}
-const FIELD_SPRITE_H := 28  # DTII-Figurenhöhe (für die Bodenausrichtung im Feld)
 
 ## ---------- Kenney Particle Pack (CC0): weiche Rauch-/Feuer-/Blitztexturen ----------
 
@@ -140,112 +101,7 @@ const KENNEY_TINT := {"mount": Color(0.72, 0.74, 0.80)}
 
 ## ---------- Gelände-Übergänge (Autotiling) ----------
 
-# Rangfolge des Geländes: Höherwertiges blutet in die Kachel des Niedrigeren
-# hinein. Wasser liegt zuunterst (Land bildet das Ufer), Wege liegen obenauf.
-# Gelände ohne Eintrag bekommt keine Übergänge (Dungeonböden, Brücken).
-const TERRAIN_RANK := {"water": 0, "grass": 1, "path": 2, "mount": 3}
-
-# Nachbar-Bitmaske, im Uhrzeigersinn ab Norden.
-const M_N := 1
-const M_NE := 2
-const M_E := 4
-const M_SE := 8
-const M_S := 16
-const M_SW := 32
-const M_W := 64
-const M_NW := 128
-
-# Wie weit (in Pixeln) das höhere Gelände über die Kachelkante greift.
-const EDGE_REACH := 7.0
-# Wie stark das Rauschen die Kante auslenkt (0.55 ≈ ±2 Pixel Mäander).
-const EDGE_WOBBLE := 0.55
-# Kachelperiode des Kantenrauschens. Kleine Zahl = kleiner Kachel-Cache,
-# große Zahl = weniger Wiederholung. 8 Kacheln = 128 px, das sieht niemand.
-const EDGE_WRAP := 8
-
 static var _edge_noise: FastNoiseLite
-
-## Übergangskachel: Gelände `over` greift gemäß Nachbarmaske in die Kachel des
-## darunter liegenden Geländes `under` hinein. Die Kante bleibt pixelscharf
-## (Pixel-Art verträgt keinen Weichzeichner), mäandert aber durch tieffrequentes
-## Rauschen um mehrere Pixel — das ist der Unterschied zwischen „Tabellenzelle"
-## und „gewachsenem Gelände". Am Saum liegt eine Kontaktkante: Schatten an
-## Land/Land-Übergängen, heller Schaum am Ufer.
-## `tx`/`ty` sind die Kachelkoordinaten — das Rauschen läuft in Weltkoordinaten
-## weiter, damit lange Ufer nicht in Kachelmustern zerfallen.
-static func edge_overlay(over: String, under: String, mask: int, tx: int, ty: int) -> Texture2D:
-	var vx := tx % EDGE_WRAP
-	var vy := ty % EDGE_WRAP
-	var key := "edge_%s_%s_%d_%d_%d" % [over, under, mask, vx, vy]
-	if _cache.has(key):
-		return _cache[key]
-	if _edge_noise == null:
-		_edge_noise = FastNoiseLite.new()
-		_edge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-		_edge_noise.frequency = 0.11
-		_edge_noise.seed = 4711
-	var rim := Color(0.86, 0.95, 1.0, 0.5) if under == "water" else Color(0, 0, 0, 0.22)
-	var src := _tile_image(over)
-	var img := _img(TILE, TILE)
-	for y in TILE:
-		for x in TILE:
-			var d := _edge_coverage(mask, x, y)
-			if d <= 0.0:
-				continue
-			var n := _edge_noise.get_noise_2d(vx * TILE + x, vy * TILE + y)
-			var t := d + n * EDGE_WOBBLE
-			if t > 0.5:
-				img.set_pixel(x, y, src.get_pixel(x, y))
-			elif t > 0.30:
-				img.set_pixel(x, y, rim)
-	var t2 := _tex(img)
-	_cache[key] = t2
-	return t2
-
-# Deckungsgrad an der Stelle (x,y): 1.0 an der Kachelkante zum höheren
-# Gelände hin, 0.0 ab EDGE_REACH Pixeln Abstand.
-static func _edge_coverage(mask: int, x: int, y: int) -> float:
-	# Liegt das höhere Gelände auf beiden gegenüberliegenden Seiten, ist diese
-	# Kachel ein schmaler Streifen (einreihiger Weg, enger Fluss). Dann greift
-	# der Übergang von beiden Seiten — ohne Drosselung wäre der Streifen weg.
-	var rx := EDGE_REACH * (0.5 if (mask & M_W) and (mask & M_E) else 1.0)
-	var ry := EDGE_REACH * (0.5 if (mask & M_N) and (mask & M_S) else 1.0)
-	var rd := minf(rx, ry)
-	var d := 0.0
-	if mask & M_N:
-		d = maxf(d, 1.0 - float(y) / ry)
-	if mask & M_S:
-		d = maxf(d, 1.0 - float(TILE - 1 - y) / ry)
-	if mask & M_W:
-		d = maxf(d, 1.0 - float(x) / rx)
-	if mask & M_E:
-		d = maxf(d, 1.0 - float(TILE - 1 - x) / rx)
-	# Diagonalen füllen nur dann die Ecke, wenn keine der beiden anliegenden
-	# Seiten ohnehin schon deckt — sonst entstünde eine Doppelkante.
-	if (mask & M_NW) and not (mask & (M_N | M_W)):
-		d = maxf(d, 1.0 - Vector2(x, y).length() / rd)
-	if (mask & M_NE) and not (mask & (M_N | M_E)):
-		d = maxf(d, 1.0 - Vector2(TILE - 1 - x, y).length() / rd)
-	if (mask & M_SW) and not (mask & (M_S | M_W)):
-		d = maxf(d, 1.0 - Vector2(x, TILE - 1 - y).length() / rd)
-	if (mask & M_SE) and not (mask & (M_S | M_E)):
-		d = maxf(d, 1.0 - Vector2(TILE - 1 - x, TILE - 1 - y).length() / rd)
-	return d
-
-## Rohbild einer Kachel (für Übergänge). Kenney-Zellen werden direkt aus dem
-## Sheet geschnitten — AtlasTexture-Bilder sind dafür nicht verlässlich.
-static func _tile_image(kind: String) -> Image:
-	var key := "timg_" + kind
-	if _cache.has(key):
-		return _cache[key]
-	var img: Image
-	if KENNEY_TILES.has(kind):
-		img = _kenney_cell_image(KENNEY_TILES[kind], kind)
-	else:
-		img = tile(kind).get_image()
-		img.convert(Image.FORMAT_RGBA8)
-	_cache[key] = img
-	return img
 
 static var _kenney_img: Image
 
@@ -283,73 +139,7 @@ static func _kenney_tinted(cell: Vector2i, kind: String) -> Texture2D:
 
 ## ---------- Bodenflecken ----------
 
-# Große Gras- und Wegflächen bestehen aus wenigen sich wiederholenden Kacheln;
-# ab etwa vier Kacheln Abstand erkennt das Auge das Muster. Diese Schicht legt
-# unregelmäßige, weiche Flecken darüber — heller ausgetretener Boden, dunklere
-# feuchte Stellen. Sie sitzen nicht im Kachelraster, sondern übergreifend.
-# Achtung: das sind echte Farben, keine Faktoren. Werte über 1.0 klemmen auf
-# Weiß und ergeben helle Kleckse statt Bodenvariation.
-const PATCH_TINTS := {
-	# feuchter Schatten, vertrocknet, moosig
-	"grass": [Color(0.16, 0.28, 0.14), Color(0.44, 0.48, 0.20), Color(0.20, 0.38, 0.24)],
-	# nass getreten, staubig, lehmig
-	"path": [Color(0.26, 0.18, 0.12), Color(0.56, 0.45, 0.31), Color(0.36, 0.26, 0.17)],
-	"mount": [Color(0.26, 0.28, 0.33), Color(0.56, 0.58, 0.62)],
-}
-
-## Weicher Fleck: eine ausgefranste Fläche, die die Kachel darunter tönt.
-## `variant` wählt Form und Tönung, `kind` die Farbfamilie.
-static func ground_patch(kind: String, variant: int) -> Texture2D:
-	var key := "patch_%s_%d" % [kind, variant]
-	if _cache.has(key):
-		return _cache[key]
-	var tints: Array = PATCH_TINTS.get(kind, PATCH_TINTS["grass"])
-	var tint: Color = tints[variant % tints.size()]
-	if _edge_noise == null:
-		_edge_noise = FastNoiseLite.new()
-		_edge_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-		_edge_noise.frequency = 0.11
-		_edge_noise.seed = 4711
-	var img := _img(TILE, TILE)
-	var ox := (variant * 37) % 64
-	var oy := (variant * 53) % 64
-	for y in TILE:
-		for x in TILE:
-			# Radialer Abfall zur Kachelmitte, vom Rauschen aufgebrochen.
-			var d := Vector2(x - 7.5, y - 7.5).length() / 9.0
-			var n := _edge_noise.get_noise_2d(ox + x * 1.6, oy + y * 1.6)
-			if 1.0 - d + n * 0.7 > 0.45:
-				# Tönung als halbtransparente Farbe: multiplikativ wäre
-				# korrekter, aber CanvasItem-Multiply kostet ein Material je
-				# Sprite. Bei diesen kleinen Abweichungen genügt Alpha.
-				var a: float = clampf((1.0 - d + n * 0.7 - 0.45) * 1.1, 0.0, 0.20)
-				img.set_pixel(x, y, Color(tint.r, tint.g, tint.b, a))
-	var t := _tex(img)
-	_cache[key] = t
-	return t
-
 ## ---------- Bäume (drei Kacheln hoch) ----------
-
-# Im Sheet steht jeder Baum als 16x48-Säule (Krone, Mitte, Stamm) in drei
-# Zellen übereinander. Angegeben ist die oberste Zelle. Bisher wurde nur der
-# einzelne Busch (13,10) benutzt — daher der „Heckenwall"-Eindruck.
-# Überwiegend Grüntöne, ein Herbstbaum als seltener Farbtupfer.
-const KENNEY_TREES := [Vector2i(15, 9), Vector2i(16, 9), Vector2i(18, 9),
-	Vector2i(15, 9), Vector2i(16, 9), Vector2i(14, 9)]
-const TREE_H := TILE * 3
-
-## Baum als eine 16x48-Textur; die 1px-Fugen des Sheets werden dabei entfernt.
-static func tree_tex(variant: int) -> Texture2D:
-	var key := "tree3_%d" % variant
-	if _cache.has(key):
-		return _cache[key]
-	var cell: Vector2i = KENNEY_TREES[variant % KENNEY_TREES.size()]
-	var img := _img(TILE, TREE_H)
-	for i in 3:
-		img.blit_rect(_kenney_image(), _kenney_rect(cell + Vector2i(0, i)), Vector2i(0, i * TILE))
-	var t := _tex(img)
-	_cache[key] = t
-	return t
 
 ## ---------- Dungeonböden: aufgehellt und variiert ----------
 
@@ -447,26 +237,6 @@ static func _img(w: int, h: int, base := Color(0, 0, 0, 0)) -> Image:
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img.fill(base)
 	return img
-
-## Gefüllte Ellipse (für rundliche Körper wie den Spinnenleib).
-static func _fill_ellipse(img: Image, ecx: int, ecy: int, rx: int, ry: int, col: Color) -> void:
-	var w := img.get_width(); var h := img.get_height()
-	for y in range(maxi(ecy - ry, 0), mini(ecy + ry + 1, h)):
-		for x in range(maxi(ecx - rx, 0), mini(ecx + rx + 1, w)):
-			var dx := float(x - ecx) / float(rx)
-			var dy := float(y - ecy) / float(ry)
-			if dx * dx + dy * dy <= 1.0:
-				img.set_pixel(x, y, col)
-
-## Dünne Linie zwischen zwei Punkten (Beine); zeichnet 1px, lückenlos.
-static func _thick_line(img: Image, a: Vector2, b: Vector2, col: Color) -> void:
-	var w := img.get_width(); var h := img.get_height()
-	var steps := int(ceil(a.distance_to(b)))
-	for i in steps + 1:
-		var p := a.lerp(b, float(i) / float(maxi(steps, 1)))
-		var x := int(round(p.x)); var y := int(round(p.y))
-		if x >= 0 and x < w and y >= 0 and y < h:
-			img.set_pixel(x, y, col)
 
 # Deterministisches Rauschen, damit Tiles lebendig, aber stabil aussehen.
 static func _n(x: int, y: int, seed_: int) -> float:

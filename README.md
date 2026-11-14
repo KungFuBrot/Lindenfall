@@ -60,9 +60,7 @@ Rundenbasiert: Attack, Ability, Defend, Item, Flee. Die Bosse verlangen Taktik:
 
 ## Einstellungen (Titelmenü → Settings)
 
-Bildschirm-Pad, Debug-Modus (alles freigeschaltet) und drei Grafik-Schalter, mit denen
-sich der frühere Look zum Vergleich zurückholen lässt: LPC-Figuren, gemalte Kampfkulissen,
-LPC-Gelände.
+Bildschirm-Pad und Debug-Modus (alle Fähigkeiten und Dungeons freigeschaltet).
 
 ## Für Entwickler
 
