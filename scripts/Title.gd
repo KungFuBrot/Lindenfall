@@ -17,7 +17,7 @@ const CREDIT_LINES := [
 	["Props, particles & skylines", 16, "sec"],
 	["\"Dungeon Tileset II\" by 0x72, CC0", 14, "body"],
 	["\"Particle Pack\" by Kenney, CC0", 14, "body"],
-	["City skyline by Luis Zuno (ansimuz), CC0", 14, "body"],
+	["City and night sky by Luis Zuno (ansimuz), CC0", 14, "body"],
 	["Music & sound", 16, "sec"],
 	["\"JRPG Music Packs 1-5\" by Juhani Junkala (SubspaceAudio), CC0", 14, "body"],
 	["Sound effects by Kenney and artisticdude, CC0", 14, "body"],

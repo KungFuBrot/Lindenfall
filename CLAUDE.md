@@ -178,6 +178,10 @@ $env:SHOT = "$PWD\shots\now"; godot --rendering-method gl_compatibility --path .
 # Vorher/Nachher-Montagen gegen shots/baseline/ + Anteil geänderter Pixel:
 godot --headless --path . --script tools/compare_shots.gd
 
+# Fertiges Web-Paket prüfen (findet Dateien, die im Export fehlen): aus einem
+# LEEREN Ordner starten, sonst springen die Projektdateien ein.
+$env:SHOT = "$env:TEMP\pck"; godot --rendering-method gl_compatibility --main-pack <repo>\web\index.pck
+
 # Web-Export (Ziel web/, wird per GitHub Action auf GitHub Pages ausgeliefert):
 godot --headless --path . --export-release "Web"
 ```
@@ -194,5 +198,4 @@ godot --headless --path . --export-release "Web"
 
 - `web/*` (generierte Binaries — nur per Export erzeugen, nie editieren)
 - `.godot/` (Cache), `assets/dtii`, `assets/kenney` (CC0-Packs, fertig)
-- `assets/lpc` (alter Look, wird nicht mehr benutzt und nicht exportiert)
 - `shots/` (Screenshot-Ablage der Debug-Touren, nicht im Repo)
