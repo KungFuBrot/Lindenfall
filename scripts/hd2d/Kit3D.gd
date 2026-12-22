@@ -13,6 +13,18 @@ const ROUGH := {"plate": 0.52, "marble": 0.28, "slate": 0.75, "flagstone": 0.82}
 
 static var _mats := {}
 
+## Sparstufe für schwache Geräte: 1 ohne Schlagschatten (spart die meisten
+## Zeichenbefehle), 2 zusätzlich 3D in 70 % Auflösung, 3 in 50 % und ohne Glühen.
+static var thrift := 0
+
+static func save_power(tree: SceneTree, level: int) -> void:
+	thrift = level
+	tree.root.scaling_3d_scale = [1.0, 1.0, 0.7, 0.5][level]
+	for l: DirectionalLight3D in tree.get_nodes_in_group("sun"):
+		_moonlight(l)
+	for e: WorldEnvironment in tree.get_nodes_in_group("air"):
+		e.environment.glow_enabled = level < 3
+
 static func tex(name: String) -> Texture2D:
 	return load(DIR + name + ".png")
 
@@ -32,7 +44,21 @@ static func surface(name: String, tint := Color.WHITE, opts := {}) -> StandardMa
 		for k: String in opts:
 			m.set(k, opts[k])
 		_mats[key] = m
+		if tint != Color.WHITE:
+			_share(m, surface(name, Color.WHITE, opts), tint)
+		else:
+			m.vertex_color_use_as_albedo = true
+			m.vertex_color_is_srgb = true
 	return _mats[key]
+
+## Gleiche Oberflächen in verschiedenen Tönen: der Builder sammelt sie unter dem
+## gemeinsamen Material "base" und schreibt den Ton ("ink") in die Eckpunkte.
+## Jede Fläche mit eigenem Material kostet im Web spürbar Zeit.
+static func _share(m: Material, base: Material, ink: Color) -> void:
+	if maxf(ink.r, maxf(ink.g, ink.b)) > 1.0:
+		return   # Eckpunktfarben enden bei 1, hellere Töne behalten ihr Material
+	m.set_meta("base", base)
+	m.set_meta("ink", ink)
 
 ## Einfarbiges Material; glow > 0 leuchtet von selbst.
 static func plain(color: Color, glow := 0.0, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
@@ -47,6 +73,11 @@ static func plain(color: Color, glow := 0.0, rough := 0.7, metal := 0.0) -> Stan
 			m.emission = color
 			m.emission_energy_multiplier = glow
 		_mats[key] = m
+		if color == Color.WHITE:
+			m.vertex_color_use_as_albedo = true
+			m.vertex_color_is_srgb = true
+		elif glow <= 0.0:
+			_share(m, plain(Color.WHITE, 0.0, rough, metal), color)
 	return _mats[key]
 
 ## Freigestelltes Bild als stehende Karte (Kulissenbild, Requisite, Dunst).
@@ -90,12 +121,20 @@ static func lamp(parent: Node3D, pos: Vector3, color: Color, reach: float, energ
 	parent.add_child(l)
 	return l
 
+## Licht mit Schatten zeichnet der Renderer in einem eigenen Durchgang und damit
+## heller; ohne Schatten gleicht der Faktor (nachgemessen) das wieder aus.
+static func _moonlight(l: DirectionalLight3D) -> void:
+	l.shadow_enabled = thrift < 1
+	l.light_energy = float(l.get_meta("energy")) * (1.0 if thrift < 1 else 2.4)
+
 static func sun(parent: Node3D, dir_deg: Vector3, color: Color, energy: float, reach := 40.0) -> DirectionalLight3D:
 	var l := DirectionalLight3D.new()
 	l.rotation_degrees = dir_deg
 	l.light_color = color
 	l.light_energy = energy
-	l.shadow_enabled = true
+	l.set_meta("energy", energy)
+	l.add_to_group("sun")
+	_moonlight(l)
 	l.shadow_blur = 1.6
 	l.shadow_bias = 0.05
 	l.shadow_normal_bias = 1.2
@@ -124,6 +163,30 @@ static func halo(parent: Node3D, pos: Vector3, color: Color, size: float) -> Mes
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.no_depth_test = false
 	return quad(parent, pos, Vector2(size, size), m)
+
+## Viele ruhige Lichthöfe in einem Zug; spots: [Ort, Farbe, Größe].
+static func halos(parent: Node3D, spots: Array) -> void:
+	if spots.is_empty():
+		return
+	var m := picture(Fx.light_texture(), Color.WHITE, true)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	var q := QuadMesh.new()
+	q.material = m
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = q
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(spots[i][2])), spots[i][0]))
+		mm.set_instance_color(i, spots[i][1])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
 
 ## Offenes Feuer: züngelnde Flammen, Funken, Lichthof und flackerndes Licht.
 static func fire(parent: Node3D, pos: Vector3, color: Color, size := 1.0, reach := 7.0, energy := 2.4) -> void:
@@ -208,19 +271,6 @@ static func smoke(parent: Node3D, pos: Vector3, color: Color, size := 1.0, count
 	p.mesh = _particle_quad(SpriteFactory.particle("smoke_07"), false)
 	parent.add_child(p)
 
-## Träge ziehende Dunstbank aus einigen großen, weichen Karten.
-static func mist(parent: Node3D, pos: Vector3, width: float, color: Color, n := 4, height := 2.4) -> void:
-	for i in n:
-		var m := picture(SpriteFactory.particle("smoke_04"), color)
-		var x := pos.x - width * 0.5 + width * (i + 0.5) / n
-		var q := quad(parent, Vector3(x, pos.y, pos.z + (i % 2) * 0.4), Vector2(width / n * 2.6, height), m)
-		m.render_priority = -1
-		var tw := q.create_tween().set_loops()
-		var d := 7.0 + i * 1.7
-		for sx in [1.0, -1.0]:
-			tw.tween_property(q, "position:x", x + sx * width * 0.06, d) \
-				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
 ## Lichtschacht: schräg stehende, additive Bahn mit weichen Rändern.
 static func shaft(parent: Node3D, top: Vector3, length: float, width: float, color: Color, lean_deg: float) -> void:
 	var q := quad(parent, top, Vector2(width, length), picture(_shaft_texture(), color, true))
@@ -255,16 +305,6 @@ static func rune_texture(kind: int) -> Texture2D:
 		_rune_tex[kind] = ImageTexture.create_from_image(img)
 	return _rune_tex[kind]
 
-## Leuchtende Rune als kleine Karte; "kind" wählt eines von acht Zeichen.
-static func rune(parent: Node3D, at_: Vector3, size: float, kind: int, color: Color, flat := false) -> MeshInstance3D:
-	var m := quad(parent, at_, Vector2(size * 0.75, size), picture(rune_texture(kind), color, true))
-	if flat:
-		m.rotation.x = -PI * 0.5
-	var tw := m.create_tween().set_loops()
-	tw.tween_property(m, "transparency", 0.7, randf_range(1.4, 2.6)).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(m, "transparency", 0.0, randf_range(1.4, 2.6)).set_trans(Tween.TRANS_SINE)
-	return m
-
 static var _seal_tex: Texture2D
 ## Zeichnung des Bannkreises: Doppelring außen, Ring innen, Siebenstern, Striche.
 static func _seal_texture() -> Texture2D:
@@ -297,9 +337,11 @@ static func seal(parent: Node3D, at_: Vector3, size: float, color: Color, count 
 	var ring := quad(parent, at_ + Vector3(0, 0.045, 0), Vector2(size, size), picture(_seal_texture(), Color(color, color.a * 0.75), true))
 	ring.rotation.x = -PI * 0.5
 	ring.create_tween().set_loops().tween_property(ring, "rotation:y", TAU * signf(spin), absf(spin)).from(0.0)
+	var signs := []
 	for k in count:
 		var a := TAU * k / count
-		rune(parent, at_ + Vector3(cos(a) * size * 0.37, 0.05, sin(a) * size * 0.37), size * 0.10, k, color, true)
+		signs.append([at_ + Vector3(cos(a) * size * 0.37, 0.05, sin(a) * size * 0.37), size * 0.10, k, color, true])
+	Cards.runes(parent, signs)
 	return ring
 
 static func environment(parent: Node3D, sky: Color, ambient: Color, ambient_energy: float,
@@ -317,13 +359,14 @@ static func environment(parent: Node3D, sky: Color, ambient: Color, ambient_ener
 		env.fog_light_color = fog
 		env.fog_density = fog_density
 		env.fog_sky_affect = 0.0
-	env.glow_enabled = true
+	env.glow_enabled = thrift < 3
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 0.9
 	var we := WorldEnvironment.new()
 	we.environment = env
+	we.add_to_group("air")
 	parent.add_child(we)
 	return env
 
@@ -372,14 +415,18 @@ static func _shaft_texture() -> Texture2D:
 ## Zeichenaufrufen. Die Texturlage folgt den Weltmaßen (Kit3D.SPAN), Steine
 ## bleiben also überall gleich groß.
 class Builder:
+	var share := true      # aus, wenn die Eckpunktfarbe schon etwas anderes trägt
 	var _tools := {}
 
 	func _st(mat: Material) -> SurfaceTool:
-		if not _tools.has(mat):
+		var key: Material = mat.get_meta("base", mat) if share else mat
+		if not _tools.has(key):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			_tools[mat] = st
-		return _tools[mat]
+			_tools[key] = st
+		if share:
+			(_tools[key] as SurfaceTool).set_color(mat.get_meta("ink", Color.WHITE))
+		return _tools[key]
 
 	func _span(mat: Material) -> float:
 		return float(mat.get_meta("span", 2.0))

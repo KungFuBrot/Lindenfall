@@ -102,7 +102,7 @@ varying vec3 wp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	if (!IN_SHADOW_PASS && veil(wp, CAMERA_POSITION_WORLD, FRAGCOORD.xy)) { discard; }
-	ALBEDO = texture(tex, UV).rgb * tint.rgb;
+	ALBEDO = texture(tex, UV).rgb * tint.rgb * COLOR.rgb;
 	NORMAL_MAP = texture(tex_n, UV).rgb;
 	ROUGHNESS = rough;
 	METALLIC = metal;

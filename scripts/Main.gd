@@ -80,11 +80,12 @@ var _slow := 0
 var _frames := 0
 var _span := 0.0
 
-## Nur im Web: läuft das Spiel dauerhaft unter 38 Bildern je Sekunde, sinkt die
-## Auflösung der 3D-Welt schrittweise bis zur Hälfte. Schrift und Menüs bleiben
-## scharf. Lange Einzelbilder (Laden, verdeckter Tab) zählen nicht.
+## Nur im Web: läuft das Spiel dauerhaft unter 38 Bildern je Sekunde, spart die
+## 3D-Welt stufenweise (Kit3D.thrift). Schrift und Menüs bleiben scharf. Sehr
+## lange Bilder zählen nicht: Laden, anderer Tab, verdecktes Fenster (dort
+## drosselt der Browser auf ein bis zwei Bilder).
 func _process(delta: float) -> void:
-	if delta > 0.2:
+	if delta > 1.0:
 		_span = 0.0
 		_frames = 0
 		return
@@ -92,13 +93,13 @@ func _process(delta: float) -> void:
 	_frames += 1
 	if _span < 2.0:
 		return
-	_slow = _slow + 1 if _frames / _span < 38.0 else 0
+	var fps := _frames / _span
+	_slow = _slow + 1 if fps < 38.0 and fps > 4.0 else 0
 	_span = 0.0
 	_frames = 0
-	if _slow >= 2:
+	if _slow >= 2 and Kit3D.thrift < 3:
 		_slow = 0
-		var root := get_tree().root
-		root.scaling_3d_scale = maxf(root.scaling_3d_scale - 0.17, 0.5)
+		Kit3D.save_power(get_tree(), Kit3D.thrift + 1)
 
 ## Bildtour (env SHOT=Zielordner). SHOTONLY="town,battle_toxic" beschränkt sie
 ## auf einzelne Stationen — so lassen sich mehrere Teile parallel aufnehmen.

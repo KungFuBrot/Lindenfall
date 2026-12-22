@@ -52,6 +52,10 @@ var shop_panel: PanelContainer
 var shop_labels: Array = []
 var shop_gold: Label
 var shop_index := 0
+var moths: Array[Node3D] = []   # Nachtfalter, gezeichnet über moth_field
+var moth_field: MultiMesh
+var goo: ShaderMaterial         # ein Schlamm für alle Pfützen
+var bubble_spots := PackedVector3Array()
 var hud: Label
 
 func _ready() -> void:
@@ -96,12 +100,12 @@ func _add_ambience() -> void:
 			_birds()
 		"dungeon":
 			Kit3D.motes(world, mid, box, Color(0.62, 0.95, 0.40, 0.6), 50, 0.08, Vector3(0.03, 0.16, 0))
-			Kit3D.mist(world, Vector3(mid.x, 0.35, mid.z + 1.0), 26.0, Color(0.52, 0.66, 0.34, 0.10), 5, 2.2)
+			Cards.mist(world, Vector3(mid.x, 0.35, mid.z + 1.0), 26.0, Color(0.52, 0.66, 0.34, 0.10), 5, 2.2)
 		"dungeon2":
 			Kit3D.motes(world, mid + Vector3(0, 1, 0), box, Color(1.0, 0.86, 0.46, 0.9), 50, 0.05, Vector3(0.03, -0.12, 0))
 		"dungeon3":
 			Kit3D.motes(world, mid, box, Color(1.0, 0.46, 0.20, 0.9), 50, 0.06, Vector3(-0.14, 0.30, 0))
-			Kit3D.mist(world, Vector3(mid.x, 0.35, mid.z + 1.0), 26.0, Color(0.50, 0.22, 0.18, 0.10), 5, 2.2)
+			Cards.mist(world, Vector3(mid.x, 0.35, mid.z + 1.0), 26.0, Color(0.50, 0.22, 0.18, 0.10), 5, 2.2)
 	# Die Laterne der Gruppe hebt sie überall aus dem Dunkel.
 	var c: Color = Color(1.0, 0.80, 0.54) if world.outdoor() else Dungeon3D.LOOKS[map_id]["lantern"]
 	Kit3D.lamp(player, Vector3(0, 1.7, 0.9), c, 5.2, 1.1 if world.outdoor() else 1.5)
@@ -166,6 +170,11 @@ func _add_plague_signs() -> void:
 			Kit3D.motes(world, Vector3(4.5, 1.0, 13), Vector3(3.5, 1.0, 1.8), Color(1.0, 0.48, 0.20, 0.9), 26, 0.06, Vector3(0.24, 0.26, 0))
 	if not b._tools.is_empty():
 		b.commit(world)
+	if not bubble_spots.is_empty():
+		var p := Kit3D.motes(world, Vector3.ZERO, Vector3.ONE, Color(0.62, 0.92, 0.32, 0.9),
+			bubble_spots.size() / 2, 0.10, Vector3(0, 0.07, 0))
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+		p.emission_points = bubble_spots
 
 ## Kleinkram am Boden, pseudo-zufällig versetzt, damit kein Raster entsteht.
 func _place_prop(b: Kit3D.Builder, kind: String, t: Vector2i) -> void:
@@ -193,7 +202,8 @@ func _place_prop(b: Kit3D.Builder, kind: String, t: Vector2i) -> void:
 		"coins":
 			Dungeon3D._coins(b, p, 0.26, 16)
 		"sludge":
-			var goo := Fx.liquid_material(Color(0.12, 0.17, 0.03), Color(0.55, 0.72, 0.24), Vector2(0.04, 0.03))
+			if goo == null:
+				goo = Fx.liquid_material(Color(0.12, 0.17, 0.03), Color(0.55, 0.72, 0.24), Vector2(0.04, 0.03))
 			for i in 3:
 				var o := turn * Vector3(cos(i * 2.1), 0, sin(i * 2.1)) * 0.26
 				b.lathe(goo, p + o + Vector3(0, 0.005 + i * 0.004, 0), [Vector2(0.30 - i * 0.05, 0), Vector2(0.27 - i * 0.05, 0.03), Vector2(0, 0.035)], 12)
@@ -204,7 +214,8 @@ func _place_prop(b: Kit3D.Builder, kind: String, t: Vector2i) -> void:
 
 ## Giftblasen, die träge aus verseuchtem Wasser oder Schlamm aufsteigen.
 func _toxic_bubbles(at: Vector3) -> void:
-	Kit3D.motes(world, at + Vector3(0, 0.12, 0), Vector3(0.5, 0.05, 0.4), Color(0.62, 0.92, 0.32, 0.9), 6, 0.10, Vector3(0, 0.07, 0))
+	for i in 12:
+		bubble_spots.append(at + Vector3(randf_range(-0.5, 0.5), randf_range(0.07, 0.17), randf_range(-0.4, 0.4)))
 
 ## ---------- Figuren ----------
 
@@ -321,6 +332,7 @@ func _show_walker(f: Figure3D, id: String, d: Vector2i) -> void:
 
 func _process(delta: float) -> void:
 	idle_time = 0.0 if moving else idle_time + delta
+	_sync_moths()
 	world.follow(player.position, delta, Vector3(facing.x, 0, facing.y) * (0.6 if moving else 0.0))
 	# Das Gehen taktet passend zur Schrittweite (sonst gleiten die Füße über
 	# den Boden), das Atmen im Stand dagegen ganz ruhig.
@@ -601,19 +613,22 @@ func _glance(rank: int, fallback: Vector2i) -> Vector2i:
 ## das Standbildhafte.
 func _butterflies() -> void:
 	var tints := [Color(0.55, 0.95, 1.0), Color(0.80, 0.66, 1.0), Color(0.62, 1.0, 0.80), Color(0.85, 0.92, 1.0)]
+	var spots := []
 	for i in 9:
 		var body := Node3D.new()
 		body.position = Vector3(randf_range(2, world.w - 2), 0.8, randf_range(4, world.h - 2))
 		world.add_child(body)
-		for side in [-1.0, 1.0]:
-			var hinge := Node3D.new()
-			body.add_child(hinge)
-			var q := Kit3D.quad(hinge, Vector3(side * 0.05, 0, 0), Vector2(0.10, 0.11), Kit3D.picture(SpriteFactory.circle(4, Color.WHITE), tints[i % 4]))
-			q.rotation.x = -0.9
-			var flap := hinge.create_tween().set_loops()
-			flap.tween_property(hinge, "rotation:z", side * 1.1, 0.09)
-			flap.tween_property(hinge, "rotation:z", side * -0.2, 0.09)
+		moths.append(body)
+		spots.append([body.transform, tints[i % 4]])
 		_butterfly_hop(body)
+	var mi := Cards.wings(world, spots, 0.20, 0.11, {})
+	mi.custom_aabb = AABB(Vector3(0, -1, 0), Vector3(world.w, 5, world.h))
+	moth_field = mi.multimesh
+
+## Die Falter fliegen als leere Knoten; gezeichnet werden sie in einem Zug.
+func _sync_moths() -> void:
+	for i in moths.size():
+		moth_field.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, 0.6), moths[i].position))
 
 func _butterfly_hop(b: Node3D) -> void:
 	if not is_instance_valid(b):
@@ -633,20 +648,12 @@ func _butterfly_hop(b: Node3D) -> void:
 func _birds() -> void:
 	var flock := Node3D.new()
 	world.add_child(flock)
-	var dark := Kit3D.plain(Color(0.16, 0.15, 0.18), 0.0, 1.0)
+	var spots := []
 	for i in 5:
-		var bird := Node3D.new()
-		bird.position = Vector3(-absf(i - 2.0) * 0.75, sin(i * 2.0) * 0.2, (i - 2.0) * 0.65)
-		flock.add_child(bird)
-		for side in [-1.0, 1.0]:
-			var wing := Node3D.new()
-			bird.add_child(wing)
-			var q := Kit3D.quad(wing, Vector3(0, 0, side * 0.16), Vector2(0.13, 0.32), dark)
-			q.rotation.x = -PI * 0.5
-			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-			var flap := wing.create_tween().set_loops()
-			flap.tween_property(wing, "rotation:x", side * 0.65, 0.16 + i * 0.01).set_trans(Tween.TRANS_SINE)
-			flap.tween_property(wing, "rotation:x", side * -0.45, 0.16 + i * 0.01).set_trans(Tween.TRANS_SINE)
+		spots.append([Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-absf(i - 2.0) * 0.75, sin(i * 2.0) * 0.2, (i - 2.0) * 0.65)),
+			Color(0.10, 0.10, 0.14)])
+	var mi := Cards.wings(flock, spots, 0.64, 0.13, {"beat": 18.0, "lift": 0.10, "swing": 0.55, "round_tips": false})
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	_birds_pass(flock, true)
 
 func _birds_pass(flock: Node3D, first := false) -> void:

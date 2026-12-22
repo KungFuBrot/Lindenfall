@@ -86,7 +86,8 @@ Neue geteilte Helfer gehören nach `BattleFx` (visuell) bzw. `BattleBase` (Zusta
 
 | Datei | Inhalt |
 |---|---|
-| `Kit3D` | Baukasten: Materialien, `Builder` (Meshes sammeln), Feuer, Nebel, Runen, Bannkreise |
+| `Kit3D` | Baukasten: Materialien, `Builder` (Meshes sammeln), Feuer, Licht, Bannkreise, Sparstufen |
+| `Cards` | Runen, Nebel, Falter, Vögel: viele bewegte Karten in einem Zeichenbefehl |
 | `Arena3D` | Kampfarenen je Thema (toxic, gold, hate, void); liegt hinter der 2D-Kampfebene |
 | `Land3D` | Feld: baut Dorf und Weltkarte aus den ASCII-Karten in `MapData`, Kamera, Schleier |
 | `Dungeon3D` | Innenräume für `Land3D` |
@@ -99,6 +100,13 @@ Der Kampf bleibt 2D (Positionen in Bildschirmpixeln), nur die Bühne dahinter is
 in `Land3D` hängen daran. Der Renderer ist überall `gl_compatibility`, damit der
 Desktop aussieht wie das Web; dort wirken höchstens 12 Punktlichter je Objekt
 (Grenzen in `project.godot`).
+
+**Tempo im Web:** Es zählt die Menge der Zeichenbefehle (Dorf rund 130), nicht die
+Auflösung: jeder kostet im Browser Prozessorzeit. Deshalb viele gleiche Dinge als
+ein MultiMesh (`_scatter`, `Cards`, `Kit3D.halos`), Materialien wiederverwenden;
+der `Builder` legt gleiche Oberflächen mit verschiedenen Tönen selbst zusammen.
+Läuft es im Web unter 38 Bildern je Sekunde, schaltet `Main._process` die
+Sparstufen `Kit3D.thrift` 1 bis 3 hoch (Schatten, Auflösung, Glühen).
 
 ### Boss-Mechanik und Schwierigkeit
 

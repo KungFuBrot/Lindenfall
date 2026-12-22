@@ -51,8 +51,10 @@ static func _seals(v: Land3D, _look: Dictionary) -> void:
 		var p: Vector3 = spots[i][0]
 		var size: float = spots[i][1]
 		Kit3D.seal(v, p, size, Color(glow, 0.9), 8, -40.0 if i else 40.0)
+	var signs := []
 	for i in 5:
-		Kit3D.rune(v, Vector3(4.0 + i * 3.0, 1.9, 1.16), 0.42, i * 3, Color(glow, 0.8))
+		signs.append([Vector3(4.0 + i * 3.0, 1.9, 1.16), 0.42, i * 3, Color(glow, 0.8), false])
+	Cards.runes(v, signs)
 
 static func _is_wall(v: Land3D, x: int, y: int) -> bool:
 	return v.at(x, y) in ["#", "I", "Y", "N", ""]
@@ -326,7 +328,7 @@ static func _abyss(v: Land3D, look: Dictionary) -> void:
 		tw.tween_property(m, "position:y", y + 0.45, t).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(m, "position:y", y, t).set_trans(Tween.TRANS_SINE)
 	Kit3D.halo(v, Vector3(w * 0.5, 1.0, -11.0), Color(0.42, 0.54, 0.86, 0.55), 26.0)
-	Kit3D.mist(v, Vector3(w * 0.5, -1.2, -3.0), 34.0, Color(0.56, 0.66, 0.90, 0.20), 6, 4.0)
+	Cards.mist(v, Vector3(w * 0.5, -1.2, -3.0), 34.0, Color(0.56, 0.66, 0.90, 0.20), 6, 4.0)
 	Kit3D.motes(v, Vector3(w * 0.5, 1.2, d * 0.5), Vector3(w * 0.5, 1.6, d * 0.5), Color(0.80, 0.88, 1.0, 0.8), 50, 0.06, Vector3(0.02, 0.10, 0))
 
 ## Ausgang auf Kachel (1,1): Torbogen, durch den Tageslicht fällt.

@@ -18,7 +18,7 @@ const EDGE := 12
 const EDGE_N := 13
 const EDGE_S := 7
 const GRID := 3                # Geländepunkte je Kachel
-const CELL := 14               # Kantenlänge der Felder für Boden und Bewuchs
+const CELL := 14               # Kantenlänge der Bodenfelder
 
 var map_id := ""
 var map: Dictionary
@@ -30,6 +30,8 @@ var cam: Camera3D
 var focus := Vector3.ZERO      # geglätteter Blickpunkt
 var _aware: Array[ShaderMaterial] = []
 var _solid := {}
+var _glows: Array = []         # ruhige Lichthöfe, siehe Kit3D.halos
+var _signs: Array = []         # Runen, siehe Cards.runes
 var _hs := PackedFloat32Array()
 var _hw := 0
 var _hh := 0
@@ -114,6 +116,8 @@ func solid(tex: String, tint := Color.WHITE, rough := -1.0, metal := 0.0) -> Sha
 		m.set_meta("span", float(Kit3D.SPAN.get(tex, 2.0)))
 		_solid[key] = m
 		_aware.append(m)
+		if tint != Color.WHITE:
+			Kit3D._share(m, solid(tex, Color.WHITE, rough, metal), tint)
 	return _solid[key]
 
 func aware(m: ShaderMaterial) -> ShaderMaterial:
@@ -304,6 +308,7 @@ func _crown(st: SurfaceTool, blobs: Array, per: int, size: float) -> void:
 
 func _tree_mesh(kind: int, bark: Material, leaf: Material) -> ArrayMesh:
 	var b := Kit3D.Builder.new()
+	b.share = false   # die Farbe trägt hier die Tönung des Laubs
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	match kind:
@@ -348,16 +353,11 @@ func _tree_mesh(kind: int, bark: Material, leaf: Material) -> ArrayMesh:
 	st.commit(mesh)
 	return mesh
 
-## Verteilt ein Netz auf viele Plätze, nach Feldern gebündelt.
+## Verteilt ein Netz auf viele Plätze, alles in einem Zug: im Web zählt die
+## Menge der Zeichenbefehle, nicht die der Blätter.
 func _scatter(mesh: Mesh, places: Array, shadows := true) -> void:
-	var cells := {}
-	for p: Array in places:
-		var o := (p[0] as Transform3D).origin
-		(cells.get_or_add(Vector2i(floori(o.x / CELL), floori(o.z / CELL)), []) as Array).append(p)
-	for c: Vector2i in cells:
-		_scatter_cell(mesh, cells[c], shadows)
-
-func _scatter_cell(mesh: Mesh, places: Array, shadows: bool) -> void:
+	if places.is_empty():
+		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -798,8 +798,8 @@ func _village() -> void:
 	# Mondstrahlen zwischen den Bäumen, Bodennebel
 	for i in 4:
 		Kit3D.shaft(self, Vector3(3.0 + i * 4.6, 7.0, 0.4 + (i % 2) * 1.2), 8.5, 1.7, Color(0.50, 0.68, 1.0, 0.16), -24.0)
-	Kit3D.mist(self, Vector3(w * 0.5, 0.7, -0.4), 26.0, Color(0.46, 0.58, 0.86, 0.20), 5, 3.2)
-	Kit3D.mist(self, Vector3(w * 0.5, 0.35, 12.4), 24.0, Color(0.42, 0.54, 0.84, 0.13), 5, 1.8)
+	Cards.mist(self, Vector3(w * 0.5, 0.7, -0.4), 26.0, Color(0.46, 0.58, 0.86, 0.20), 5, 3.2)
+	Cards.mist(self, Vector3(w * 0.5, 0.35, 12.4), 24.0, Color(0.42, 0.54, 0.84, 0.13), 5, 1.8)
 
 func _lantern(b: Kit3D.Builder, p: Vector3) -> void:
 	var iron := Kit3D.plain(Color(0.10, 0.10, 0.12), 0.0, 0.5, 0.4)
@@ -808,7 +808,7 @@ func _lantern(b: Kit3D.Builder, p: Vector3) -> void:
 	b.box(Kit3D.plain(Color(1.0, 0.78, 0.40), 2.2), p + Vector3(0, 1.55, 0), Vector3(0.15, 0.22, 0.15))
 	b.box(iron, p + Vector3(0, 1.69, 0), Vector3(0.24, 0.05, 0.24))
 	b.box(iron, p + Vector3(0, 1.42, 0), Vector3(0.20, 0.04, 0.20))
-	Kit3D.halo(self, p + Vector3(0, 1.55, 0.1), Color(1.0, 0.70, 0.34, 0.42), 1.5)
+	_glows.append([p + Vector3(0, 1.55, 0.1), Color(1.0, 0.70, 0.34, 0.42), 1.5])
 	Kit3D.lamp(self, p + Vector3(0, 1.45, 0.25), Color(1.0, 0.72, 0.40), 3.4, 1.0)
 
 ## Die alte Linde auf dem Dorfplatz, nach der Lindenhain heißt.
@@ -837,7 +837,7 @@ func _linden(b: Kit3D.Builder, p: Vector3) -> void:
 	_scatter(st.commit(), [[Transform3D(Basis.IDENTITY, p), Color(0.40, 0.92, 0.88)]])
 	# Ein alter Bannzauber schläft im Stamm: Runen, Leuchtblüten, Schein.
 	for i in 4:
-		Kit3D.rune(self, p + Vector3(-0.10 + (i % 2) * 0.17, 0.55 + i * 0.27, 0.36 - i * 0.022), 0.20, i, Color(0.62, 1.0, 0.80))
+		_signs.append([p + Vector3(-0.10 + (i % 2) * 0.17, 0.55 + i * 0.27, 0.36 - i * 0.022), 0.20, i, Color(0.62, 1.0, 0.80), false])
 	Kit3D.pulse(Kit3D.lamp(self, p + Vector3(0, 1.8, 1.5), Color(0.66, 1.0, 0.76), 5.6, 1.5), 3.6)
 	Kit3D.halo(self, p + Vector3(0, 3.0, 0.2), Color(0.50, 0.95, 0.66, 0.20), 6.0)
 	var f := Kit3D.motes(self, p + Vector3(0, 2.4, 0.3), Vector3(1.7, 0.4, 1.1), Color(0.85, 1.0, 0.62, 1.0), 26, 0.10, Vector3(0.10, -0.34, 0.04))
@@ -861,7 +861,7 @@ func _mystic() -> void:
 		b.box(stone, p + Vector3(0, tall * 0.5 - 0.1, 0), Vector3(0.40, tall, 0.24), Basis(Vector3.BACK, (noise2(i, 2) - 0.5) * 0.24))
 		b.boulder(stone, p + Vector3(0.16, 0, 0.12), Vector3(0.36, 0.26, 0.30), 1300 + i, 5)
 		for k in 2:
-			Kit3D.rune(self, p + Vector3(0, tall * (0.42 + k * 0.32), 0.15), 0.30, i * 3 + k, tint)
+			_signs.append([p + Vector3(0, tall * (0.42 + k * 0.32), 0.15), 0.30, i * 3 + k, tint, false])
 		if i < 5:
 			Kit3D.pulse(Kit3D.lamp(self, p + Vector3(0, 0.7, 0.5), tint, 2.6, 1.0), 3.0)
 	# Leuchtpilze: kleine Gruppen am Waldsaum und Felsfuß
@@ -882,8 +882,10 @@ func _mystic() -> void:
 				b.cyl(stem, q, 0.018 * s, 0.14 * s, 5)
 				b.lathe(cap, q + Vector3(0, 0.12 * s, 0), [Vector2(0.075 * s, 0), Vector2(0.06 * s, 0.04 * s), Vector2(0, 0.065 * s)], 8)
 			var c := Vector3(x + 0.4, height(x + 0.4, y + 0.3) + 0.2, y + 0.35)
-			Kit3D.halo(self, c, Color(tint, 0.26), 1.3)
+			_glows.append([c, Color(tint, 0.26), 1.3])
 	b.commit(self)
+	Kit3D.halos(self, _glows)
+	Cards.runes(self, _signs)
 	# Irrlichter und Glühwürmchen
 	Kit3D.motes(self, Vector3(w * 0.5, 0.9, h * 0.55), Vector3(w * 0.48, 0.7, h * 0.42), Color(0.60, 1.0, 0.78, 1.0), 40, 0.09, Vector3(0.10, 0.05, 0.04))
 	Kit3D.motes(self, Vector3(w * 0.5, 1.2, h * 0.5), Vector3(w * 0.48, 0.9, h * 0.42), Color(0.72, 0.62, 1.0, 0.9), 22, 0.12, Vector3(-0.07, 0.06, 0.03))

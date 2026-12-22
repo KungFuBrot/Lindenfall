@@ -80,7 +80,7 @@ func _grime(color: Color, seed_: int, count := 16) -> void:
 
 ## Heller Lichtfleck auf dem Boden (wo eine Lampe hinfällt).
 func _pool(at: Vector3, size: float, color: Color) -> void:
-	var q := Kit3D.quad(self, at + Vector3(0, 0.035, 0), Vector2(size, size * 0.8), Kit3D.picture(Fx.light_texture(), color, true))
+	var q := Kit3D.quad(self, at + Vector3(0, 0.042, 0), Vector2(size, size * 0.8), Kit3D.picture(Fx.light_texture(), color, true))
 	q.rotation.x = -PI * 0.5
 
 ## ---------- Schlotwerk: Kesselhalle mit Felsdurchbruch ----------
@@ -171,7 +171,7 @@ func _smokeworks() -> void:
 		Kit3D.halo(self, p, Color(1.0, 0.62, 0.25, 0.65), 2.4)
 		Kit3D.flicker(Kit3D.lamp(self, p + Vector3(0, 0, 0.8), Color(1.0, 0.60, 0.28), 8.5, 3.0))
 	Kit3D.smoke(self, Vector3(-9.2, 5.6, -7.0), Color(0.45, 0.45, 0.38, 0.35), 1.6)
-	Kit3D.mist(self, Vector3(0, 1.2, -7.6), 26.0, Color(0.72, 0.72, 0.55, 0.10), 4, 4.0)
+	Cards.mist(self, Vector3(0, 1.2, -7.6), 26.0, Color(0.72, 0.72, 0.55, 0.10), 4, 4.0)
 	Kit3D.shaft(self, Vector3(5.5, 9.5, -3.5), 13.0, 3.2, Color(0.6, 0.9, 1.0, 0.10), -28.0)
 	Kit3D.shaft(self, Vector3(9.0, 9.5, -4.5), 13.0, 2.0, Color(0.6, 0.9, 1.0, 0.08), -28.0)
 
@@ -248,7 +248,7 @@ func _spire() -> void:
 	Kit3D.motes(self, Vector3(0, 3, -3), Vector3(10, 3, 4), Color(1.0, 0.84, 0.45, 0.7), 34, 0.07, Vector3(0.05, -0.18, 0))
 	Kit3D.shaft(self, Vector3(-3.0, 9.0, -4.0), 12.0, 2.8, Color(1.0, 0.85, 0.55, 0.09), 22.0)
 	Kit3D.shaft(self, Vector3(6.5, 9.0, -4.0), 12.0, 2.8, Color(1.0, 0.85, 0.55, 0.09), -22.0)
-	Kit3D.mist(self, Vector3(0, 0.8, -6.5), 26.0, Color(1.0, 0.85, 0.6, 0.05), 4, 2.6)
+	Cards.mist(self, Vector3(0, 0.8, -6.5), 26.0, Color(1.0, 0.85, 0.6, 0.05), 4, 2.6)
 
 ## Gemalte Kulissenebene (assets/backdrops) als Reihe weit hinter der Bühne.
 func _skyline(file: String, z: float, height: float, y: float, ramp: Array, count: int, blur := 1.0) -> void:
@@ -317,7 +317,7 @@ func _fortress() -> void:
 	Kit3D.motes(self, Vector3(0, 2.0, -2), Vector3(11, 2.5, 6), Color(1.0, 0.42, 0.14, 0.9), 40, 0.075, Vector3(-0.18, 0.35, 0))
 	Kit3D.smoke(self, Vector3(-9.0, 3.6, -13.0), Color(0.20, 0.10, 0.11, 0.55), 3.2)
 	Kit3D.smoke(self, Vector3(10.0, 3.6, -14.0), Color(0.20, 0.10, 0.11, 0.55), 3.6)
-	Kit3D.mist(self, Vector3(0, 0.9, -7.8), 26.0, Color(0.85, 0.42, 0.38, 0.10), 4, 3.0)
+	Cards.mist(self, Vector3(0, 0.9, -7.8), 26.0, Color(0.85, 0.42, 0.38, 0.10), 4, 3.0)
 
 func _banner(pos: Vector3, size: Vector2, color: Color) -> void:
 	var q := Kit3D.quad(self, pos, size, Fx.cloth_material(color))
@@ -370,7 +370,7 @@ func _void() -> void:
 	for x in [-7.0, 0.5, 8.0]:
 		Kit3D.pulse(Kit3D.lamp(self, Vector3(x, 1.8, -7.2), Color(0.62, 0.74, 1.0), 7.5, 1.7), 4.0)
 	Kit3D.motes(self, Vector3(0, 2.5, -2), Vector3(11, 3, 6), Color(0.80, 0.88, 1.0, 0.6), 44, 0.07, Vector3(0, 0.12, 0))
-	Kit3D.mist(self, Vector3(0, -0.2, -9.0), 28.0, Color(0.72, 0.78, 0.95, 0.20), 5, 5.0)
-	Kit3D.mist(self, Vector3(0, 0.5, -5.8), 26.0, Color(0.72, 0.78, 0.95, 0.09), 4, 2.0)
+	Cards.mist(self, Vector3(0, -0.2, -9.0), 28.0, Color(0.72, 0.78, 0.95, 0.20), 5, 5.0)
+	Cards.mist(self, Vector3(0, 0.5, -5.8), 26.0, Color(0.72, 0.78, 0.95, 0.09), 4, 2.0)
 	Kit3D.shaft(self, Vector3(-1.0, 10.0, -4.5), 13.0, 3.4, Color(0.75, 0.84, 1.0, 0.11), 14.0)
 	Kit3D.shaft(self, Vector3(6.0, 10.0, -4.5), 13.0, 2.4, Color(0.75, 0.84, 1.0, 0.08), 14.0)
