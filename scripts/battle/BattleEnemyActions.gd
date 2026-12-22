@@ -791,37 +791,77 @@ func _boss_ultimate(e: Dictionary, targets: Array, idx := 0) -> void:
 ## Schwarzer Himmel: im Qualm öffnen sich Augen, dann peitschen Säure und Blitz.
 func _ult_black_sky(targets: Array) -> void:
 	AudioManager.play_sfx("wave")
+	# Zwei Lagen Qualm: hinten von unten giftgrün beleuchtet, vorn fast schwarz.
 	var clouds: Array = []
-	for i in 9:
+	var dusk := TextureRect.new()
+	dusk.texture = SpriteFactory.gradient(8, 64, Color(0.02, 0.03, 0.03, 1.0), Color(0.03, 0.06, 0.02, 0.0))
+	dusk.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	dusk.stretch_mode = TextureRect.STRETCH_SCALE
+	dusk.position = Vector2(-60, -60)
+	dusk.size = Vector2(1080, 400)
+	dusk.z_index = 5
+	dusk.modulate.a = 0.0
+	add_child(dusk)
+	dusk.create_tween().tween_property(dusk, "modulate:a", 1.0, 0.8)
+	for i in 22:
+		var lit := i < 11
+		var k := i % 11
 		var c := Sprite2D.new()
 		c.texture = SpriteFactory.particle("smoke_04" if i % 2 else "smoke_07")
-		c.position = Vector2(-160.0 - i * 40.0, 40.0 + (i % 3) * 34.0)
-		c.scale = Vector2(1.5, 0.95)
-		c.modulate = Color(0.08, 0.07, 0.13, 0.95)
+		c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		c.position = Vector2(-160.0 - k * 40.0, (74.0 if lit else 34.0) + (k % 3) * 30.0)
+		c.scale = Vector2(1.05, 0.62) if lit else Vector2(1.15, 0.66)
+		c.modulate = Color(0.42, 0.72, 0.24, 1.0) if lit else Color(0.24, 0.24, 0.34, 1.0)
 		c.z_index = 6
 		add_child(c)
 		clouds.append(c)
 		var roll := c.create_tween()
-		roll.tween_property(c, "position:x", 40.0 + i * 112.0, 0.8 + i * 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		c.create_tween().set_loops().tween_property(c, "rotation", TAU, 9.0).as_relative()
+		roll.tween_property(c, "position:x", 0.0 + k * 96.0, 0.8 + k * 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		c.create_tween().set_loops().tween_property(c, "rotation", TAU * (1.0 if lit else -1.0), 16.0).as_relative()
 	await _wait(1.0)
-	# Die Fratze des Barons glüht aus den Wolken.
-	var faces := Sprite2D.new()
-	faces.texture = Figures.picture("cut", "boss", 0)
-	faces.position = Vector2(640, 86)
-	faces.scale = Vector2(2.4, 2.4)
-	faces.material = Fx.spirit_material(Color(1.0, 0.45, 0.15))
-	faces.modulate.a = 0.0
+	# Die Fratze des Barons glüht aus den Wolken: Augenschlitze und Zahnreihe.
+	var faces := Node2D.new()
+	faces.position = Vector2(740, 112)
+	faces.scale = Vector2(1.0, 0.05)
 	faces.z_index = 7
+	var maw := PackedVector2Array()
+	for k in 13:
+		maw.append(Vector2(-108.0 + k * 18.0, 34.0 + absf(k - 6.0) * -4.6 + (0.0 if k % 2 else 15.0)))
+	for k in range(12, -1, -1):
+		maw.append(Vector2(-108.0 + k * 18.0, 62.0 + absf(k - 6.0) * -7.4 - (0.0 if k % 2 else 13.0)))
+	for shape: PackedVector2Array in [PackedVector2Array([Vector2(-116, -58), Vector2(-30, -22), Vector2(-46, -4), Vector2(-88, -12)]),
+			PackedVector2Array([Vector2(116, -58), Vector2(30, -22), Vector2(46, -4), Vector2(88, -12)]), maw]:
+		var fire := Polygon2D.new()
+		fire.polygon = shape
+		fire.color = Color(1.0, 0.50, 0.14)
+		faces.add_child(fire)
+		var hot := Polygon2D.new()
+		var mid := Vector2.ZERO
+		for q in shape:
+			mid += q / shape.size()
+		var inner := PackedVector2Array()
+		for q in shape:
+			inner.append(mid + (q - mid) * Vector2(0.80, 0.52))
+		hot.polygon = inner
+		hot.color = Color(1.0, 0.90, 0.55)
+		faces.add_child(hot)
+		var halo := Sprite2D.new()
+		halo.texture = Fx.light_texture()
+		halo.material = _additive()
+		halo.modulate = Color(1.0, 0.36, 0.10, 0.75)
+		halo.position = mid
+		halo.scale = Vector2(2.0, 1.1) if shape.size() < 6 else Vector2(3.4, 1.2)
+		halo.show_behind_parent = true
+		faces.add_child(halo)
 	add_child(faces)
-	clouds.append(faces)
-	faces.create_tween().tween_property(faces, "modulate:a", 0.95, 0.35)
+	faces.create_tween().tween_property(faces, "scale:y", 1.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_flash_screen(Color(1.0, 0.5, 0.2, 0.30))
 	AudioManager.play_sfx("roar")
 	_shake_camera(1.8)
 	await _wait(0.5)
-	for i in 34:
-		var x := randf_range(560, 920)
-		var l := _cut_line(Vector2(x - 26, 90), Vector2(x, randf_range(250, _heroes_floor(targets) + 16.0)), Color(0.6, 1.0, 0.25), 5.0)
+	for i in 44:
+		var x := randf_range(540, 930)
+		var l := _cut_line(Vector2(x - 26, 130), Vector2(x, randf_range(250, _heroes_floor(targets) + 16.0)), Color(0.6, 1.0, 0.25), 9.0)
 		if i % 3 == 0:
 			_burst(l.position + Vector2(26, 240), Color(0.6, 1.0, 0.3), 5, 110)
 		if i % 8 == 4:
@@ -830,13 +870,15 @@ func _ult_black_sky(targets: Array) -> void:
 			_flash_screen(Color(0.7, 1.0, 0.5, 0.30))
 			AudioManager.play_sfx("boom")
 			_shake_camera(1.8)
-		await _wait(0.035)
+		await _wait(0.028)
 	await _impact_frame(Color(0.8, 1.0, 0.55), 0.06)
 	_stamp("煙", _heroes_mid(targets), Color(0.65, 1.0, 0.35), 200)
 	for t in targets:
 		_flame_pillar(_feet(t), Color(0.55, 1.0, 0.25), 260.0, 0.4)
 	AudioManager.play_sfx("bigboom")
 	_shake_camera(2.6)
+	_fade_out(faces, 0.25)
+	_fade_out(dusk, 0.8)
 	for c: Sprite2D in clouds:
 		_fade_out(c, 0.8)
 	await _hitstop(0.10)

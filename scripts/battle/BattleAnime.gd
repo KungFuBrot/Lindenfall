@@ -254,6 +254,7 @@ func _cut_in(id: String, title: String, sign_: String, color: Color, from_left :
 	tw.parallel().tween_property(veil, "color:a", 0.0, 0.10)
 	tw.tween_callback(root.queue_free)
 	await tw.finished
+	_say("")   # der Name stand im Band; oben ist jetzt Platz für den Angriff
 
 ## Schriftzeichen als Bildelement (Schnitt, Feuer, Groll …), nie als Spieltext.
 func _glyph(text: String, size: int, color: Color) -> Label:
