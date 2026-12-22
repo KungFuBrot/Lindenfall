@@ -68,8 +68,7 @@ func _build_ui() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		party_box.add_child(row)
-		# Porträt: Kopfausschnitt des Kampf-Sprites, gerahmt, blickt wie im
-		# Kampf nach links.
+		# Porträt, gerahmt, blickt wie im Kampf nach links.
 		var pf := PanelContainer.new()
 		var pstyle := StyleBoxFlat.new()
 		pstyle.bg_color = Color(0.22, 0.17, 0.34, 0.80)
@@ -80,15 +79,13 @@ func _build_ui() -> void:
 		pf.add_theme_stylebox_override("panel", pstyle)
 		row.add_child(pf)
 		var port := TextureRect.new()
-		var tex: Texture2D = SpriteFactory.hero_battle(h["data"]["id"])
-		# DTII-Frames haben oben viel Transparenz — erst den tatsächlich
-		# gefüllten Bereich ermitteln, dann dessen oberes Drittel als Kopf.
-		var used: Rect2i = tex.get_image().get_used_rect()
+		# Kopf aus dem großen Gesprächsporträt
+		var face := Figures.picture("face", h["data"]["id"], 0) as AtlasTexture
 		var at := AtlasTexture.new()
-		at.atlas = tex
-		at.region = Rect2(used.position.x, used.position.y,
-			used.size.x, maxi(int(used.size.y * 0.62), 1))
+		at.atlas = face.atlas
+		at.region = Rect2(34, 22 if h["data"]["id"] != "milo" else 48, 92, 92)
 		port.texture = at
+		port.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		port.custom_minimum_size = Vector2(34, 34)
 		# Ohne das bestimmt die Textur die Zeilenhöhe —
 		# dann rutscht die dritte Party-Zeile unten aus dem Bild.
