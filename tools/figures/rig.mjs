@@ -37,11 +37,12 @@ export function skeleton(p, s) {
   const S = { leg: 32, torso: 25, sh: 11, hipw: 5.5, arm: 13.5, head: 12, neck: 4, ...s };
   const tilt = v => rotY(p.twist)(rotZ(p.side)(rotX(p.lean)(v)));
   const hip = V.add([0, S.leg + 2, 0], p.hip);
-  const up = v => V.add(hip, tilt(v));
-  const chest = up([0, S.torso * 0.72, 0]), neck = up([0, S.torso, 0]);
+  // Kleidung ist für einen Rumpf der Höhe "ref" gezeichnet und streckt sich mit.
+  const fit = S.torso / (S.ref ?? S.torso), raw = v => V.add(hip, tilt(v)), up = v => raw([v[0], v[1] * fit, v[2]]);
+  const chest = raw([0, S.torso * 0.72, 0]), neck = raw([0, S.torso, 0]);
   const hf = v => tilt(rotY(p.headY)(rotZ(p.headR)(rotX(p.headP - p.lean * 0.6)(v))));
   const head = V.add(neck, hf([0, S.neck + S.head * 0.86, 0.8]));
-  const shR = up([-S.sh, S.torso * 0.88, 0]), shL = up([S.sh, S.torso * 0.88, 0]);
+  const shR = raw([-S.sh, S.torso * 0.88, 0]), shL = raw([S.sh, S.torso * 0.88, 0]);
   const hipR = V.add(hip, rotY(p.twist * 0.4)([-S.hipw, 0, 0])), hipL = V.add(hip, rotY(p.twist * 0.4)([S.hipw, 0, 0]));
   // Hände sind relativ zu den Füßen angegeben und folgen der Hüfte.
   const k = (S.leg + S.torso) / 57;
@@ -103,27 +104,26 @@ export function ribbon(b, m, from, len, t, o = {}) {
 /** Gemaltes Anime-Gesicht (Body.paint). o: iris [dunkel, mittel, hell], brow, slant (Zorn), mouth, eye, blush, white,
  *  lash, ex/ey/ew/eh Lage und Größe der Augen, shape 'slit' für Masken und Kreaturen */
 export function face(o) {
-  const ex = o.ex ?? 0.37, ey = o.ey ?? -0.10, ew = o.ew ?? 0.205, eh = (o.eh ?? 0.27), open = o.eye ?? 1, sl = o.slant ?? 0.10; const lash = o.lash ?? '#160c1e';
+  const ex = o.ex ?? 0.36, ey = o.ey ?? -0.05, ew = o.ew ?? 0.185, eh = (o.eh ?? 0.128), open = o.eye ?? 1, sl = o.slant ?? 0.10; const lash = o.lash ?? '#160c1e';
   return (x, y, z, v) => {
     if (z < 0.10) return null; const s = x < 0 ? -1 : 1, dx = x * s - ex, yy = y - ey - sl * dx; const dark = v < 0.40;
     const u = dx / ew, top = eh * open, bot = eh * (0.35 + 0.65 * open);
     if (o.marks) { const c = o.marks(x, y, z); if (c) return c; }
     // Lidstrich oben, Wimpernspitze außen
     const arch = 1 - 0.55 * u * u;
-    if (Math.abs(u) < 1.18 && yy > top * arch - 0.045 && yy < top * arch + (o.lid ?? 0.075) + (u > 0.6 ? 0.03 : 0)) return lash;
+    if (Math.abs(u) < 1.18 && yy > top * arch - 0.045 && yy < top * arch + (o.lid ?? 0.066) + (u > 0.6 ? 0.03 : 0)) return lash;
     if (open > 0.12 && Math.abs(u) < 1 && yy <= top * arch && yy > -bot * (1 - 0.35 * u * u)) {
-      const px = x - s * ex, iu = (dx + 0.012) / (ew * 0.70), iv = (yy + 0.01) / (eh * 0.94);
-      const hx = px + ew * 0.26, hy = yy - eh * 0.36; if (hx * hx / (ew * ew * 0.085) + hy * hy / (eh * eh * 0.085) < 1) return '#ffffff';
-      const lx = px - ew * 0.26, ly = yy + eh * 0.42; if (lx * lx + ly * ly < ew * ew * 0.035) return '#ffffff';
+      const px = x - s * ex, ri = o.ri ?? Math.min(ew * 0.64, eh * 1.02), iu = (dx + 0.010) / ri, iv = (yy - eh * 0.10) / (ri * 1.12);
+      const hx = px + ri * 0.34, hy = yy - ri * 0.44; if (hx * hx + hy * hy < ri * ri * 0.085) return '#ffffff';
       const ir = iu * iu + iv * iv; if (ir < 1) { if (!o.nopupil && ir < 0.20) return lash; return iv > 0.30 ? o.iris[0] : iv > -0.30 ? o.iris[1] : o.iris[2]; }
-      return dark || yy > top * arch - 0.10 ? (o.whiteD ?? '#b9bcd6') : (o.white ?? '#f6f7ff');
+      return dark || yy > top * arch - 0.10 ? (o.whiteD ?? '#8f8fa4') : (o.white ?? '#dcdce6');
     }
     if (open > 0.12 && Math.abs(u) < 0.62 && yy <= -bot * (1 - 0.35 * u * u) && yy > -bot * (1 - 0.35 * u * u) - 0.035) return o.under ?? '#8a4a50';
-    if (o.brow) { const b = y - (ey + eh + 0.20 + (o.browY ?? 0)) - (sl * 1.8) * dx + 0.35 * dx * dx; if (Math.abs(dx - 0.01) < 0.23 && Math.abs(b) < (o.browW ?? 0.040) * (1 - 0.5 * Math.max(dx, 0) / 0.23)) return o.brow; }
-    const my = o.my ?? -0.54, m = o.mouth ?? 0;
+    if (o.brow) { const b = y - (ey + eh + 0.128 + (o.browY ?? 0)) - (sl * 1.6) * dx + 0.30 * dx * dx; if (Math.abs(dx - 0.01) < 0.25 && Math.abs(b) < (o.browW ?? 0.044) * (1 - 0.6 * Math.max(dx, 0) / 0.25)) return o.brow; }
+    const my = o.my ?? -0.58, m = o.mouth ?? 0;
     if (m > 0.08) { const a = x / (0.10 + 0.05 * m), c = (y - my + 0.10 * m) / (0.05 + 0.13 * m); if (a * a + c * c < 1) return c > 0.45 && m > 0.4 ? '#f4eef0' : c < -0.35 ? '#c0505c' : '#4a1018'; }
-    else if (Math.abs(x + 0.01) < 0.10 && Math.abs(y - my - 0.25 * x * x) < 0.026) return o.lip ?? '#9a4a4c';
-    if (Math.abs(x - 0.03) < 0.028 && Math.abs(y + 0.33) < 0.035) return o.nose ?? '#c98274';
+    else if (Math.abs(x) < 0.145 && Math.abs(y - my + 0.30 * x * x) < 0.022) return o.lip ?? '#7a3a3c'; else if (Math.abs(x) < 0.075 && Math.abs(y - my + 0.085) < 0.018) return o.lipD ?? '#b47868';
+    if (Math.abs(Math.abs(x) - 0.05) < 0.022 && Math.abs(y + 0.345) < 0.018) return o.nose ?? '#96584e';
     if (o.blush && Math.abs(dx - 0.06) < 0.15 && Math.abs(y - ey + 0.36) < 0.05) return o.blush;
     return null;
   };

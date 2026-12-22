@@ -1,0 +1,4 @@
+Attack sounds of Lindenfall.
+Synthesized by tools/sounds/bake.mjs in this repository (own work, no samples).
+Released under CC0 1.0 (public domain dedication).
+https://creativecommons.org/publicdomain/zero/1.0/

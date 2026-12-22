@@ -241,12 +241,11 @@ func _cut_in(id: String, title: String, sign_: String, color: Color, from_left :
 	name_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_.position = Vector2(-450.0 - side * 500.0, 64)
 	band.add_child(name_)
-	AudioManager.play_sfx("whirl")
+	AudioManager.play_sfx("cut_in")
 	var tw := create_tween()
 	tw.tween_property(band, "scale:y", 1.0, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(pic, "position:x", side * 120.0, 0.20).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(name_, "position:x", -450.0 - side * 40.0, 0.22).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(func(): AudioManager.play_sfx("slash"))
 	tw.tween_property(pic, "position:x", side * 70.0, 0.75)
 	tw.parallel().tween_property(name_, "position:x", -450.0 + side * 14.0, 0.75)
 	tw.parallel().tween_property(glyph, "position:x", glyph.position.x + side * 26.0, 0.75)
@@ -257,15 +256,23 @@ func _cut_in(id: String, title: String, sign_: String, color: Color, from_left :
 	_say("")   # der Name stand im Band; oben ist jetzt Platz für den Angriff
 
 ## Schriftzeichen als Bildelement (Schnitt, Feuer, Groll …), nie als Spieltext.
-func _glyph(text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.02, 0.0, 0.03, color.a * 0.9))
-	l.add_theme_constant_override("outline_size", maxi(size / 9, 6))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
+## Gemalt mit Pinsel und Tusche (tools/bake_glyphs.gd); neue Zeichen dort backen.
+func _glyph(text: String, size: int, color: Color) -> Control:
+	var box := Control.new()
+	box.size = Vector2(size * text.length(), size * 1.24)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in text.length():
+		for layer: Array in [["_o", Color(0.02, 0.0, 0.03, color.a * 0.9)], ["", color]]:
+			var t := TextureRect.new()
+			t.texture = load("res://assets/glyphs/ink_%x%s.png" % [text.unicode_at(i), layer[0]])
+			t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			t.size = Vector2(size, size) * 1.12
+			t.position = Vector2(size * (i - 0.06), size * 0.06)
+			t.self_modulate = layer[1]
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(t)
+	return box
 
 ## Das Zeichen schlägt wie ein Stempel ein, bebt und verbrennt. Es steht
 ## hinter den Kämpfern, damit man den Treffer sieht.
@@ -279,6 +286,7 @@ func _stamp(text: String, pos: Vector2, color: Color, size := 150, hold := 0.35)
 	l.scale = Vector2(2.6, 2.6)
 	l.modulate.a = 0.0
 	l.rotation = randf_range(-0.10, 0.10)
+	AudioManager.play_sfx("stamp")
 	l.z_index = -1
 	add_child(l)
 	var tw := l.create_tween()

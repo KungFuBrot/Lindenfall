@@ -25,7 +25,11 @@ const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
 /** Farbreihe von dunkel nach hell; o: glow (leuchtet), metal, bump/freq (Rauheit), rim (Randlichtstärke),
  *  hair (Glanzband), flat (ohne Schattenwurf, für gemalte Gesichter) */
-export const mat = (ramp, o = {}) => ({ ramp: ramp.split(' ').map(hex), ...o });
+export const mat = (ramp, o = {}) => ({ ramp: ramp.split(' ').map(hex).map(c => o.glow ? c : tone(c)), ...o });
+/** Gedeckte Farben: weniger Sättigung, tiefere Schatten (Leuchtendes bleibt unberührt) */
+function tone(c) {
+  const g = c[0] * 0.30 + c[1] * 0.59 + c[2] * 0.11; return c.map(v => { const q = g + (v - g) * 0.80; return clamp(Math.pow(q, 1.12) * 0.985); });
+}
 
 /** Sammler für Grundformen. Formen derselben Gruppe verschmelzen weich (k). */
 export class Body {
@@ -58,6 +62,13 @@ export class Body {
   }
   light(p, color, reach, power = 1) { this.lights.push({ p, c: hex(color), reach, power }); return this; }
   mark(name, p) { this.marks[name] = p; return this; }
+  /** Merkt den Stand, damit resize alles danach Gezeichnete als Gruppe verkleinern kann */
+  begin() { return [this.prims.length, this.paints.length]; }
+  resize([i, j], o, k) {
+    const at = p => V.add(o, V.mul(V.sub(p, o), k));
+    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); }
+    for (const q of this.paints.slice(j)) { q.c = at(q.c); q.R *= k; } if (this.head) this.head = at(this.head); return this;
+  }
   /** Bemalung: fn(x, y, z) in Kopfmaßen (1 = Radius R) liefert '#rrggbb' oder null; gilt nur auf Material m */
   paint(m, c, ax, R, fn) { this.paints.push({ m, c, ax, R, fn }); return this; }
 }
@@ -236,9 +247,9 @@ export function render(body, cfg) {
       let v = (m.lift ?? 0) + 0.16 + 0.70 * Math.max(nl, 0) * (m.lift ? 0.55 + sh * 0.45 : sh) + 0.14 * (n[1] * 0.5 + 0.5) - ao * 0.035;
       if (m.metal) { const hl = V.norm([L[0], L[1], L[2] + 1]); v = v * 0.82 + Math.pow(Math.max(V.dot(n, hl), 0), 18) * m.metal * sh; }
       if (m.shade) v += m.shade(lts[i], x, y);
-      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; if (q > 0.80 && q < 0.90 && sh === 1) v += 0.34; }
-      // Anime-Schattierung: zwei klare Flächen statt weicher Übergänge
-      v = lerp(v, v < 0.40 ? 0.27 : v < 0.80 ? 0.66 : 0.93, m.metal ? 0.25 : 0.55);
+      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; if (q > 0.82 && q < 0.89 && sh === 1) v += 0.20; }
+      // Schattierung: drei Flächen (Schatten, Halbton, Licht), dazwischen noch etwas Körper
+      v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : 0.42);
       const N = m.ramp.length; const lv = clamp(Math.floor(v * N + by * 0.06), 0, N - 1);
       [r, g, b] = m.ramp[lv];
       if (soft) { const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }

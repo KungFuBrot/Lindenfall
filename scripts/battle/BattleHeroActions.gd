@@ -6,7 +6,7 @@ extends BattleDamage
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 const HERO_FOOT := 73.0                   # Fußlinie der Helden unter der Bildmitte
-const STEEL := Color(0.45, 0.80, 1.0)      # Helens Klingenlicht
+const STEEL := Color(0.62, 0.82, 0.96)      # Helens Klingenlicht
 const FOX := Color(1.0, 0.52, 0.16)        # Fuchsfeuer
 const SPELL := Color(0.74, 0.50, 1.0)      # Janoschs Bannlicht
 
@@ -43,7 +43,6 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 	if h["data"]["id"] != "serena":
 		await _staff_attack(h, e)
 		return
-	_cam_to((_core(e) + _front_of(h, e)) * 0.5, 1.30, 0.40)
 	await _sprint(h, _front_of(h, e, 44.0), 0.24)
 	s.z_index = 2
 	await _clip(h, "attack", 1, 5, 0.17)
@@ -52,7 +51,7 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 	var total: int = maxi(int(h["data"]["atk"] * randf_range(0.9, 1.2)) - e["def"], 2)
 	_clip(h, "attack", 6, 9, 0.10)
 	await _move(h, _front_of(h, e), 0.06)
-	AudioManager.play_sfx("slash")
+	AudioManager.play_sfx("katana_cut")
 	_cut_line(_core(e) + Vector2(56, -62), _core(e) + Vector2(-52, 48), STEEL)
 	_spark_fan(_core(e), Vector2(-0.7, 0.7), Color(0.75, 0.92, 1.0))
 	_shake_camera(0.8)
@@ -63,7 +62,7 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 		_clip(h, "attack2", 4, 7, 0.10)
 		await _wait(0.04)
 		var crit := randf() < 0.12
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_cut")
 		_cut_line(_core(e) + Vector2(-58, 44), _core(e) + Vector2(54, -66), STEEL, 13.0)
 		_crescent(_core(e) + Vector2(10, -4), 96.0, PI + 0.5, STEEL, 0.28, true)
 		_spark_fan(_core(e), Vector2(-0.4, -1.0), Color(0.85, 0.95, 1.0), 18)
@@ -74,7 +73,6 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 		await _hitstop(0.12 if crit else 0.07)
 		await _damage_enemy(e, maxi(int(total * 0.55 * (2.0 if crit else 1.0)), 1))
 		await _clip(h, "attack2", 8, 10, 0.12)
-	_cam_home()
 	await _hop_home(h)
 
 ## Klingenwirbel: tief ansetzen, dann dreht sie sich als Kreisel durch die Reihe.
@@ -84,12 +82,12 @@ func _whirl_all(h: Dictionary, ab: Dictionary) -> void:
 	var s: Sprite2D = h["sprite"]
 	await _sprint(h, h["home"] + Vector2(-46, 4), 0.16)
 	_loop(h, "focus", 10.0)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("focus")
 	_aura(h, STEEL, 0.45)
 	await _wait(0.45)
 	await _clip(h, "attack", 1, 4, 0.12)
 	_loop(h, "spin", 34.0)
-	AudioManager.play_sfx("whirl")
+	AudioManager.play_sfx("katana_spin")
 	s.z_index = 2
 	var alive := _alive_enemies()
 	alive.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["home"].x > b["home"].x)
@@ -97,7 +95,7 @@ func _whirl_all(h: Dictionary, ab: Dictionary) -> void:
 	for e: Dictionary in alive:
 		var at := Vector2((e["sprite"] as Sprite2D).position.x + 26.0, _feet(e).y - HERO_FOOT + 2.0)
 		await _move(h, at, 0.17, 0.0, Tween.TRANS_SINE)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_cut")
 		_crescent(s.position + Vector2(0, 12), 128.0, 0.0, STEEL, 0.30, false, 0.42)
 		_crescent(s.position + Vector2(0, 12), 128.0, PI, STEEL, 0.30, false, 0.42)
 		_spark_fan(_core(e), Vector2(-1, -0.3), Color(0.8, 0.95, 1.0), 14)
@@ -128,11 +126,11 @@ func _storm_cut(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _clip(h, "iai_set", 0, 6, 0.30)
 	var lines := _focus_lines(_core(e), Color(0.55, 0.80, 1.0, 0.8), 1)
 	_cam_to((s.position + _core(e)) * 0.5, 1.34, 0.35)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("focus")
 	await _wait(0.32)
 	_glint(_anchor(h))
 	await _wait(0.10)
-	AudioManager.play_sfx("slash")
+	AudioManager.play_sfx("katana_draw")
 	var from := s.position
 	var to := Vector2((e["sprite"] as Sprite2D).position.x - _strike_offset(e) - 18.0, from.y)
 	_clip(h, "iai_cut", 1, 4, 0.07)
@@ -143,7 +141,7 @@ func _storm_cut(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _clip(h, "iai_cut", 4, 8, 0.18)
 	await _clip(h, "noto", 1, 9, 0.44)
 	# Klick.
-	AudioManager.play_sfx("menu")
+	AudioManager.play_sfx("katana_sheath")
 	_clip(h, "noto", 9, 11, 0.12)
 	await _wait(0.07)
 	_fade_out(cut, 0.08)
@@ -151,7 +149,7 @@ func _storm_cut(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _impact_frame(Color(0.80, 0.93, 1.0), 0.045)
 	_cut_line(_core(e) + Vector2(140, 30), _core(e) + Vector2(-140, -36), Color.WHITE, 26.0)
 	_spark_fan(_core(e), Vector2(-1, -0.25), Color(0.8, 0.95, 1.0), 26, 460.0)
-	AudioManager.play_sfx("bigboom")
+	AudioManager.play_sfx("katana_heavy")
 	_shake_camera(1.6)
 	_cam_home()
 	var dmg: int = int((ab["power"] + d["atk"] * 0.5) * randf_range(0.9, 1.1)) - e["def"]
@@ -186,7 +184,7 @@ func _pierce(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _clip(h, "attack3", 1, 4, 0.20)
 	_loop(h, "attack3", 0.01)
 	_show(h, "attack3", 4)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("focus")
 	_gather(_anchor(h), Color(1.0, 0.92, 0.55), 0.35, 12, 60.0)
 	var lines := _focus_lines(core, Color(1.0, 0.90, 0.55, 0.75), 1)
 	_cam_to(core, 1.28, 0.35)
@@ -199,7 +197,7 @@ func _pierce(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 		s.flip_h = left
 		var to := Vector2(core.x + (-reach if left else reach), y + lift)
 		_echo(h, 0.10, Color(1.0, 0.85, 0.45), 5)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_cut")
 		_cut_line(core + Vector2(110 if left else -110, lift), core + Vector2(-110 if left else 110, lift + 6), Color(1.0, 0.88, 0.50), 11.0)
 		await _move(h, to, 0.09, 0.0, Tween.TRANS_LINEAR)
 		_spark_fan(core, Vector2(-1 if left else 1, -0.2), Color(1.0, 0.9, 0.6), 12, 380.0)
@@ -217,7 +215,7 @@ func _pierce(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var crit := randf() < 0.12
 	await _impact_frame(Color(1.0, 0.92, 0.6))
 	_stamp("貫", core + Vector2(0, -20), Color(1.0, 0.85, 0.35), 130)
-	AudioManager.play_sfx("bigboom")
+	AudioManager.play_sfx("katana_heavy")
 	_crescent(core + Vector2(40, 0), 120.0, 0.0, Color(1.0, 0.85, 0.45), 0.3)
 	_cut_line(core + Vector2(-90, 4), core + Vector2(230, -4), Color(1.0, 0.95, 0.75), 24.0)
 	_spark_fan(core, Vector2(1, -0.1), Color(1.0, 0.92, 0.6), 30, 520.0)
@@ -259,7 +257,7 @@ func _blade_dance(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 		_echo(h, 0.10, violet, 4)
 		if s.position.distance_to(from) > 90.0:
 			s.position = from
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_cut")
 		star.append(_cut_line(from, to, violet, 9.0, 1.0))
 		await _move(h, to, 0.10, 0.0, Tween.TRANS_LINEAR)
 		_spark_fan(core, (to - from).normalized(), Color(0.85, 0.75, 1.0), 10)
@@ -270,7 +268,7 @@ func _blade_dance(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 		s.position = Vector2(core.x + 60.0, _feet(e).y - HERO_FOOT)
 		await _clip(h, "leap", 0, 2, 0.13)
 		_step_dust(_feet(h))
-		AudioManager.play_sfx("whirl")
+		AudioManager.play_sfx("katana_swing")
 		_clip(h, "leap", 3, 7, 0.26)
 		await _move(h, core + Vector2(8, -300), 0.30, 0.0, Tween.TRANS_QUAD, Tween.EASE_OUT)
 		_loop(h, "dive", 14.0)
@@ -281,7 +279,7 @@ func _blade_dance(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 		_clip(h, "land", 0, 2, 0.10)
 		var crit := randf() < 0.18
 		await _impact_frame(Color(0.88, 0.80, 1.0))
-		AudioManager.play_sfx("bigboom")
+		AudioManager.play_sfx("katana_heavy")
 		for l in star:
 			_fade_out(l, 0.2)
 		_stamp("斬", core + Vector2(0, -30), violet.lightened(0.2), 170)
@@ -320,13 +318,13 @@ func _blade_storm(h: Dictionary, ab: Dictionary) -> void:
 	var lines := _focus_lines(Vector2(250, 240), Color(0.6, 0.95, 1.0, 0.65), 1)
 	var alive := _alive_enemies()
 	_loop(h, "spin", 40.0)
-	AudioManager.play_sfx("whirl")
+	AudioManager.play_sfx("katana_spin")
 	for i in 9:
 		var e: Dictionary = alive[i % alive.size()]
 		var c := _crescent(s.position + Vector2(-20, randf_range(-26, 26)), 84.0, PI + randf_range(-0.3, 0.3), wind, 0.42, i % 2 == 0)
 		c.create_tween().tween_property(c, "position", _core(e) + Vector2(-30, randf_range(-24, 24)), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		if i % 2 == 0:
-			AudioManager.play_sfx("slash")
+			AudioManager.play_sfx("katana_swing")
 		await _wait(0.075)
 	for i in alive.size():
 		_blade_tornado(_feet(alive[i]), i * 0.07, wind)
@@ -336,7 +334,7 @@ func _blade_storm(h: Dictionary, ab: Dictionary) -> void:
 	_clip(h, "attack2", 4, 8, 0.14)
 	_crescent(Vector2(300, 230), 330.0, PI, wind, 0.40, true)
 	_impact_frame(Color(0.85, 1.0, 1.0))
-	AudioManager.play_sfx("bigboom")
+	AudioManager.play_sfx("katana_heavy")
 	_shake_camera(2.2)
 	_petals(Vector2(250, 220), Color(0.8, 1.0, 1.0), 40)
 	await _hitstop(0.10)
@@ -398,7 +396,7 @@ func _ultimate_serena(h: Dictionary) -> void:
 		s.flip_h = to.x < from.x
 		_clip(h, p[0], p[1], p[2], t)
 		_echo(h, t, STEEL, 4)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_cut")
 		cuts.append(_cut_line(from, to, STEEL, 12.0, 2.0))
 		_spark_fan(_core(e), -dir, Color(0.8, 0.95, 1.0), 8, 420.0)
 		await _move(h, to, t, 0.0, Tween.TRANS_LINEAR)
@@ -410,12 +408,13 @@ func _ultimate_serena(h: Dictionary) -> void:
 	_cam_to(s.position + Vector2(60, -10), 1.25, 0.5)
 	await _wait(0.22)
 	await _clip(h, "noto", 1, 9, 0.78)
-	AudioManager.play_sfx("menu")
+	AudioManager.play_sfx("katana_sheath")
 	_clip(h, "noto", 9, 11, 0.1)
 	await _wait(0.16)
 	_cam_home(0.12)
 	await _impact_frame(Color(0.85, 0.96, 1.0), 0.07)
-	AudioManager.play_sfx("nuke")
+	AudioManager.play_sfx("katana_heavy")
+	AudioManager.play_sfx("bigboom")
 	for c in cuts:
 		_fade_out(c, 0.06)
 	_stamp("滅", mid + Vector2(0, -16), Color(0.75, 0.93, 1.0), 220, 0.5)
@@ -445,7 +444,7 @@ func _staff_attack(h: Dictionary, e: Dictionary) -> void:
 	await _clip(h, "attack", 0, 3, 0.20)
 	_clip(h, "attack", 4, 7, 0.14)
 	await _wait(0.07)
-	AudioManager.play_sfx("hit")
+	AudioManager.play_sfx("staff")
 	_spark_fan(_core(e), Vector2(-1, -0.2), SPELL.lightened(0.3), 16)
 	_impact_ring(_core(e), Color(SPELL, 0.8))
 	_shake_camera(0.9)
@@ -463,7 +462,7 @@ func _cast_ritual(h: Dictionary, color: Color) -> Dictionary:
 	s.z_index = 2
 	var nodes := {"start_y": s.position.y}
 	nodes["floor"] = _seal_circle(_feet(h), 180.0, color)
-	AudioManager.play_sfx("summon")
+	AudioManager.play_sfx("seal")
 	await _clip(h, "sign", 0, 6, 0.36)
 	_loop(h, "float", 12.0)
 	# Zweiter Kreis hinter ihm, senkrecht wie ein Heiligenschein.
@@ -516,7 +515,7 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	ball.add_child(heart)
 	ball.create_tween().set_loops().tween_property(ball, "rotation", -TAU, 0.8).as_relative()
 	_gather(hand, FOX, 0.42, 14, 80.0)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("charm")
 	ball.create_tween().tween_property(ball, "scale", Vector2(0.24, 0.24), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await _wait(0.50)
 	# Vier Talismane schwirren voraus und umstellen das Ziel.
@@ -527,7 +526,7 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 		var a := i * TAU / 4.0 + 0.78
 		_throw(c, core + Vector2(cos(a) * 62.0, sin(a) * 54.0), 0.22, 26.0 * (1.0 if i % 2 else -1.0))
 	await _wait(0.24)
-	AudioManager.play_sfx("menu")
+	AudioManager.play_sfx("seal")
 	var seal := _seal_circle(core, 190.0, FOX, 1.0, 5)
 	await _unleash(h)
 	AudioManager.play_sfx("fire")
@@ -544,7 +543,7 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	_fade_out(seal, 0.3)
 	_flame_pillar(_feet(e), FOX, 250.0)
 	_explosion(core, 1.7)
-	AudioManager.play_sfx("bigboom")
+	AudioManager.play_sfx("fire_blast")
 	_shake_camera(2.2)
 	await _hitstop(0.11)
 	_cast_ritual_end(h, ritual)
@@ -594,7 +593,7 @@ func _meteor_rain(h: Dictionary, ab: Dictionary) -> void:
 	await _cut_in("milo", ab["name"], "隕", FOX)
 	var dim := _dim_world(0.62)
 	await _clip(h, "summon", 6, 9, 0.16)
-	AudioManager.play_sfx("stomp")
+	AudioManager.play_sfx("staff_slam")
 	_shake_camera(1.4)
 	_impact_ring(_feet(h), Color(FOX, 0.8))
 	_loop(h, "chant", 10.0)
@@ -618,7 +617,7 @@ func _meteor_rain(h: Dictionary, ab: Dictionary) -> void:
 	await _impact_frame(Color(1.0, 0.85, 0.5), 0.07)
 	_stamp("隕", mid + Vector2(0, -90), Color(1.0, 0.65, 0.25), 190)
 	_flash_screen(Color(1.0, 0.65, 0.25, 0.55))
-	AudioManager.play_sfx("nuke")
+	AudioManager.play_sfx("bigboom")
 	_shockwave(mid)
 	_ground_crack(mid, 240.0, FOX, 1.2)
 	_shake_camera(3.0)

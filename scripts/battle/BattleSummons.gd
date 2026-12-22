@@ -510,6 +510,7 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	core_beam.material = cmat
 	core_beam.z_index = 8
 	add_child(core_beam)
+	AudioManager.play_sfx("beam")
 	AudioManager.play_sfx("bigboom")
 	_flash_screen(Color(1.0, 0.92, 0.7, 0.6))
 	_shake_camera(2.4)

@@ -108,7 +108,6 @@ func _enemy_turn(e: Dictionary, slot := 0, last := true) -> void:
 ## Nahangriff: Waffe heben, heran, ausholen, Treffer, zurück.
 func _enemy_melee(e: Dictionary, target: Dictionary) -> void:
 	await _clip(e, "attack", 0, 3, 0.20)
-	_cam_to((target["sprite"] as Sprite2D).position + Vector2(-60, 0), 1.26, 0.45)
 	await _approach(e, _before(e, target))
 	await _clip(e, "attack", 4, 5, 0.12)
 	await _wait(0.06)
@@ -118,7 +117,6 @@ func _enemy_melee(e: Dictionary, target: Dictionary) -> void:
 	_damage_hero(target, maxi(int(e["atk"] * randf_range(0.85, 1.15)) - target["data"]["def"], 1))
 	await _wait(0.16)
 	await _clip(e, "attack", 9, 11, 0.12)
-	_cam_home()
 	await _retreat(e)
 
 ## Trefferbild je Kreatur: Keule staucht, Klinge schneidet, Kralle reißt.
@@ -127,27 +125,27 @@ func _melee_hit(e: Dictionary, target: Dictionary) -> void:
 	var col: Color = _palette()["hit"]
 	match e["id"]:
 		"schlaeger", "muellgnom":
-			AudioManager.play_sfx("stomp")
+			AudioManager.play_sfx("hit_heavy")
 			_impact_ring(at + Vector2(-8, 10), Color(1.0, 0.75, 0.45, 0.9))
 			_ground_crack(_feet(target) + Vector2(-10, 0), 92.0, col)
 			_spark_fan(at, Vector2(0.4, -1), Color(1.0, 0.8, 0.5), 16)
 			_shake_camera(1.8)
 			await _hitstop(0.09)
 		"hohlgaenger":
-			AudioManager.play_sfx("slash")
+			AudioManager.play_sfx("katana_cut")
 			_cut_line(at + Vector2(-60, -64), at + Vector2(54, 52), Color(0.72, 0.50, 1.0), 14.0)
 			_spark_fan(at, Vector2(0.8, 0.5), Color(0.8, 0.65, 1.0), 14)
 			_shake_camera(1.2)
 			await _hitstop(0.07)
 		"zinshund":
-			AudioManager.play_sfx("growl")
+			AudioManager.play_sfx("bite")
 			for i in 3:
 				_cut_line(at + Vector2(-34, -30 + i * 20), at + Vector2(36, -18 + i * 20), Color(1.0, 0.80, 0.35), 9.0)
 			_spark_fan(at, Vector2(1, -0.2), Color(1.0, 0.85, 0.4), 12)
 			_shake_camera(1.1)
 			await _hitstop(0.06)
 		_:
-			AudioManager.play_sfx("slash")
+			AudioManager.play_sfx("claw")
 			for i in 3:
 				_cut_line(at + Vector2(-26 + i * 18, -46), at + Vector2(-6 + i * 18, 40), col, 8.0)
 			_spark_fan(at, Vector2(0.6, 0.6), col, 12)
@@ -184,19 +182,19 @@ func _shoot(e: Dictionary, target: Dictionary, to: Vector2) -> void:
 			_splash(to, _feet(target), Color(0.55, 1.0, 0.30))
 		"smog":
 			# Eine Wolke mit Gesicht umschließt den Kopf des Opfers.
-			AudioManager.play_sfx("wave")
+			AudioManager.play_sfx("ghost")
 			var c := _smoke_ball(from, Color(0.86, 0.80, 1.0, 0.0), 0.25)
 			c.create_tween().tween_property(c, "modulate:a", 0.95, 0.15)
 			c.create_tween().tween_property(c, "scale", Vector2(0.62, 0.62), 0.5)
 			await _throw(c, to + Vector2(0, -16), 0.5, 20.0)
-			AudioManager.play_sfx("screech")
+			AudioManager.play_sfx("curse")
 			for i in 3:
 				_burst(to + Vector2(randf_range(-20, 20), randf_range(-24, 10)), Color(1.0, 0.55, 0.25), 5, 70)
 				await _wait(0.08)
 			_fade_out(c, 0.45)
 		"coin":
 			for k in 4:
-				AudioManager.play_sfx("coin")
+				AudioManager.play_sfx("charm")
 				var c := _prop("koban", from, 22.0, 6)
 				_trail_of(c, "light_01", Color(1.0, 0.75, 0.2, 0.5), 0.14, 0.2)
 				_coin_flight(c, to + Vector2(randf_range(-18, 18), randf_range(-28, 24)), 0.26)
@@ -204,7 +202,7 @@ func _shoot(e: Dictionary, target: Dictionary, to: Vector2) -> void:
 			await _wait(0.20)
 		"page":
 			# Bescheide fliegen als Fächer, kleben am Ziel und gehen in Flammen auf.
-			AudioManager.play_sfx("wave")
+			AudioManager.play_sfx("charm")
 			var pages: Array[Sprite2D] = []
 			for k in 4:
 				var p := _prop("page", from, 16.0, 6)
@@ -219,12 +217,12 @@ func _shoot(e: Dictionary, target: Dictionary, to: Vector2) -> void:
 			_impact_ring(to, Color(1.0, 0.4, 0.25, 0.8))
 		_:
 			# Hasswörter: Schriftzeichen aus Glut.
-			AudioManager.play_sfx("screech")
+			AudioManager.play_sfx("curse")
 			await _curse(from, to, CURSES[randi() % CURSES.size()], 0.30)
 
 func _coin_flight(c: Sprite2D, to: Vector2, dur: float) -> void:
 	await _throw(c, to, dur, 44.0)
-	AudioManager.play_sfx("hit")
+	AudioManager.play_sfx("coin_hit")
 	_spark_fan(to, Vector2(0.6, -0.8), Color(1.0, 0.85, 0.35), 8)
 	c.queue_free()
 
@@ -333,7 +331,7 @@ func _special_barrage(e: Dictionary, targets: Array) -> void:
 	_shake_camera(1.0)
 	var from := _muzzle_of(e)
 	var shots := targets.size() * 3
-	AudioManager.play_sfx("wave")
+	AudioManager.play_sfx("charm")
 	for k in shots:
 		var t: Dictionary = targets[k % targets.size()]
 		var to: Vector2 = (t["sprite"] as Sprite2D).position + Vector2(randf_range(-22, 22), randf_range(-26, 26))
@@ -388,7 +386,7 @@ func _special_frenzy(e: Dictionary, target: Dictionary) -> void:
 		_clip(e, "attack", 6, 8, 0.10)
 		_echo(e, 0.12, Color(1.0, 0.5, 0.3), 5)
 		await _move(e, Vector2(core.x + (118.0 if right else -118.0), y), 0.13, 0.0, Tween.TRANS_QUAD, Tween.EASE_IN)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("claw")
 		for k in 3:
 			_cut_line(core + Vector2(-46 if right else 46, -34 + k * 22), core + Vector2(46 if right else -46, -22 + k * 22), Color(1.0, 0.6, 0.35), 10.0)
 		_damage_hero(target, maxi(int(e["atk"] * randf_range(0.4, 0.5)) - target["data"]["def"], 1))
@@ -456,7 +454,7 @@ func _special_drain(e: Dictionary, target: Dictionary) -> void:
 	_ground_crack(_feet(target), 110.0, Color(0.55, 0.35, 1.0), 1.2)
 	await _wait(0.60)
 	_clip(e, "special", 7, 9, 0.18)
-	AudioManager.play_sfx("hit")
+	AudioManager.play_sfx("hit_heavy")
 	_shake(ts, 0.0)
 	for i in 18:
 		var w := Sprite2D.new()
@@ -495,7 +493,7 @@ func _boss_attack(e: Dictionary, target: Dictionary) -> void:
 			await _clip(e, "attack", 0, 5, 0.40)
 			await _wait(0.10)
 			_clip(e, "attack", 6, 8, 0.12)
-			AudioManager.play_sfx("whirl")
+			AudioManager.play_sfx("katana_swing")
 			var gold := Color(1.0, 0.80, 0.30)
 			var from := _core(e) + Vector2(90, -30)
 			var c := _crescent(from, 120.0, 0.0, gold, 0.5)
@@ -503,7 +501,7 @@ func _boss_attack(e: Dictionary, target: Dictionary) -> void:
 			for i in 3:
 				_fox(from + Vector2(0, -30 + i * 30), at + Vector2(0, -16 + i * 16), 0.24 + i * 0.05)
 			await _wait(0.26)
-			AudioManager.play_sfx("slash")
+			AudioManager.play_sfx("katana_cut")
 			_cut_line(at + Vector2(-60, 40), at + Vector2(60, -40), gold, 15.0)
 			_spark_fan(at, Vector2(1, -0.3), gold, 18)
 			_shake_camera(1.4)
@@ -517,7 +515,7 @@ func _boss_attack(e: Dictionary, target: Dictionary) -> void:
 			await _clip(e, "attack", 4, 5, 0.12)
 			await _wait(0.08)
 			_clip(e, "attack", 6, 8, 0.12)
-			AudioManager.play_sfx("slash")
+			AudioManager.play_sfx("claw")
 			var red := Color(1.0, 0.38, 0.22)
 			_cut_line(at + Vector2(-76, -70), at + Vector2(70, 62), red, 18.0)
 			_cut_line(at + Vector2(70, -74), at + Vector2(-70, 60), red, 18.0)
@@ -539,7 +537,7 @@ func _boss_attack(e: Dictionary, target: Dictionary) -> void:
 				await _clip(e, "attack", 4, 5, 0.14)
 				await _wait(0.10)
 				_clip(e, "attack", 6, 8, 0.10)
-				AudioManager.play_sfx("slash")
+				AudioManager.play_sfx("katana_cut")
 				for s in [-1.0, 1.0]:
 					_cut_line(at + Vector2(s * 22 - 40, -120), at + Vector2(s * 12, 46), Color(0.78, 0.60, 1.0), 15.0)
 				_ground_crack(_feet(target), 110.0, Color(0.6, 0.4, 1.0))
@@ -557,7 +555,7 @@ func _boss_attack(e: Dictionary, target: Dictionary) -> void:
 			await _wait(0.10)
 			_clip(e, "attack", 6, 8, 0.12)
 			await _wait(0.03)
-			AudioManager.play_sfx("stomp")
+			AudioManager.play_sfx("hit_heavy")
 			_explosion(at + Vector2(-6, 14), 1.0)
 			_ground_crack(_feet(target), 150.0, Color(1.0, 0.55, 0.2))
 			_shake_camera(2.2)
@@ -578,13 +576,13 @@ func _fox(from: Vector2, to: Vector2, dur: float, size := 0.8) -> void:
 ## Knochenhände brechen unter dem Ziel hervor und schließen sich.
 func _void_grasp(e: Dictionary, target: Dictionary) -> void:
 	var ts: Sprite2D = target["sprite"]
-	AudioManager.play_sfx("sizzle")
+	AudioManager.play_sfx("bones")
 	_ground_crack(_feet(target), 130.0, Color(0.60, 0.38, 1.0), 1.2)
 	for i in 4:
 		_prop_once("hand", _feet(target) + Vector2(-48 + i * 32, 4 + (i % 2) * 10), 1.2, 4 if i % 2 == 0 else -1)
 	await _wait(0.52)
 	_clip(e, "special", 7, 9, 0.18)
-	AudioManager.play_sfx("hit")
+	AudioManager.play_sfx("hit_heavy")
 	_burst(ts.position, Color(0.78, 0.70, 1.0), 14, 150)
 	_shake_camera(1.3)
 	_damage_hero(target, maxi(int(e["atk"] * randf_range(0.9, 1.15)) - target["data"]["def"], 1))
@@ -703,13 +701,13 @@ func _aoe_coin_hail(e: Dictionary, targets: Array) -> void:
 func _hail(c: Sprite2D, to: Vector2) -> void:
 	await _throw(c, to, 0.32)
 	if randf() < 0.4:
-		AudioManager.play_sfx("coin")
+		AudioManager.play_sfx("coin_hit")
 	_spark_fan(to, Vector2(0, -1), Color(1.0, 0.85, 0.35), 5, 200.0)
 	c.queue_free()
 
 ## Hasstirade: aus beiden Mündern brechen Schriftzeichen, Welle um Welle.
 func _aoe_tirade(e: Dictionary, targets: Array) -> void:
-	AudioManager.play_sfx("screech")
+	AudioManager.play_sfx("curse")
 	var mouth := _core(e) + Vector2(40, -56)
 	for i in 3:
 		_shockring(mouth, 0.16 * i)
@@ -721,7 +719,7 @@ func _aoe_tirade(e: Dictionary, targets: Array) -> void:
 
 ## Grauschleier: schwarzes Haar flutet das Feld, Hände greifen daraus.
 func _aoe_grey_veil(targets: Array) -> void:
-	AudioManager.play_sfx("wave")
+	AudioManager.play_sfx("ghost")
 	var y := _heroes_floor(targets) + 12.0
 	var wave := _wave_wall(Vector2(240, y), Color(0.03, 0.02, 0.07, 0.98), Color(0.36, 0.32, 0.56, 0.95))
 	var tw := create_tween()
@@ -737,7 +735,7 @@ func _aoe_grey_veil(targets: Array) -> void:
 		for k in 2:
 			get_tree().create_timer(0.55 + k * 0.12).timeout.connect(func(): _prop_once("hand", _feet(t) + Vector2(-20 + k * 42, 8), 1.0, 4))
 	await _wait(1.20)
-	AudioManager.play_sfx("screech")
+	AudioManager.play_sfx("bones")
 	get_tree().create_timer(0.8).timeout.connect(wave.queue_free)
 
 ## ---------- Bosse: Ultimates ----------
@@ -868,7 +866,7 @@ func _ult_black_sky(targets: Array) -> void:
 			var t: Dictionary = targets[(i / 8) % targets.size()]
 			_bolt(Vector2(x, 80), _feet(t), Color(0.75, 1.0, 0.45), 10.0)
 			_flash_screen(Color(0.7, 1.0, 0.5, 0.30))
-			AudioManager.play_sfx("boom")
+			AudioManager.play_sfx("bolt")
 			_shake_camera(1.8)
 		await _wait(0.028)
 	await _impact_frame(Color(0.8, 1.0, 0.55), 0.06)
@@ -885,7 +883,7 @@ func _ult_black_sky(targets: Array) -> void:
 
 ## Kernschmelze: der Boden reißt auf, brennende Räder rollen die Spalte entlang.
 func _ult_meltdown(targets: Array) -> void:
-	AudioManager.play_sfx("alarm")
+	AudioManager.play_sfx("lock_on")
 	for i in 3:
 		_flash_screen(Color(1.0, 0.15, 0.05, 0.20))
 		_shake_camera(0.6)
@@ -942,7 +940,7 @@ func _ult_takeover(targets: Array) -> void:
 		_ground_crack(at, 60.0, Color(1.0, 0.8, 0.3), 0.4)
 		var s := _prop_once("tail", at, 0.75, 5 if i % 2 else 1)
 		s.rotation = randf_range(-0.28, 0.28)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_swing")
 		_burst(at, Color(1.0, 0.85, 0.35), 8, 190)
 		_shake_camera(1.1)
 		await _wait(0.10)
@@ -1002,7 +1000,7 @@ func _ult_crash(targets: Array) -> void:
 			await _wait(0.22)
 			AudioManager.play_sfx("whistle")
 		else:
-			AudioManager.play_sfx("coin")
+			AudioManager.play_sfx("coin_hit")
 			_fox(a, b, 0.10, 0.7)
 			var bar := ColorRect.new()
 			bar.size = Vector2(16, absf(a.y - b.y) + 34.0)
@@ -1038,7 +1036,7 @@ func _ult_crash(targets: Array) -> void:
 ## Mauer des Hasses: eine lebende Wand wächst empor, öffnet die Augen und kippt.
 func _ult_wall(targets: Array) -> void:
 	var ground := Vector2(540, _heroes_floor(targets) + 12.0)
-	AudioManager.play_sfx("eruption")
+	AudioManager.play_sfx("stone_rise")
 	_ground_crack(ground, 190.0, Color(1.0, 0.35, 0.2), 1.6)
 	var holder := Node2D.new()          # Drehpunkt an der unteren Kante
 	holder.position = ground
@@ -1069,7 +1067,7 @@ func _ult_wall(targets: Array) -> void:
 	await tip.finished
 	await _impact_frame(Color(1.0, 0.8, 0.7), 0.08)
 	_stamp("壁", _heroes_mid(targets), Color(1.0, 0.45, 0.3), 210)
-	AudioManager.play_sfx("nuke")
+	AudioManager.play_sfx("bigboom")
 	_flash_screen(Color(1.0, 0.7, 0.6, 0.5))
 	_shockwave(ground + Vector2(170, -30))
 	_shake_camera(3.2)
@@ -1119,14 +1117,14 @@ func _ult_fault(e: Dictionary, targets: Array) -> void:
 	for s in [-1.0, 1.0]:
 		_cut_line(c + Vector2(-s * 260, -230), c + Vector2(s * 260, 230), red, 40.0)
 		_crescent(c, 270.0, 0.0 if s > 0 else PI, red, 0.4)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("katana_heavy")
 		await _wait(0.09)
 	await _impact_frame(Color(1.0, 0.65, 0.5), 0.08)
 	_stamp("裂", c, Color(1.0, 0.42, 0.25), 220)
 	for t in targets:
 		_flame_pillar(_feet(t), red, 320.0, 0.5)
 		_burst((t["sprite"] as Sprite2D).position, red, 14, 200)
-	AudioManager.play_sfx("nuke")
+	AudioManager.play_sfx("bigboom")
 	_flash_screen(Color(1.0, 0.3, 0.15, 0.55))
 	_shockwave(c)
 	_shake_camera(3.2)
@@ -1161,12 +1159,12 @@ func _ult_forgetting(e: Dictionary, targets: Array) -> void:
 			var lt := l.create_tween()
 			lt.tween_interval(k * 0.05)
 			lt.tween_method(func(q: float): l.set_point_position(1, center.lerp(goal, q)), 0.0, 1.0, 0.22)
-		AudioManager.play_sfx("slash")
+		AudioManager.play_sfx("threads")
 		await _wait(0.16)
 	for i in 5:
 		var m := _face_mask(Vector2(560 + i * 86, 96 + (i % 2) * 46))
 		get_tree().create_timer(1.1).timeout.connect(func(): _fade_out(m, 0.3))
-		AudioManager.play_sfx("menu")
+		AudioManager.play_sfx("ghost")
 		await _wait(0.08)
 	_gather(center, Color(0.8, 0.75, 1.0), 0.7, 44, 460.0)
 	var orb := Sprite2D.new()
@@ -1185,7 +1183,7 @@ func _ult_forgetting(e: Dictionary, targets: Array) -> void:
 	await _impact_frame(Color(0.88, 0.82, 1.0), 0.09)
 	var c := _heroes_mid(targets)
 	_stamp("忘", c, Color(0.85, 0.80, 1.0), 220)
-	AudioManager.play_sfx("nuke")
+	AudioManager.play_sfx("bigboom")
 	_flash_screen(Color(0.86, 0.84, 1.0, 0.7))
 	_shake_camera(3.0)
 	_shockwave(center)
@@ -1208,7 +1206,7 @@ func _face_mask(pos: Vector2) -> Sprite2D:
 ## Oblivion: ein toter Mond öffnet sein Auge, dann wird die Welt abgeschaltet
 ## wie ein alter Fernseher — und kehrt mit dem Knall zurück.
 func _ult_oblivion(targets: Array) -> void:
-	AudioManager.play_sfx("wave")
+	AudioManager.play_sfx("ghost")
 	var veil := _focus_lines(Vector2(480, 130), Color(0.45, 0.30, 0.80, 0.35), 0, Color(0.01, 0.0, 0.03, 0.95))
 	_void_ash(3.4)
 	await _wait(0.4)
@@ -1227,11 +1225,11 @@ func _ult_oblivion(targets: Array) -> void:
 		moon.add_child(d)
 	await moon.create_tween().tween_property(moon, "position:y", 128.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT).finished
 	await _wait(0.45)
-	AudioManager.play_sfx("screech")
+	AudioManager.play_sfx("curse")
 	_shake_camera(1.6)
 	for t in targets:
 		_mega_beam(moon.position, _feet(t), Color(0.72, 0.52, 1.0), 20.0, 0.16)
-		AudioManager.play_sfx("laser")
+		AudioManager.play_sfx("bolt")
 		_ground_crack(_feet(t), 110.0, Color(0.70, 0.50, 1.0), 0.8)
 		_prop_once("hand", _feet(t) + Vector2(24, 6), 1.0, 4)
 		_shake_camera(1.4)
@@ -1250,7 +1248,7 @@ func _ult_oblivion(targets: Array) -> void:
 	white.size = Vector2(960, 540)
 	white.pivot_offset = Vector2(480, 270)
 	off.add_child(white)
-	AudioManager.play_sfx("bigboom")
+	AudioManager.play_sfx("charge")
 	var tv := create_tween()
 	tv.tween_property(white, "scale:y", 0.004, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tv.tween_interval(0.12)
@@ -1462,7 +1460,7 @@ func _boss_signature(e: Dictionary, targets: Array) -> void:
 				await _sig_open(e, "Divide", "%s tears %s away from the others!" % [e["name"], tname])
 				_cut_line(Vector2(ts.position.x - 40, 40), Vector2(ts.position.x - 60, 420), Color(1.0, 0.35, 0.2), 22.0)
 				_curse(_core(e) + Vector2(40, -50), ts.position, "孤", 0.28, 90)
-				AudioManager.play_sfx("slash")
+				AudioManager.play_sfx("curse")
 				await _wait(0.28)
 				_damage_hero(target, maxi(int(e["atk"] * 0.7) - target["data"]["def"], 1))
 				_add_status(target, "isolated", 2)
@@ -1473,7 +1471,7 @@ func _boss_signature(e: Dictionary, targets: Array) -> void:
 			for k in 5:
 				var l := _cut_line(from, ts.position + Vector2(-14 + k * 7, -34 + (k % 2) * 12), Color(1.0, 0.15, 0.22), 3.0, 0.8)
 				get_tree().create_timer(0.7).timeout.connect(func(): _fade_out(l, 0.2))
-			AudioManager.play_sfx("slash")
+			AudioManager.play_sfx("threads")
 			await _wait(0.25)
 			_stamp("黙", ts.position + Vector2(0, -20), Color(1.0, 0.25, 0.32), 100, 0.5)
 			_damage_hero(target, maxi(int(e["atk"] * 0.7) - target["data"]["def"], 1))

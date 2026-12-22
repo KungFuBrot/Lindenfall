@@ -14,6 +14,30 @@ func _take_position(h: Dictionary, step := -58.0) -> void:
 	(h["sprite"] as Sprite2D).z_index = 2
 	_step_dust(_feet(h))
 
+## Richtet eine schwere Waffe auf das Ziel. Das Blatt "sheet" zeigt sie in acht
+## Neigungen; gewählt wird die, deren Lauf (Griff -> Mündung) am genauesten auf
+## "target" weist. Liefert die Stufe für die passenden Feuerblätter.
+func _raise_weapon(h: Dictionary, sheet: String, target: Vector2) -> int:
+	var s: Sprite2D = h["sprite"]
+	var mirror := Vector2(-1.0 if s.flip_h else 1.0, 1.0)
+	var best := 0
+	var miss := INF
+	for k in Figures.frames("rax", sheet):
+		var muzzle := s.position + Figures.anchor("rax", sheet, k, "tip") * mirror * s.scale
+		var grip := s.position + Figures.anchor("rax", sheet, k, "hilt") * mirror * s.scale
+		var off := absf((muzzle - grip).angle_to(target - muzzle))
+		if off < miss:
+			miss = off
+			best = k
+	AudioManager.play_sfx("servo")
+	await _clip(h, sheet, 0, best, 0.05 + 0.035 * best)
+	return best
+
+## Waffe wieder senken und einklappen.
+func _lower_weapon(h: Dictionary, sheet: String, tilt: int, off: String, dur: float) -> void:
+	await _clip(h, sheet, tilt, 0, 0.03 * tilt)
+	await _clip(h, off, 0, Figures.frames("rax", off) - 1, dur)
+
 ## Standardangriff: Gatling. Läufe fahren aus, drehen hoch, Dauerfeuer mit
 ## wandernder Garbe, Auslaufen mit rauchenden Rohren.
 func _rax_gun(h: Dictionary, e: Dictionary) -> void:
@@ -21,14 +45,13 @@ func _rax_gun(h: Dictionary, e: Dictionary) -> void:
 	var es: Sprite2D = e["sprite"]
 	_say("%s opens up with the machine gun!" % d["name"])
 	await _take_position(h)
-	AudioManager.play_sfx("charge")
-	_cam_to((h["sprite"] as Sprite2D).position + Vector2(-70, -40), 1.40, 0.45)
+	AudioManager.play_sfx("gun_deploy")
 	await _clip(h, "gun_on", 0, 8, 0.50)
 	_shake_camera(0.4)
-	# Die Läufe laufen erst leer an, dann beginnt das Feuer.
-	_loop(h, "aim", 14.0)
-	await _wait(0.16)
-	_loop(h, "gun_fire", 24.0)
+	# Erst richtet er die Läufe auf das Ziel, dann beginnt das Feuer.
+	AudioManager.play_sfx("gun_spin")
+	var tilt := await _raise_weapon(h, "gun_aim", _core(e))
+	_loop(h, "gun_fire%d" % tilt, 24.0)
 	var casings := _casings(h)
 	var lines := _focus_lines(_core(e), Color(FIRE, 0.30), 0, Color(0.03, 0.01, 0.0, 0.50))
 	_clip(e, "hit", 0, 2, 0.16)
@@ -37,15 +60,12 @@ func _rax_gun(h: Dictionary, e: Dictionary) -> void:
 	for i in rounds:
 		if not e["alive"] or not is_instance_valid(es):
 			break
-		if i == 7:
-			# Der Blick folgt der Garbe ins Ziel.
-			_cam_to((_core(e) * 2.0 + (h["sprite"] as Sprite2D).position) / 3.0, 1.24, 0.30)
 		var muzzle := _anchor(h)
-		var aim := _core(e) + Vector2(randf_range(-22, 22), 40.0 - i * 3.0 + randf_range(-10, 10))
+		var aim := _core(e) + Vector2(randf_range(-20, 20), randf_range(-26, 26))
 		_tracer(muzzle, aim)
 		_tracer(muzzle, aim + Vector2(randf_range(-26, 26), randf_range(-26, 26)))
+		AudioManager.play_sfx("mgun")
 		if i % 2 == 0:
-			AudioManager.play_sfx("mgun")
 			_spell_light(muzzle, FIRE, 150.0, 0.06, 1.1)
 		_spark_fan(aim, Vector2(1, -0.6), FIRE, 6, 300.0)
 		_bullet_hit(aim)
@@ -53,6 +73,7 @@ func _rax_gun(h: Dictionary, e: Dictionary) -> void:
 			_shake(es)
 			_shake_camera(0.9)
 		await _wait(0.05)
+	AudioManager.play_sfx("gun_stop")
 	casings.emitting = false
 	get_tree().create_timer(1.0).timeout.connect(casings.queue_free)
 	_fade_out(lines)
@@ -62,8 +83,7 @@ func _rax_gun(h: Dictionary, e: Dictionary) -> void:
 	_burst(_core(e), FIRE, 16, 200)
 	_shake_camera(1.3)
 	await _hitstop(0.05)
-	_cam_home()
-	_clip(h, "gun_off", 0, 8, 0.55)
+	_lower_weapon(h, "gun_aim", tilt, "gun_off", 0.55)
 	if e["alive"]:
 		await _damage_enemy(e, total)
 	await _wait(0.25)
@@ -159,9 +179,11 @@ func _laser(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var s: Sprite2D = h["sprite"]
 	_say("%s fires %s!" % [d["name"], ab["name"]])
 	await _take_position(h)
+	AudioManager.play_sfx("rifle_ready")
 	await _clip(h, "rifle_on", 0, 7, 0.42)
-	_loop(h, "rifle_charge", 14.0)
-	AudioManager.play_sfx("charge")
+	var tilt := await _raise_weapon(h, "rifle_aim", _core(e))
+	_loop(h, "rifle_charge%d" % tilt, 12.0)
+	AudioManager.play_sfx("rifle_charge")
 	var muzzle := _anchor(h)
 	_gather(muzzle, CORE, 0.6, 22, 120.0)
 	_spell_light(muzzle, CORE, 200.0, 0.9, 1.3)
@@ -173,8 +195,8 @@ func _laser(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _wait(0.10)
 	# Entladung
 	var target := _core(e)
-	AudioManager.play_sfx("laser")
-	_clip(h, "rifle_fire", 0, 3, 0.10)
+	AudioManager.play_sfx("beam")
+	_clip(h, "rifle_fire%d" % tilt, 0, 2, 0.10)
 	muzzle = _anchor(h)
 	# Der Strahl beginnt im Lauf, nicht davor.
 	var shot := (target - muzzle).normalized()
@@ -195,10 +217,10 @@ func _laser(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _hitstop(0.08)
 	_fade_out(lines)
 	_cam_home()
-	_clip(h, "rifle_fire", 4, 8, 0.30)
+	_clip(h, "rifle_fire%d" % tilt, 3, 6, 0.30)
 	var dmg: int = int((ab["power"] + d["mag"]) * randf_range(0.9, 1.15)) - e["def"] / 2
 	await _damage_enemy(e, maxi(dmg, 1))
-	await _clip(h, "rifle_off", 0, 6, 0.30)
+	await _lower_weapon(h, "rifle_aim", tilt, "rifle_off", 0.32)
 	await _sprint(h, h["home"], 0.22)
 
 ## Rakete: steiler Start aus dem Schulterkasten, dann Sturz ins Ziel.
@@ -226,14 +248,14 @@ func _rocket_all(h: Dictionary, ab: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	_say("%s launches %s!" % [d["name"], ab["name"]])
 	await _take_position(h)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("gun_deploy")
 	await _clip(h, "pod_on", 0, 8, 0.55)
 	AudioManager.play_sfx("stomp")
 	_step_dust(_feet(h))
 	var alive := _alive_enemies()
 	for e: Dictionary in alive:
 		_crosshair(_core(e))
-	AudioManager.play_sfx("alarm")
+	AudioManager.play_sfx("lock_on")
 	await _wait(0.45)
 	_loop(h, "pod_fire", 11.0)
 	for i in maxi(alive.size() * 3, 6):
@@ -257,12 +279,12 @@ func _rocket_all(h: Dictionary, ab: Dictionary) -> void:
 
 ## Funkspruch nach oben: Arm in den Himmel, ein Lichtsignal steigt auf.
 func _signal_up(h: Dictionary) -> void:
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("servo")
 	await _clip(h, "call", 0, 5, 0.34)
 	var tip := _anchor(h)
 	_glint(tip, CORE.lightened(0.5))
 	_mega_beam(tip, tip + Vector2(0, -560), CORE, 13.0, 0.40)
-	AudioManager.play_sfx("laser")
+	AudioManager.play_sfx("plasma")
 	_clip(h, "call", 6, 8, 0.20)
 	await _wait(0.45)
 
@@ -280,7 +302,7 @@ func _nuke(h: Dictionary, ab: Dictionary) -> void:
 	for e: Dictionary in alive:
 		center += _feet(e) / alive.size()
 		_crosshair(_core(e))
-	AudioManager.play_sfx("alarm")
+	AudioManager.play_sfx("lock_on")
 	await _wait(0.4)
 	await _nuke_sky_sequence()
 	var m := _prop("missile", Vector2(center.x + 190, -150), 16.0, 7)
@@ -664,7 +686,7 @@ func _ultimate_rax(h: Dictionary) -> void:
 	var alive := _alive_enemies()
 	for e: Dictionary in alive:
 		_crosshair(_core(e))
-	AudioManager.play_sfx("alarm")
+	AudioManager.play_sfx("lock_on")
 	# Hoch über dem Feld öffnet sich das Zielauge.
 	var fr: Dictionary = _enemy_field_rect(alive)
 	var eye := _seal_circle(Vector2(fr["cx"], 34), 420.0, CORE, 0.22, 4)
@@ -674,7 +696,7 @@ func _ultimate_rax(h: Dictionary) -> void:
 	var aa: float = maxf(fr["ax"] * 1.35, 135.0)
 	var bb: float = maxf(fr["ay"] * 1.2, 84.0)
 	var beam := _orbital_beam_make(Vector2(cx, cy))
-	AudioManager.play_sfx("laser")
+	AudioManager.play_sfx("beam")
 	_impact_frame(Color(0.8, 0.98, 1.0), 0.05)
 	_shake_camera(1.8)
 	await _wait(0.22)
@@ -712,7 +734,7 @@ func _plasma_lance(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var col := Color(0.74, 0.50, 1.0)
 	_say("%s hurls the %s!" % [d["name"], ab["name"]])
 	await _take_position(h, -44.0)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("plasma")
 	_gather((h["sprite"] as Sprite2D).position + Vector2(-14, -34), col, 0.35, 16, 110.0)
 	await _clip(h, "spear_on", 0, 7, 0.46)
 	_spell_light(_anchor(h), col, 220.0, 0.8, 1.3)
@@ -729,11 +751,12 @@ func _plasma_lance(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	spear.rotation = (target - from).angle()
 	spear.flip_v = true
 	_trail_of(spear, "light_01", Color(col, 0.6), 0.32, 0.22)
-	AudioManager.play_sfx("whirl")
+	AudioManager.play_sfx("spear_throw")
 	await _throw(spear, target, 0.13)
 	await _impact_frame(Color(0.88, 0.78, 1.0))
 	_stamp("雷", target + Vector2(0, -44), col.lightened(0.25), 140)
-	AudioManager.play_sfx("bigboom")
+	AudioManager.play_sfx("bolt")
+	AudioManager.play_sfx("boom")
 	_shake_camera(2.0)
 	_spark_fan(target, (target - from).normalized(), col.lightened(0.4), 26, 520.0)
 	# Der Speer steckt; Blitze zucken aus ihm, dann birst er.
@@ -782,7 +805,7 @@ func _repair_ally(h: Dictionary, ab: Dictionary, target: Dictionary) -> void:
 	if target != h:
 		_face(h, ts.position.x <= (h["sprite"] as Sprite2D).position.x)
 	await _clip(h, "mend", 0, 5, 0.34)
-	AudioManager.play_sfx("charge")
+	AudioManager.play_sfx("servo")
 	var from := _anchor(h)
 	_clip(h, "mend", 6, 8, 0.4)
 	var ring := _seal_circle(_feet(target), 160.0, CORE)
@@ -801,7 +824,7 @@ func _repair_ally(h: Dictionary, ab: Dictionary, target: Dictionary) -> void:
 		tw.tween_property(n, "modulate:a", 0.0, 0.2)
 		tw.tween_callback(n.queue_free)
 	await _wait(0.55)
-	AudioManager.play_sfx("heal")
+	AudioManager.play_sfx("repair")
 	_aura(target, CORE, 0.5)
 	for i in 3:
 		_spark_fan(ts.position + Vector2(randf_range(-20, 20), randf_range(-30, 30)), Vector2(randf_range(-1, 1), -1), FIRE, 6, 200.0)

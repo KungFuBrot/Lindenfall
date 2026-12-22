@@ -1,6 +1,6 @@
 extends Node
-## Prozeduraler Chiptune-Synth: Musik und SFX werden beim ersten Abruf als
-## PCM gerendert (AudioStreamWAV) und gecacht — keine Audiodateien nötig.
+## Musik und Geräusche. Geräusche kommen aus Dateien (play_sfx), Musik ebenso;
+## für die Jingles ohne Datei springt ein kleiner Chiptune-Synth ein.
 ## Jeder Song hat bis zu 4 Spuren: Lead (Chorus-Square), Harmonie-Pad (Dreieck),
 ## Bass (Dreieck) und Schlagzeug (Kick/Snare/HiHat), dazu ein leichtes Echo.
 
@@ -237,9 +237,9 @@ func _ready() -> void:
 	# fahren, damit die SFX durchkommen.
 	music_player.volume_db = -9.0
 	add_child(music_player)
-	for i in 6:
+	for i in 16:   # eine MG-Garbe samt Einschlägen braucht viele Stimmen zugleich
 		var p := AudioStreamPlayer.new()
-		p.volume_db = -6.0
+		p.volume_db = -4.0
 		add_child(p)
 		sfx_players.append(p)
 
@@ -268,25 +268,43 @@ func play_music(id: String) -> void:
 	music_player.stream = _music_cache[id]
 	music_player.play()
 
-## Echte Soundeffekte (CC0, Kenney — siehe assets/sfx/LICENSE.txt) haben
-## Vorrang; wo keine Datei liegt, rendert weiterhin der Synth (z. B. die
-## eigens gebauten Explosionen boom/bigboom/nuke).
+## Geräusche, in dieser Reihenfolge gesucht: die eigenen Angriffsklänge
+## (assets/sfx_own, gebacken von tools/sounds), dann Aufnahmen (CC0, Kenney und
+## artisticdude — siehe assets/sfx/LICENSE.txt).
+## Gibt es mehrere Fassungen (name_1, name_2 …), wechseln sie sich ab, und die
+## Tonhöhe schwankt leicht: so klingt kein Schlag wie der vorige.
+const OWN_DIR := "res://assets/sfx_own/"
 const SFX_DIR := "res://assets/sfx/"
+var _last := {}   # zuletzt gespielte Fassung je Klang
 
 func play_sfx(id: String) -> void:
 	if not _sfx_cache.has(id):
-		var path := SFX_DIR + id + ".ogg"
-		if ResourceLoader.exists(path):
-			_sfx_cache[id] = load(path)
-		else:
-			var buf := _render_sfx(id)
-			if buf == null:
-				return
-			_sfx_cache[id] = buf
+		_sfx_cache[id] = _find_sfx(id)
+	var takes: Array = _sfx_cache[id]
+	if takes.is_empty():
+		return
+	var k := randi() % takes.size()
+	if takes.size() > 1 and k == int(_last.get(id, -1)):
+		k = (k + 1) % takes.size()
+	_last[id] = k
 	var p: AudioStreamPlayer = sfx_players[sfx_next]
 	sfx_next = (sfx_next + 1) % sfx_players.size()
-	p.stream = _sfx_cache[id]
+	p.stream = takes[k]
+	p.pitch_scale = randf_range(0.96, 1.04) if takes.size() > 1 else 1.0
 	p.play()
+
+func _find_sfx(id: String) -> Array:
+	if ResourceLoader.exists(OWN_DIR + id + ".wav"):
+		return [load(OWN_DIR + id + ".wav")]
+	var takes := []
+	while ResourceLoader.exists(OWN_DIR + "%s_%d.wav" % [id, takes.size() + 1]):
+		takes.append(load(OWN_DIR + "%s_%d.wav" % [id, takes.size() + 1]))
+	if not takes.is_empty():
+		return takes
+	if ResourceLoader.exists(SFX_DIR + id + ".ogg"):
+		return [load(SFX_DIR + id + ".ogg")]
+	push_error("Geräusch fehlt: " + id)
+	return []
 
 ## ---------- Synthese ----------
 
@@ -432,181 +450,6 @@ func _drum_hit(mix: PackedFloat32Array, start: int, dur: float, vol: float, kind
 				v = (wn - last) * 1.4
 				last = wn
 		mix[idx] += v * vol * (1.0 - t) * (1.0 - t)
-
-func _render_sfx(id: String) -> AudioStreamWAV:
-	var buf := PackedFloat32Array()
-	match id:
-		"step": _tone(buf, 180, 90, 0.05, 0.10, "noise")
-		"menu": _tone(buf, 880, 880, 0.05, 0.20, "square")
-		"buy":
-			_tone(buf, 660, 660, 0.07, 0.22, "square")
-			_tone(buf, 990, 990, 0.10, 0.22, "square")
-		"error": _tone(buf, 160, 140, 0.18, 0.25, "square")
-		"slash": _tone(buf, 3000, 300, 0.14, 0.30, "noise")
-		"hit": _tone(buf, 500, 60, 0.15, 0.35, "noise")
-		"fire": _tone(buf, 200, 900, 0.30, 0.22, "tri")
-		"boom": _render_boom(buf, 0.9, 0.50, 0.5)
-		"bigboom": _render_boom(buf, 1.5, 0.60, 0.7)
-		"stomp":
-			_tone(buf, 90, 28, 0.28, 0.55, "noise")
-			_tone(buf, 55, 22, 0.22, 0.45, "tri")
-		"charge": _tone(buf, 160, 1900, 0.65, 0.28, "tri")
-		"ult_charge":
-			_tone(buf, 120, 900, 0.55, 0.28, "tri")
-			_tone(buf, 400, 2600, 0.45, 0.24, "square")
-		"meteor": _tone(buf, 1900, 110, 0.45, 0.32, "noise")
-		"heal":
-			for f in [523, 659, 784, 1047]:
-				_tone(buf, f, f, 0.09, 0.18, "tri")
-		"die": _tone(buf, 400, 50, 0.40, 0.25, "square")
-		"encounter":
-			for i in 3:
-				_tone(buf, 700, 350, 0.09, 0.25, "square")
-		"flee":
-			for f in [880, 660, 520, 390]:
-				_tone(buf, f, f, 0.06, 0.20, "square")
-		"whirl": _tone(buf, 300, 1400, 0.35, 0.22, "square")
-		"laser":
-			_tone(buf, 2600, 700, 0.28, 0.24, "square")
-			_tone(buf, 1400, 400, 0.20, 0.20, "tri")
-		"rocket":
-			_tone(buf, 300, 1700, 0.22, 0.20, "noise")
-			_tone(buf, 200, 90, 0.14, 0.30, "tri")
-		"roar":
-			_tone(buf, 130, 35, 0.55, 0.40, "noise")
-			_tone(buf, 90, 45, 0.35, 0.30, "square")
-		"growl":
-			# Leises, tiefes Grollen — der Boss atmet im Hintergrund
-			_tone(buf, 70, 38, 0.60, 0.16, "tri")
-			_tone(buf, 110, 50, 0.40, 0.10, "noise")
-		"summon":
-			# Tiefes Grollen + aufsteigender Beschwörungs-Akkord
-			_tone(buf, 70, 480, 0.55, 0.28, "tri")
-			for f in [262, 330, 392, 523]:
-				_tone(buf, f, f * 1.02, 0.09, 0.20, "tri")
-		"eruption":
-			_tone(buf, 1600, 55, 0.50, 0.38, "noise")
-			_tone(buf, 120, 40, 0.35, 0.35, "tri")
-		"wave":
-			_tone(buf, 900, 200, 0.90, 0.30, "noise")
-		"splash":
-			_tone(buf, 1400, 300, 0.20, 0.28, "noise")
-		"alarm":
-			# Zwei schrille Warntöne mit kurzer Pause
-			for i in 2:
-				_tone(buf, 1180, 1180, 0.12, 0.22, "square")
-				_tone(buf, 100, 100, 0.08, 0.0, "tri")
-		"whistle":
-			# Fallende Fliegerbombe: langer, absinkender Pfeifton
-			_tone(buf, 1650, 220, 0.95, 0.20, "tri")
-		"nuke": _render_boom(buf, 3.0, 0.70, 0.9)
-		"splat":
-			# Nasser Schlammklatscher
-			_tone(buf, 300, 80, 0.12, 0.30, "noise")
-			_tone(buf, 140, 60, 0.10, 0.25, "tri")
-		"coin":
-			# Helles Münzklimpern (Quint-Sprung nach oben)
-			_tone(buf, 1560, 1560, 0.05, 0.20, "square")
-			_tone(buf, 2080, 2080, 0.09, 0.16, "square")
-		"screech":
-			# Kreischende Hetz-Attacke: fallendes Krächzen
-			_tone(buf, 2400, 400, 0.22, 0.24, "noise")
-			_tone(buf, 1800, 300, 0.18, 0.20, "square")
-		"mgun":
-			# Einzelner MG-Schuss: harter, trockener Knall + tiefer Anschlag.
-			# Im Kampf schnell hintereinander abgefeuert ergibt das Rattern.
-			_render_gun(buf, 0.10, 0.45)
-		"sizzle":
-			# Glühendes Metall, das sich in den Boden brennt: hohes Zischen
-			# (gefiltertes Rauschen) über einem knisternden Mittenband.
-			_tone(buf, 6200, 3400, 0.20, 0.16, "noise")
-			_tone(buf, 2600, 1500, 0.16, 0.12, "noise")
-			_tone(buf, 520, 380, 0.08, 0.05, "square")
-		_:
-			return null
-	return _to_wav(buf, false)
-
-## Realistische Explosion in Schichten: scharfer Knall-Transient (breitbandiges
-## Rauschen, sehr kurz), Druckwellen-Grollen (tiefpassgefiltertes Rauschen,
-## dessen Grenzfrequenz nach unten wandert — erst Wucht, dann Rumpeln) und
-## Sub-Wumms (Sinus-Sweep 70→24 Hz). Exponentielle Hüllkurven statt linearer
-## Rampen — das macht den natürlichen Klangeindruck aus.
-func _render_boom(buf: PackedFloat32Array, dur: float, vol: float, punch: float) -> void:
-	var n := int(dur * RATE)
-	var start := buf.size()
-	buf.resize(start + n)
-	var lp := 0.0
-	var lp2 := 0.0
-	var phase := 0.0
-	var rumble_am := 1.0
-	for i in n:
-		var t := float(i) / RATE
-		var k := t / dur
-		# Tiefpass-Grenze wandert von offen (Knall) zu sehr tief (Grollen)
-		var cutoff := lerpf(0.5, 0.035, minf(k * 2.6, 1.0))
-		lp += cutoff * (randf_range(-1.0, 1.0) - lp)
-		lp2 += 0.4 * (lp - lp2)
-		# Sub-Wumms
-		phase += lerpf(70.0, 24.0, minf(k * 2.0, 1.0)) / RATE
-		var sub := sin(phase * TAU)
-		# Langsame Zufallsmodulation lässt das Ausrollen "brodeln"
-		if i % 512 == 0:
-			rumble_am = lerpf(rumble_am, randf_range(0.55, 1.0), 0.5)
-		var env := exp(-k * 4.6)
-		var crack := randf_range(-1.0, 1.0) * exp(-t * 70.0) * punch
-		buf[start + i] = (lp2 * 2.4 * rumble_am + sub * 0.55) * env * vol + crack * vol
-	# Weiche Sättigung gegen harte Spitzen des Transienten
-	for i in n:
-		var x := buf[start + i] * 1.3
-		buf[start + i] = x / (1.0 + absf(x))
-
-## Hängt einen Ton (Frequenz-Sweep f0→f1) an den Puffer an.
-func _tone(buf: PackedFloat32Array, f0: float, f1: float, dur: float, vol: float, wave: String) -> void:
-	var n := int(dur * RATE)
-	var start := buf.size()
-	buf.resize(start + n)
-	var phase := 0.0
-	for i in n:
-		var t := float(i) / n
-		var f: float = lerpf(f0, f1, t)
-		phase += f / RATE
-		var v: float
-		match wave:
-			"noise": v = randf_range(-1.0, 1.0)
-			"tri": v = 4.0 * abs(fmod(phase, 1.0) - 0.5) - 1.0
-			_: v = 0.7 if fmod(phase, 1.0) < 0.5 else -0.7
-		var env := minf(t * 12.0, 1.0) * (1.0 - t)
-		buf[start + i] = v * vol * env
-
-## Einzelner Gewehrschuss: heller Knall-Transient (breitbandiges Rauschen, sehr
-## schnelle exp-Hüllkurve), ein tiefer Anschlag-„Wumms" (Sinus 150→55 Hz) und
-## etwas tiefpassgefiltertes Rausch-Körpergeräusch — alles in dieselben Samples
-## überlagert und weich geclippt. Kurz (~90 ms), damit sich Schüsse stapeln.
-func _render_gun(buf: PackedFloat32Array, dur: float, vol: float) -> void:
-	var n := int(dur * RATE)
-	var start := buf.size()
-	buf.resize(start + n)
-	var lp := 0.0
-	var prev_noise := 0.0
-	var phase := 0.0
-	for i in n:
-		var k := float(i) / n
-		# Scharfer Crack: breitbandiges Rauschen PLUS hochpassgefilterter Anteil
-		# (Differenz aufeinanderfolgender Samples) für den harten, trockenen Knall.
-		var nz := randf_range(-1.0, 1.0)
-		var hp := nz - prev_noise
-		prev_noise = nz
-		var crack := (nz * 0.45 + hp * 1.0) * exp(-k * 32.0)
-		# Harter tiefer Anschlag mit schnellem Frequenz-Sweep (Sub-Punch).
-		phase += lerpf(230.0, 60.0, minf(k * 3.0, 1.0)) / RATE
-		var thump := sin(phase * TAU) * exp(-k * 20.0)
-		# Kurzes, tiefpassgefiltertes Körpergeräusch.
-		lp += 0.45 * (randf_range(-1.0, 1.0) - lp)
-		var body := lp * exp(-k * 26.0) * 0.4
-		# Aggressiv übersteuern (Pre-Gain vor dem Soft-Clip) = härterer, knalliger
-		# Ton mit Biss statt weichem Plopp.
-		var x := (crack * 0.9 + thump * 0.8 + body) * vol * 2.6
-		buf[start + i] = x / (1.0 + absf(x))
 
 func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var bytes := PackedByteArray()

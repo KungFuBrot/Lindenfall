@@ -239,11 +239,13 @@ func _build_logo() -> void:
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(stamp)
 	for k in 2:
-		var sign_ := Label.new()
-		sign_.text = "菩提"[k]
-		sign_.add_theme_font_size_override("font_size", 38)
-		sign_.add_theme_color_override("font_color", Color(1.0, 0.93, 0.86))
-		sign_.position = Vector2(1, -8 + k * 39)
+		var sign_ := TextureRect.new()
+		sign_.texture = load("res://assets/glyphs/ink_%x.png" % "菩提".unicode_at(k))
+		sign_.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		sign_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sign_.size = Vector2(42, 42)
+		sign_.modulate = Color(1.0, 0.93, 0.86)
+		sign_.position = Vector2(-1, k * 40)
 		stamp.add_child(sign_)
 	var pulse := glow.create_tween().set_loops()
 	pulse.tween_property(glow, "modulate:a", 0.18, 2.4).set_trans(Tween.TRANS_SINE)

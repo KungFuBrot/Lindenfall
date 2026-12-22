@@ -1,0 +1,5 @@
+Brush-style signs of Lindenfall.
+Drawn by tools/bake_glyphs.gd in this repository. The stroke layout follows the
+font DotGothic16 (Fontworks Inc., SIL Open Font License 1.1, see assets/fonts).
+The images are released under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/

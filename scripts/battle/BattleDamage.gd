@@ -3,13 +3,15 @@ extends BattleBossCine
 ## Schadensabwicklung fuer Helden und Gegner inkl. Ohnmacht, Gegner-Zerfall
 ## und Ausloesen der Boss-Wutphase.
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## BattleBase > BattleFx > BattleAnime > BattleStage > BattleUi > BattleBossCine >
+## BattleDamage > BattleHeroActions > BattleRaxActions > BattleSummons >
+## BattleEnemyActions > Battle
 
 func _damage_hero(target: Dictionary, dmg: int) -> void:
 	# In Deckung: der Treffer wird stark abgefedert; das Schild blitzt auf.
 	if target.get("defending", false):
 		dmg = maxi(int(round(dmg * 0.35)), 1)
+		AudioManager.play_sfx("block")
 		_float_text(target["sprite"].position + Vector2(0, -22), "Block!", Color(0.6, 0.85, 1.0))
 		_burst(target["sprite"].position + Vector2(-18, -8), Color(0.65, 0.88, 1.0), 10, 100)
 		if target.get("guard") != null and is_instance_valid(target["guard"]):
@@ -37,6 +39,7 @@ func _damage_hero(target: Dictionary, dmg: int) -> void:
 func _damage_enemy(e: Dictionary, dmg: int, breaker := false) -> void:
 	# Mauer des Hasses: halbiert jeden Treffer, bis sie genug Schläge kassiert hat.
 	if int(e.get("wall", 0)) > 0:
+		AudioManager.play_sfx("block")
 		if breaker:
 			e["wall"] = 0
 		else:

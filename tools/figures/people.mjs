@@ -7,19 +7,19 @@ import { REST, keyed, mixPose, skeleton, boot, cape, locks, spikes, ribbon, face
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 export const M = {
-  skin: mat('#8c4654 #c67c74 #eab594 #fbdcbe #fff1e0', { lift: 0.36, rim: 0.25 }),
+  skin: mat('#6c3438 #a8665a #d8a084 #f2caa8 #fde6cc', { lift: 0.26, rim: 0.25 }),
   pale: mat('#5c4a66 #94809a #cbb8c4 #ece0e4 #fffaf6', { lift: 0.36, rim: 0.25 }),
-  blond: mat('#6a3a24 #b06e2c #e4ac44 #fbdc7c #fff6cc', { hair: 1, strand: 0.18, lift: 0.08 }),
-  auburn: mat('#3a1018 #742a26 #b04e30 #dc8448 #ffc488', { hair: 1, strand: 0.18 }),
+  blond: mat('#3e241a #7c5030 #b88a4c #e0bc7c #f6e6bc', { hair: 1, strand: 0.18, lift: 0.04 }),
+  auburn: mat('#2a0e12 #5a221e #8e4028 #bc6c3c #e4a470', { hair: 1, strand: 0.18 }),
   raven: mat('#07060f #14122a #28264a #4a4a78 #9098c8', { hair: 1, strand: 0.18 }),
   white: mat('#4a5078 #8088b0 #bcc4de #e6eaf6 #ffffff', { hair: 1, strand: 0.22 }),
-  steel: mat('#141830 #2c3658 #526488 #8498b8 #bccce0 #f2f8ff', { metal: 0.55 }),
+  steel: mat('#141830 #2c3658 #526488 #8498b8 #bccce0 #f2f8ff', { metal: 0.55 }), edge: mat('#9cc4dc #d4ecf8 #ffffff', { glow: 1 }),
   gun: mat('#0a141c #18303c #2c5260 #4c808a #8cb8ba #dcf4ee', { metal: 0.6 }),
   dark: mat('#07080f #121524 #232a3e #3a445c #5e6c84', { metal: 0.3 }),
   gold: mat('#4a2008 #8a4c10 #cc8a24 #f4c44c #fff0a8', { metal: 0.45 }),
   leather: mat('#1c0e10 #3c2220 #64382a #8e5a3c #bc8658'),
   night: mat('#0a0a24 #18194a #2a2e74 #4450a4 #7488d4'),
-  violet: mat('#1c0a38 #3a1a68 #5e2e9c #8a50cc #bc8af0'),
+  violet: mat('#120822 #291542 #46276e #6b4498 #9c7cc4'),
   wine: mat('#2a0414 #600c22 #a01c30 #d63c44 #f88068'),
   moss: mat('#10201c #24402e #3e6442 #648e58 #98bc7c'),
   cream: mat('#5c5470 #9890a8 #ccc4d0 #f0eaec #ffffff'),
@@ -124,11 +124,12 @@ const idleBot = { hip: [0, -4, -1], lean: 0.10, twist: -0.25, headY: 0.18, fR: [
 const hold = { ...idleBot, hip: [0, -9, -3], lean: 0.06, twist: -0.55, headY: 0.42, fR: [-11, 0, -13], fL: [10, 0, 12], hR: [-11, 35, 8], hL: [4, 41, 27], wep: [0.02, 0.02, 1] };  // schwere Waffe an der Hüfte
 const kick = (p, k) => ({ ...p, hip: V.add(p.hip, [0, 0.4 * k, -2.4 * k]), lean: p.lean - 0.05 * k, hR: V.add(p.hR, [0, 0.8 * k, -2.6 * k]), hL: V.add(p.hL, [0, 0.8 * k, -2.6 * k]) });
 const shoulder = { ...idleBot, hip: [0, -6, -2], lean: 0.12, twist: -0.75, headY: 0.60, headR: 0.10, fR: [-10, 0, -13], fL: [9, 0, 11], hR: [-10, 52, 9], hL: [2, 53, 30], wep: [0.02, 0.0, 1] };
+/** Schwere Waffe um k Stufen (je rund 7 Grad im Bild) nach oben richten: Oberkörper lehnt mit, Knie federn */
+const lift = (p, k) => { const a = k * 0.1; return { ...p, wep: [0.02, sin(a), cos(a)], lean: p.lean - a * 0.42, headP: (p.headP ?? 0) - a * 0.30, hip: V.add(p.hip, [0, -a * 3, -a * 4]), hR: V.add(p.hR, [0, -a * 5, -a * 2]) }; };
 const crouch = { ...idleBot, hip: [0, -19, -2], lean: 0.22, twist: 0, headP: -0.10, fR: [-11, 0, -16], fL: [11, 0, 12], toeR: 0.9, hR: [-15, 36, 20], hL: [15, 36, 20] };
 const BOT = {
   gun_on: [[0, idleBot], [0.30, { ...idleBot, twist: 0.30, hip: [0, -6, -2], hR: [-14, 40, -14], hL: [16, 38, 10] }], [0.55, { ...hold, hip: [0, -6, -3], hR: [-14, 48, -2], hL: [6, 50, 20], c: 0.45, wep: [0, 0.4, 1] }], [0.80, { ...hold, hip: [0, -11, -3], c: 1 }, 'snap'], [1, { ...hold, c: 1 }]],
   rifle_on: [[0, idleBot], [0.35, { ...idleBot, twist: 0.25, hR: [-13, 44, -14] }], [0.7, { ...shoulder, hR: [-12, 44, 6], hL: [4, 46, 24], c: 0.7, wep: [0, -0.25, 1] }], [1, { ...shoulder, c: 1 }]],
-  rifle_fire: [[0, { ...shoulder, c: 1, a: 1 }], [0.12, { ...kick(shoulder, 4), lean: -0.16, headP: -0.12, c: 1, a: 2, wind: 14 }, 'snap'], [0.45, { ...kick(shoulder, 2.6), lean: -0.06, c: 1, a: 0.4, wind: 8 }], [1, { ...shoulder, c: 1, a: 0 }]],
   pod_on: [[0, idleBot], [0.35, { ...crouch, hip: [0, -13, -1], lean: 0.35 }], [0.55, { ...crouch, lean: 0.34, c: 0.2 }], [0.85, { ...crouch, c: 1.0 }], [1, { ...crouch, c: 1 }]],
   // Energie-Naginata formen, Anlaufschritt, Speerwurf aus der Hüfte über die Schulter
   spear_on: [[0, idleBot], [0.4, { ...idleBot, hR: [-20, 58, 12], hL: [16, 44, 14], wep: [0.1, 0.3, 1], c: 0.2 }], [1, { ...idleBot, hip: [0, -5, -4], twist: -0.7, hR: [-22, 66, -4], hL: [10, 50, 25], wep: [0.06, 0.10, 1], c: 1 }]],
@@ -140,14 +141,22 @@ const BOT = {
 const botSheets = {
   idle: { n: 6, pose: t => breath(idleBot, t), loop: 1 }, stand: { n: 6, dirs: 3, pose: t => breath({ ...idleBot, twist: 0, headY: 0, hip: [0, -3, 0] }, t), loop: 1 }, walk: { n: 9, dirs: 3, pose: t => ({ ...stride(t, 10, 5), wep: [0, -0.3, 1], wind: 3 }), loop: 1 },
   run: { n: 8, c: 192, pose: t => ({ ...stride(t, 16, 9), lean: 0.42, headP: -0.1, hip: [0, -6 + Math.abs(sin(t * TAU)) * 4, 0], wep: [0, -0.2, 1], wind: 15, jet: 1 }), loop: 1 },
-  gun_on: { n: 9, c: 224, keys: BOT.gun_on, gear: 'gun' }, gun_fire: { n: 6, c: 256, pose: t => ({ ...kick(hold, 0.5 + 0.5 * cos(t * TAU * 3)), c: 1, a: Math.floor(t * 6) % 2 === 0 ? 1 : 0.45, b: t * TAU / 3, wind: 7 }), loop: 1, gear: 'gun' }, gun_off: { n: 9, c: 224, keys: BOT.gun_on, rev: 1, gear: 'gun', smoke: 1 },
-  rifle_on: { n: 8, c: 224, keys: BOT.rifle_on, gear: 'rifle' }, rifle_charge: { n: 6, c: 224, pose: t => ({ ...shoulder, hR: V.add(shoulder.hR, [0, sin(t * TAU * 2) * 0.4, 0]), c: 1, a: 0.6 + 0.4 * t, b: t * TAU, wind: 5 }), loop: 1, gear: 'rifle' }, rifle_fire: { n: 9, c: 224, keys: BOT.rifle_fire, gear: 'rifle' }, rifle_off: { n: 7, c: 224, keys: BOT.rifle_on, rev: 1, gear: 'rifle' },
+  gun_on: { n: 9, c: 224, keys: BOT.gun_on, gear: 'gun' }, gun_off: { n: 9, c: 224, keys: BOT.gun_on, rev: 1, gear: 'gun', smoke: 1 },
+  rifle_on: { n: 8, c: 224, keys: BOT.rifle_on, gear: 'rifle' }, rifle_off: { n: 7, c: 224, keys: BOT.rifle_on, rev: 1, gear: 'rifle' },
   pod_on: { n: 9, c: 224, keys: BOT.pod_on, gear: 'pod' }, pod_fire: { n: 6, c: 224, pose: t => ({ ...kick(crouch, 0.6 + 0.6 * cos(t * TAU * 3)), c: 1, a: Math.floor(t * 6) + 1, wind: 8 }), loop: 1, gear: 'pod' }, pod_off: { n: 8, c: 224, keys: BOT.pod_on, rev: 1, gear: 'pod' },
   spear_on: { n: 8, c: 256, keys: BOT.spear_on, gear: 'spear' }, spear_throw: { n: 12, c: 256, keys: BOT.spear_throw, gear: 'spear' }, call: { n: 9, c: 192, keys: BOT.call, gear: 'call' }, mend: { n: 9, c: 192, keys: BOT.mend, gear: 'mend' },
-  aim: { n: 4, c: 224, pose: t => breath({ ...hold, c: 1 }, t), loop: 1, gear: 'gun' }, block: { n: 4, c: 192, pose: t => breath({ ...idleBot, hip: [0, -9, -3], lean: 0.18, twist: 0, headP: 0.1, hR: [5, 50, 21], hL: [-5, 53, 23], wep: [0.7, 0.7, 0.1] }, t), loop: 1 },
+  aim: { n: 4, c: 224, pose: t => breath({ ...hold, c: 1 }, t), loop: 1, gear: 'gun' },
+  // Waffe heben: Bild k zielt k Stufen nach oben; dazu Feuer und Laden in jeder Neigung (unten)
+  gun_aim: { n: 8, c: 256, pose: t => ({ ...lift(hold, Math.round(t * 8)), c: 1 }), loop: 1, gear: 'gun' }, rifle_aim: { n: 8, c: 256, pose: t => ({ ...lift(shoulder, Math.round(t * 8)), c: 1 }), loop: 1, gear: 'rifle' }, block: { n: 4, c: 192, pose: t => breath({ ...idleBot, hip: [0, -9, -3], lean: 0.18, twist: 0, headP: 0.1, hR: [5, 50, 21], hL: [-5, 53, 23], wep: [0.7, 0.7, 0.1] }, t), loop: 1 },
   attack: { n: 10, c: 192, keys: [[0, idleBot], [0.35, { ...idleBot, twist: -0.9, hip: [0, -5, -6], hR: [-20, 44, -16] }], [0.55, { ...idleBot, twist: 0.6, hip: [0, -8, 9], lean: 0.34, fL: [8, 0, 20], hR: [-3, 46, 38], hL: [18, 38, -4], wind: 14 }, 'snap'], [0.8, { ...idleBot, twist: 0.6, hip: [0, -8, 9], lean: 0.32, fL: [8, 0, 20], hR: [-3, 46, 36], hL: [18, 38, -4] }], [1, idleBot]] },
   cheer: { n: 6, c: 192, pose: cheerOf(idleBot), loop: 1 }, hit: { n: 5, c: 192, keys: hitOf(idleBot) }, down: { n: 8, c: 192, keys: downOf(idleBot) }, weak: { n: 6, pose: t => breath(kneel, t), loop: 1 },
 };
+for (let k = 0; k < 8; k++) {
+  const g = lift(hold, k), r = lift(shoulder, k), back = (p, q) => ({ ...p, hip: V.add(p.hip, [0, -0.3 * q, -2.4 * q]), lean: p.lean - 0.05 * q });
+  botSheets[`gun_fire${k}`] = { n: 4, c: 256, pose: t => ({ ...back(g, 0.5 + 0.5 * cos(t * TAU * 2)), c: 1, a: Math.floor(t * 4 + 0.01) % 2 === 0 ? 1 : 0.45, b: t * TAU / 3, wind: 7 }), loop: 1, gear: 'gun' };
+  botSheets[`rifle_charge${k}`] = { n: 4, c: 256, pose: t => ({ ...r, hR: V.add(r.hR, [0, sin(t * TAU) * 0.4, 0]), c: 1, a: 0.6 + 0.4 * t, b: t * TAU, wind: 5 }), loop: 1, gear: 'rifle' };
+  botSheets[`rifle_fire${k}`] = { n: 7, c: 256, keys: [[0, { ...r, c: 1, a: 1 }], [0.16, { ...back(r, 3.4), headP: r.headP - 0.08, c: 1, a: 2, wind: 14 }, 'snap'], [0.5, { ...back(r, 2.2), c: 1, a: 0.4, wind: 8 }], [1, { ...r, c: 1, a: 0 }]], gear: 'rifle' };
+}
 const npcSheets = k => ({ stand: k.stand, walk: k.walk });
 
 // ---------- Bauteile ----------
@@ -162,10 +171,12 @@ export function leg(b, sk, side, up, low, shoe, o = {}) {
   b.g().cap(up, h, k, o.r0 ?? 4.8, o.r1 ?? 3.8).cap(low, k, a, o.r1 ?? 3.9, o.r2 ?? 3.0, { k: 1.5, bands: o.bands });
   boot(b, shoe, a, R ? sk.p.toeR : sk.p.toeL, o.size ?? 1, { k: 2 });
 }
-/** Anime-Kopf: runder Schädel mit spitzem Kinn; Gesicht wird aufgemalt */
+/** Kopf: schmaler Schädel, Wangen, Kinn und Nase als Form; Augen, Brauen und Mund aufgemalt */
 export function animeHead(b, m, sk, o = {}) {
-  const R = sk.S.head; b.g().ell(m, V.add(sk.head, sk.hf([0, R * 0.04, 0])), [R * 0.86, R * 0.88, R * 0.86], { ax: sk.ax }).ell(m, V.add(sk.head, sk.hf([0, -R * 0.46, R * 0.20])), [R * 0.50, R * 0.46, R * 0.56], { ax: sk.ax, k: R * 0.35 });
-  if (o.neck !== 0) b.g().cap(m, V.add(sk.neck, [0, -2, 0]), sk.head, 3.4, 3.2);
+  const R = sk.S.head, at = v => V.add(sk.head, sk.hf(V.mul(v, R)));
+  b.g().ell(m, at([0, 0.06, 0]), [R * 0.80, R * 0.90, R * 0.86], { ax: sk.ax }).ell(m, at([0, -0.48, 0.18]), [R * 0.47, R * 0.50, R * 0.52], { ax: sk.ax, k: R * 0.34 });
+  b.cap(m, at([0, -0.10, 0.80]), at([0, -0.27, 0.90]), R * 0.05, R * 0.085, { k: R * 0.12 });
+  if (o.neck !== 0) b.g().cap(m, V.add(sk.neck, [0, -2, 0]), sk.head, 4.0, 3.8);
   b.paint(m, sk.head, sk.ax, R, face(o)); b.head = sk.head;
 }
 /** Papiertalisman (Ofuda) mit rotem Schriftzug; d = lange Achse, n = Blickrichtung */
@@ -175,27 +186,31 @@ export function ofuda(b, c, d, n, s = 1, m = M.paper) {
   const at = (u, v) => V.add(c, V.add(V.add(V.mul(x, u * s), V.mul(d, v * s)), V.mul(z, 0.8)));
   b.g().cap(M.seal, at(0, 3.8), at(0, -3.8), 0.5 * s).cap(M.seal, at(-1.4, 2.0), at(1.4, 2.3), 0.45 * s).cap(M.seal, at(-1.5, -0.4), at(1.5, -0.1), 0.45 * s).cap(M.seal, at(-1.1, -2.6), at(1.2, -2.2), 0.45 * s);
 }
-/** Katana: Griff mit Wicklung, Tsuba, leicht gekrümmte Klinge mit leuchtender Härtelinie */
-function katana(b, h, d, edge, L = 48) {
+/** Katana: langer Griff mit Rautenwicklung, kleines rundes Stichblatt, schmale, deutlich gebogene
+ *  Klinge (Sori) mit heller Härtelinie an der Schneide. L = Länge ab der rechten Hand */
+const SORI = 9.5;
+const tsuka = (b, at, from, to) => b.g().cap(M.night, at(from), at(to), 1.25, 1.15, { bands: [[0.0, 0.05, M.gold], [0.12, 0.19, M.cream], [0.26, 0.33, M.cream], [0.40, 0.47, M.cream], [0.54, 0.61, M.cream], [0.68, 0.75, M.cream], [0.82, 0.89, M.cream]] });
+function katana(b, h, d, edge, L = 58) {
   const at = f => V.add(h, V.mul(d, f));
-  b.g().cap(M.night, at(-9), at(3.4), 1.35, 1.35, { bands: [[0.15, 0.28, M.cream], [0.42, 0.55, M.cream], [0.70, 0.83, M.cream]] }); b.g().ring(M.gold, at(4.2), d, 2.4, 0.9);
-  b.g().blade(M.steel, at(5), at(L), edge, 2.5, 1.1, { tip: 7, curve: -4 }); b.g().blade(M.cyan, V.add(at(6), V.mul(edge, 1.1)), V.add(at(L - 3), V.mul(edge, 0.7)), edge, 0.9, 1.0, { tip: 7, curve: -4 });
+  tsuka(b, at, -13, 3.6); b.g().cap(M.gold, at(3.7), at(4.7), 2.7, 2.7).cap(M.gold, at(4.7), at(6.4), 1.5, 1.3);
+  b.g().blade(M.steel, at(5.4), at(L), edge, 1.65, 0.8, { tip: 11, curve: -SORI }); b.g().blade(M.edge, V.add(at(6.4), V.mul(edge, 0.95)), V.add(at(L - 1.5), V.mul(edge, 0.75)), edge, 0.55, 0.75, { tip: 11, curve: -SORI });
 }
 const edgeOf = d => { const s = V.cross([1, 0, 0], d); return V.len(s) < 0.35 ? [0, -1, 0] : V.mul(V.norm(s), d[1] > 0.0 || d[2] > 0 ? 1 : -1); };
 
-const HS = { leg: 36, torso: 25, sh: 9.6, head: 12.4, arm: 14, hipw: 5 };
+// ref: Rumpfhöhe, für die die Kleidung gezeichnet ist; k: Kopfgröße gegenüber der Zeichnung
+const HS = { leg: 44, torso: 28.5, ref: 25, sh: 10.2, head: 12.4, arm: 16.4, hipw: 5.2, k: 0.735 }, HK = (HS.leg + HS.torso) / 57;
 /** Gelenke samt Griff: Hand an der Scheide, linke Hand am Heft */
 function swordRig(p) {
   let sk = skeleton(p, HS); const mouth = sk.up([9.5, 5, 7]), sd = V.norm(sk.tilt([0.16, -0.24, -1])); const o = {};
-  if (p.sheath > 0 && !p.idleHand) { const g = V.add(mouth, V.mul(sd, -7)); o.hRabs = V.mix(V.add(V.mul(p.hR ?? REST.hR, 61 / 57), p.hip), g, smooth(p.sheath)); o.hLabs = V.mix(V.add(V.mul(p.hL, 61 / 57), p.hip), V.add(mouth, V.mul(sd, 2)), smooth(p.sheath)); }
-  const d = V.norm(p.wep); if (p.two > 0) o.hLabs = V.mix(V.add(V.mul(p.hL, 61 / 57), p.hip), V.add(sk.haR, V.mul(d, -7)), p.two);
+  if (p.sheath > 0 && !p.idleHand) { const g = V.add(mouth, V.mul(sd, -7)); o.hRabs = V.mix(V.add(V.mul(p.hR ?? REST.hR, HK), p.hip), g, smooth(p.sheath)); o.hLabs = V.mix(V.add(V.mul(p.hL, HK), p.hip), V.add(mouth, V.mul(sd, 2)), smooth(p.sheath)); }
+  const d = V.norm(p.wep); if (p.two > 0) o.hLabs = V.mix(V.add(V.mul(p.hL, HK), p.hip), V.add(sk.haR, V.mul(d, -7)), p.two);
   if (o.hRabs || o.hLabs) sk = skeleton({ ...p, ...o }, HS); return { sk, mouth: sk.up([9.5, 5, 7]), sd: V.norm(sk.tilt([0.16, -0.24, -1])), d };
 }
 /** Helen: Ronin in Nachtblau, Katana, Fuchsmaske am Haar, rotes Band */
 function helen(b, p) {
   const { sk, mouth, sd, d } = swordRig(p); const R = HS.head, wind = p.wind, up = p.up;
   // Haori: offener Mantel mit Wellensaum
-  cape(b, M.night, sk, { w: 8.6, flare: 0.75, len: 43, r: 3.3, n: 7, wind: wind + 3, up, t: p.t, torn: 0.10, back: 4.5, bands: [[0.80, 0.86, M.cream], [0.90, 0.94, M.runeB]] });
+  cape(b, M.night, sk, { w: 8.8, flare: 0.70, len: 50, r: 3.3, n: 7, wind: wind + 3, up, t: p.t, torn: 0.10, back: 4.5, bands: [[0.80, 0.86, M.cream], [0.90, 0.94, M.runeB]] });
   // Hakama: weite, geteilte Hose; darunter Schienbeinplatten
   leg(b, sk, 'R', M.black, M.steel, M.black, { r0: 5.2, r1: 4, r2: 3 }); leg(b, sk, 'L', M.black, M.steel, M.black, { r0: 5.2, r1: 4, r2: 3 });
   for (const [h, k, a] of [[sk.hipR, sk.knR, sk.anR], [sk.hipL, sk.knL, sk.anL]]) b.g().cone(M.wine, V.add(h, [0, 3, 0]), V.add(V.mix(k, a, 0.30), [0, 0, -wind * 0.12]), 5.6, 8.0, { n: 5, amp: 0.13, k: 2, pow: 0.8 });
@@ -204,7 +219,8 @@ function helen(b, p) {
   b.g().cap(M.night, sk.up([-5.4, 24, 3.5]), sk.up([2.6, 9, 5.6]), 1.7, 1.7).cap(M.night, sk.up([5.4, 24, 3.5]), sk.up([-1.4, 12, 6.2]), 1.7, 1.7);
   b.g().cone(M.wine, sk.up([0, 9, 0]), sk.up([0, 2, 0]), 6.6, 7.0).ring(M.gold, sk.up([0, 5.5, 0]), sk.tx[1], 6.9, 0.8); ribbon(b.g(), M.wine, sk.up([-5, 4, -5]), 26, p.t, { wind: wind + 2, up, r: 2.2 }); ribbon(b, M.wine, sk.up([-3, 4, -6]), 20, p.t, { wind: wind + 3, up, r: 2.0, ph: 1.4 });
   // Scheide an der linken Hüfte
-  b.g().cap(M.black, mouth, V.add(mouth, V.mul(sd, 43)), 2.0, 1.5, { bands: [[0, 0.05, M.gold], [0.16, 0.20, M.wine], [0.95, 1.01, M.gold]] });
+  const saya = [0, 0.33, 0.67, 1].map(f => V.add(V.add(mouth, V.mul(sd, 52 * f)), V.mul(V.norm(sk.tilt([0, 1, -0.24])), SORI * f * f)));
+  b.g().chain(M.black, saya, 1.9, 1.4, { bands: [[0, 0.04, M.gold], [0.13, 0.17, M.wine], [0.20, 0.23, M.wine], [0.95, 1.01, M.gold]] });
   for (const s of ['L', 'R']) {
     const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.cream, M.black, M.skin, { r0: 3.6, r1: 3, r2: 2.5, hand: 2.5, bands: [[0.35, 0.82, M.steel]] }), S1 = s === 'R' ? sk.shR : sk.shL;
     b.g().cone(M.night, S1, V.add(V.mix(S1, e, 1.05), [0, -2.4, -wind * 0.10]), 4.2, 6.6, { n: 4, amp: 0.08, bands: [[0.84, 0.95, M.cream]] });
@@ -213,30 +229,32 @@ function helen(b, p) {
   for (let i = 0; i < 3; i++) b.g().box(i % 2 ? M.steel : M.black, V.add(sk.shL, sk.tilt([3.4 + i * 1.0, 2.6 - i * 3.6, 0.6])), [1.5, 2.1, 5.2 - i * 0.3], { ax: [sk.tilt(V.norm([1, 0.35, 0])), sk.tilt(V.norm([-0.35, 1, 0])), sk.tx[2]], rd: 0.8 });
   b.g().ring(M.cream, sk.up([0, 24, -0.5]), sk.tilt([0, 1, 0.3]), 4.4, 1.6);
   // Kopf
-  animeHead(b, M.skin, sk, { iris: ['#0c4a9c', '#2490e8', '#7ce4ff'], brow: '#a0642a', slant: 0.16, mouth: p.mouth, eye: p.eye, blush: '#f2a08c' });
+  const kopf = b.begin();
+  animeHead(b, M.skin, sk, { iris: ['#123a66', '#2c6ca8', '#6cb0d8'], brow: '#5c3c20', slant: 0.20, mouth: p.mouth, eye: p.eye });
   b.g().ell(M.blond, V.add(sk.head, sk.hf([0, 1.6, -2.4])), [R * 0.98, R * 0.96, R * 0.92], { ax: sk.ax });
   const H = { t: p.t, wind, up, sway: 1 };
-  spikes(b, M.blond, sk, [[[-0.25, 0.78, 0.45], [-0.52, 0.10, 0.98], 0.26, [-0.42, 0.52, 0.86]], [[0.02, 0.84, 0.48], [0.02, 0.20, 1.06], 0.27, [-0.02, 0.60, 0.94]], [[0.32, 0.78, 0.42], [0.62, 0.12, 0.90], 0.26, [0.50, 0.50, 0.80]], [[-0.72, 0.42, 0.30], [-0.80, -0.72, 0.52], 0.24, [-0.88, -0.12, 0.50]], [[0.72, 0.42, 0.30], [0.80, -0.72, 0.52], 0.24, [0.88, -0.12, 0.50]], [[0.05, 0.95, 0.1], [0.34, 1.38, -0.10], 0.18], [[-0.18, 0.95, 0.0], [-0.40, 1.28, -0.28], 0.18]], H);
+  spikes(b, M.blond, sk, [[[-0.25, 0.78, 0.45], [-0.52, 0.10, 0.98], 0.26, [-0.42, 0.52, 0.86]], [[0.02, 0.84, 0.48], [0.02, 0.20, 1.06], 0.27, [-0.02, 0.60, 0.94]], [[0.32, 0.78, 0.42], [0.62, 0.12, 0.90], 0.26, [0.50, 0.50, 0.80]], [[-0.72, 0.42, 0.30], [-0.80, -0.72, 0.52], 0.24, [-0.88, -0.12, 0.50]], [[0.72, 0.42, 0.30], [0.80, -0.72, 0.52], 0.24, [0.88, -0.12, 0.50]], [[0.05, 0.92, 0.1], [0.22, 1.12, -0.30], 0.20], [[-0.18, 0.92, 0.0], [-0.30, 1.08, -0.42], 0.20]], H);
   // Pferdeschwanz mit rotem Band
   const tail = V.add(sk.head, sk.hf([0, R * 0.62, -R * 1.0])); b.g().ball(M.wine, tail, 3.0);
-  for (let i = -1; i <= 1; i++) { const pts = []; for (let j = 0; j <= 6; j++) { const f = j / 6, w = sin(p.t * TAU - f * 3 + i) * 2.2 * f; pts.push(V.add(tail, [i * 3.4 * f + w * 0.6, (5 * sin(f * 2.2) - 43 * f * f) * (1 - Math.min(wind * 0.034, 0.75)) + up * 58 * f, -(6 + 9 * f + wind * 1.5) * f - w])); } b.g().chain(M.blond, pts, 4.2, 0.7, { k: 1.4 }); }
+  for (let i = -1; i <= 1; i++) { const pts = []; for (let j = 0; j <= 6; j++) { const f = j / 6, w = sin(p.t * TAU - f * 3 + i) * 2.2 * f; pts.push(V.add(tail, [i * 3.4 * f + w * 0.6, (5 * sin(f * 2.2) - 60 * f * f) * (1 - Math.min(wind * 0.034, 0.75)) + up * 58 * f, -(6 + 9 * f + wind * 1.5) * f - w])); } b.g().chain(M.blond, pts, 4.2, 0.7, { k: 1.4 }); }
   ribbon(b.g(), M.wine, V.add(tail, [1, 0, -1]), 22, p.t, { wind: wind + 4, up, r: 1.4, ph: 2 }); ribbon(b, M.wine, V.add(tail, [-1, 0, -1]), 26, p.t, { wind: wind + 3, up, r: 1.4 });
   // Stirnplatte und Fuchsmaske seitlich am Kopf
   b.g().ring(M.night, V.add(sk.head, sk.hf([0, 4.6, 0])), sk.hf([0, 1, 0.10]), R * 0.95, 1.1); b.g().box(M.steel, V.add(sk.head, sk.hf([0, 5.4, R * 0.96])), [4.2, 1.9, 0.9], { ax: sk.ax, rd: 0.5 }).ball(M.cyan, V.add(sk.head, sk.hf([0, 5.4, R * 1.03])), 0.9);
   const f0 = V.add(sk.head, sk.hf([R * 0.88, 5.4, -1.6])), fx = [sk.hf(V.norm([0.2, 0, -1])), sk.hf([0, 1, 0]), sk.hf(V.norm([1, 0.1, 0.2]))]; const F = v => V.add(f0, V.add(V.add(V.mul(fx[0], v[0]), V.mul(fx[1], v[1])), V.mul(fx[2], v[2])));
   b.g().ell(M.cream, F([0, 0, 0]), [5.2, 5.6, 2.2], { ax: fx }).cap(M.cream, F([0, -2, 1.5]), F([0, -4.6, 3.6]), 2.4, 0.9, { k: 1 }).cap(M.cream, F([-3.4, 3.4, 0]), F([-5, 9.4, -0.4]), 1.9, 0.4, { k: 1 }).cap(M.cream, F([3.4, 3.4, 0]), F([5, 9.4, -0.4]), 1.9, 0.4, { k: 1 });
   b.g().cap(M.seal, F([-3.4, 1, 2]), F([-1.2, 0, 2.6]), 0.7).cap(M.seal, F([3.4, 1, 2]), F([1.2, 0, 2.6]), 0.7).cap(M.seal, F([0, 4.2, 2.2]), F([0, 2.0, 2.7]), 0.7);
+  b.resize(kopf, sk.neck, HS.k);
   // Waffe
-  if (p.sheath > 0.6) { const g = V.mul(sd, -1); b.g().cap(M.night, V.add(mouth, V.mul(g, 1.6)), V.add(mouth, V.mul(g, 13)), 1.35, 1.35, { bands: [[0.15, 0.28, M.cream], [0.42, 0.55, M.cream], [0.70, 0.83, M.cream]] }); b.g().ring(M.gold, V.add(mouth, V.mul(g, 1)), g, 2.4, 0.9); b.mark('tip', mouth); }
-  else { const h = sk.haR, L = 50; katana(b, h, d, edgeOf(d), L); b.light(V.add(h, V.mul(d, 26)), '#3fc8ff', 20 + p.a * 16, 0.35 + p.a * 0.5).mark('tip', V.add(h, V.mul(d, L))).mark('hilt', V.add(h, V.mul(d, 8))); }
+  if (p.sheath > 0.6) { const g = V.mul(sd, -1); const gr = f => V.add(mouth, V.mul(g, f)); tsuka(b, gr, 17.5, 1.6); b.g().cap(M.gold, gr(0.6), gr(1.6), 2.7, 2.7); b.mark('tip', mouth); }
+  else { const h = sk.haR, L = 58, e = edgeOf(d); katana(b, h, d, e, L); b.light(V.add(h, V.mul(d, 28)), '#8cc8e8', 16 + p.a * 20, 0.18 + p.a * 0.65).mark('tip', V.add(V.add(h, V.mul(d, L)), V.mul(e, -SORI))).mark('hilt', V.add(h, V.mul(d, 8))); }
 }
-helen.blade = p => { const { sk, d } = swordRig(p); return p.sheath > 0.5 ? null : [V.add(sk.haR, V.mul(d, 12)), V.add(sk.haR, V.mul(d, 51))]; };
+helen.blade = p => { const { sk, d } = swordRig(p); return p.sheath > 0.5 ? null : [V.add(sk.haR, V.mul(d, 16)), V.add(V.add(sk.haR, V.mul(d, 58)), V.mul(edgeOf(d), -SORI))]; };
 
-const JS = { leg: 30, torso: 24, sh: 9, head: 12.6, arm: 13, hipw: 5 };
+const JS = { leg: 40, torso: 27.5, ref: 24, sh: 9.8, head: 12.6, arm: 15.4, hipw: 5, k: 0.735 };
 /** Janosch: Talisman-Magier, geknickter Hut mit Bannzetteln, Rasselstab mit Kristall */
 function janosch(b, p) {
   const sk = skeleton(p, JS), R = JS.head, wind = p.wind, up = p.up; const H = v => V.add(sk.head, sk.hf(v));
-  cape(b, M.violet, sk, { w: 8, flare: 0.8, len: 42, r: 3.3, wind: wind + 2, up, t: p.t, torn: 0.12, back: 4.5, bands: [[0.84, 0.90, M.gold]] });
+  cape(b, M.violet, sk, { w: 8.2, flare: 0.75, len: 50, r: 3.3, wind: wind + 2, up, t: p.t, torn: 0.12, back: 4.5, bands: [[0.84, 0.90, M.gold]] });
   boot(b.g(), M.black, sk.anR, p.toeR); boot(b, M.black, sk.anL, p.toeL);
   // Gewand: weißes Unterkleid, darüber violettes Kariginu mit offenen Seiten
   const mid = V.mul(V.add(sk.anR, sk.anL), 0.5), wide = 10.5 + Math.abs(sk.anR[2] - sk.anL[2]) * 0.30, hem = [mid[0] * 0.6 + sk.hip[0] * 0.4, Math.min(sk.anR[1], sk.anL[1]) - 0.5, mid[2] * 0.7 + sk.hip[2] * 0.3 - wind * 0.35];
@@ -253,7 +271,8 @@ function janosch(b, p) {
   }
   if (p.b > 0.5) { const h = sk.haL; b.g().cap(M.skin, h, V.add(h, [0.6, 6.4, 0.6]), 1.1, 0.8).cap(M.skin, h, V.add(h, [-1.0, 6.2, 0.8]), 1.1, 0.8); }   // Schwertfinger
   b.g().ring(M.violet, sk.up([0, 22.5, 0]), sk.tx[1], 5.8, 2.2);
-  animeHead(b, M.skin, sk, { iris: ['#3c1284', '#8a3ce0', '#dca0ff'], brow: '#a0642a', slant: 0.05, mouth: p.mouth, eye: p.eye, blush: '#f2a08c', eh: 0.255 });
+  const kopf = b.begin();
+  animeHead(b, M.skin, sk, { iris: ['#341a5c', '#6a3ca0', '#a884d0'], brow: '#5c3c20', slant: 0.15, mouth: p.mouth, eye: p.eye });
   b.g().ell(M.blond, H([0, 0.8, -2.6]), [R * 0.98, R * 0.92, R * 0.92], { ax: sk.ax });
   spikes(b, M.blond, sk, [[[-0.30, 0.50, 0.62], [-0.60, -0.02, 0.98], 0.24, [-0.50, 0.28, 0.92]], [[-0.02, 0.52, 0.72], [-0.10, 0.06, 1.08], 0.24, [-0.06, 0.34, 1.0]], [[0.28, 0.50, 0.64], [0.44, 0.02, 1.0], 0.24, [0.38, 0.30, 0.94]], [[-0.78, 0.20, 0.25], [-0.86, -0.92, 0.34], 0.25, [-0.94, -0.30, 0.40]], [[0.78, 0.20, 0.25], [0.86, -0.92, 0.34], 0.25, [0.94, -0.30, 0.40]], [[-0.55, -0.2, -0.6], [-0.70, -1.22, -0.70], 0.30, [-0.75, -0.7, -0.75]], [[0.55, -0.2, -0.6], [0.70, -1.22, -0.70], 0.30, [0.75, -0.7, -0.75]], [[0, -0.2, -0.8], [0.05, -1.30, -1.0], 0.32, [0, -0.7, -1.0]]], { t: p.t, wind, up, sway: 1 });
   // Hut: breite, geschwungene Krempe, Spitze knickt nach hinten, Schnur und Bannzettel
@@ -261,6 +280,7 @@ function janosch(b, p) {
   b.g().ell(M.violet, H([0, 6.4, -0.6]), [R * 1.62, 1.6, R * 1.5], { ax: [sk.hf([1, 0, 0]), sk.hf([0, 0.993, 0.12]), sk.hf([0, -0.12, 0.993])] }).cone(M.violet, H([0, 6, -0.6]), H([0, 21, -3]), R * 0.92, 5.4, { k: 3, pow: 0.8 }).chain(M.violet, [H([0, 20, -2.8]), H([1.5, 28, -6]), H([3 + sw, 33, -12]), H([5 + sw * 1.6, 31.5, -18])], 5.4, 1.4, { k: 3 });
   b.g().ring(M.rope, H([0, 8.6, -0.8]), sk.hf([0, 1, 0.12]), R * 0.90, 1.8); b.g().ball(M.arcane, H([0, 10.4, R * 0.84]), 2.0); b.g().ball(M.gold, H([5.4 + sw * 1.6, 28.5, -18.4]), 1.9);
   for (const [x, z, k] of [[-R * 1.25, R * 0.55, 0], [R * 1.25, R * 0.55, 1], [-R * 1.3, -R * 0.5, 2], [R * 1.3, -R * 0.5, 3]]) { const w = sin(p.t * TAU + k) * 0.10 + wind * 0.02; ofuda(b, H([x, -0.8 + up * 9, z - w * 8]), sk.hf([w, 1, w * 2 - up]), sk.hf([x * 0.05, 0, 1]), 0.92); }
+  b.resize(kopf, sk.neck, JS.k);
   // Shakujo: Stab mit Ringen, Kristall im Reif
   const h = sk.haR, d = V.norm(p.wep), at = f => V.add(h, V.mul(d, f)), sd = V.norm(V.cross(d, [0.3, 0, 1])), n = V.cross(sd, d); const foot = Math.max(-36, -(h[1] - 1) / Math.max(d[1], 0.2));
   b.g().cap(M.wood, at(foot), at(24), 1.4, 1.6, { bands: [[0.0, 0.05, M.gold], [0.92, 1.01, M.gold]] }); b.g(); for (let i = 0; i < 12; i++) { const q = a => V.add(at(33), V.add(V.mul(sd, sin(a) * 7.6), V.mul(d, -cos(a) * 8.6))); b.cap(M.gold, q(i / 12 * TAU), q((i + 1) / 12 * TAU), 1.25); }
@@ -272,7 +292,7 @@ function janosch(b, p) {
 }
 janosch.blade = p => { const sk = skeleton(p, JS), d = V.norm(p.wep); return [V.add(sk.haR, V.mul(d, 24)), V.add(sk.haR, V.mul(d, 43))]; };
 
-const FS = { leg: 30, torso: 26, sh: 13, head: 11, arm: 14.5, hipw: 7 };
+const FS = { leg: 37, torso: 29, ref: 26, sh: 13.6, head: 11, arm: 16.4, hipw: 7, k: 0.84 };
 /** Finni: Mecha-Samurai mit Kabuto-Hörnern, Herzkern und verwandelbarem Waffenarm */
 function finni(b, p, o) {
   const gear = o.gear, c = smooth(clamp(p.c)); const hs = { ...FS }; let q = p;
@@ -316,56 +336,62 @@ function finni(b, p, o) {
   }
   if (gear === 'call') { tip = V.add(h, [0, 9, 0]); b.g().cone(M.dark, h, V.add(h, [0, 6, 0]), 4.2, 5).ring(M.gold, V.add(h, [0, 6, 0]), [0, 1, 0], 4.6, 1); if (p.a > 0) { b.g().ball(M.cyan, tip, 2.4 + p.a * 1.8); for (let i = 0; i < 3; i++) b.g().ring(M.cyan, V.add(tip, [0, i * 4 - 2, 0]), [0.2 * sin(p.t * TAU + i), 1, 0.2], 6 + i * 2, 0.6); b.light(tip, '#40e0ff', 46, p.a * 0.8); } }
   if (gear === 'mend' && p.a > 0) { const m0 = V.mul(V.add(sk.haR, sk.haL), 0.5); tip = V.add(m0, [0, 0, 5]); b.g().ball(M.cyan, tip, 1.5 + p.a * 2.6); for (let i = 0; i < 2; i++) b.g().ring(M.cyan, tip, V.norm([sin(p.t * TAU + i * 2), 1, cos(p.t * TAU + i * 2)]), 7 + i * 3, 0.6); b.light(tip, '#40e0ff', 38, p.a * 0.7); }
-  b.mark('tip', tip);
+  b.mark('tip', tip).mark('hilt', gear === 'gun' || gear === 'rifle' ? at(0) : h);
   // Sode: große Schulterplatten aus drei Lagen
   for (const s of [-1, 1]) { const S1 = V.add(s < 0 ? sk.shR : sk.shL, sk.tilt([s * 2.6, 2.4, 0])); b.g().ell(M.gun, S1, [7, 5.6, 7], { ax: sk.tx }); for (let i = 0; i < 3; i++) b.g().box(i === 1 ? M.wine : M.gun, V.add(S1, sk.tilt([s * (4.6 + i * 1.5), 0.4 - i * 4.2, 0])), [1.5, 2.5, 7.4 - i * 0.3], { ax: [sk.tilt(V.norm([1, s * 0.42, 0])), sk.tilt(V.norm([-s * 0.42, 1, 0])), sk.tx[2]], rd: 0.8 }); b.g().ball(M.cyan, V.add(S1, sk.tilt([s * 1.5, 2.2, 6])), 1.5); }
   // Kabuto: Helmglocke, Nackenschutz, goldene Hörner, Menpo mit Reißzähnen
-  const R = FS.head, H = v => V.add(sk.head, sk.hf(v)); b.head = sk.head;
+  const R = FS.head, H = v => V.add(sk.head, sk.hf(v)); b.head = sk.head; const kopf = b.begin();
   b.g().ell(M.gun, H([0, 0.5, 0]), [R * 0.96, R * 1.02, R * 1.0], { ax: sk.ax }); b.g().cone(M.gun, H([0, 1, -1]), H([0, -8.5, -3.4]), R * 0.98, R * 1.42, { bands: [[0.30, 0.42, M.wine], [0.66, 0.78, M.wine], [0.92, 1.01, M.gold]] }).cap(M.black, H([0, -4, 9]), H([0, -4, 22]), 9.4, 11, { neg: 1 });
   b.g().ell(M.black, H([0, 0.2, 4.2]), [R * 0.80, 4.0, R * 0.70], { ax: sk.ax }); b.g(); for (const s of [-1, 1]) b.ell(M.cyan, H([s * 3.9, 0.6 , 10.7]), [2.5, 1.5 * Math.max(p.eye, 0.25), 1.4], { ax: [sk.hf(V.norm([1, s * 0.25, 0])), sk.hf(V.norm([-s * 0.25, 1, 0])), sk.ax[2]] }); b.light(H([0, 0, 17]), '#38d8e8', 13, 0.7);
   b.g().ell(M.wine, H([0, -6.2, 4.4]), [7, 4.6, 6.6], { ax: sk.ax }).cap(M.wine, H([0, -4.4, 10]), H([0, -5.4, 12.2]), 1.7, 1.2, { k: 1 }); b.g(); for (const s of [-1, 1]) b.cap(M.cream, H([s * 3, -8.6, 9.6]), H([s * 3.4, -5.4, 11.2]), 0.9, 0.3);
   b.g().ell(M.gun, H([0, 5.2, 7]), [8.6, 2, 5], { ax: sk.ax }).ball(M.gold, H([0, 7.6, 10.4]), 2.4); for (const s of [-1, 1]) b.g().chain(M.gold, [H([s * 1.4, 8, 10.4]), H([s * 7, 12, 9.6]), H([s * 11.4, 18.5, 7.4]), H([s * 12.4, 26, 4.6])], 2.0, 0.5, { k: 0.8 });
+  b.resize(kopf, sk.neck, FS.k);
 }
 
 // ---------- Dorf ----------
 /** Älteste Theobald: gebeugter Schreinhüter mit Laterne und langem Bart */
 function elder(b, p) {
-  p = { ...p, lean: p.lean + 0.24, headP: p.headP - 0.12, hR: [-15, 44, 12], wep: [0, 1, 0] }; const sk = skeleton(p, { leg: 25, torso: 24, sh: 9, head: 11.5, arm: 12 }), H = v => V.add(sk.head, sk.hf(v));
+  p = { ...p, lean: p.lean + 0.24, headP: p.headP - 0.12, hR: [-15, 44, 12], wep: [0, 1, 0] }; const sk = skeleton(p, { leg: 32, torso: 26, ref: 24, sh: 9.6, head: 11.5, arm: 14, k: 0.80 }), H = v => V.add(sk.head, sk.hf(v));
   boot(b.g(), M.leather, sk.anR, p.toeR); boot(b, M.leather, sk.anL, p.toeL);
   b.g().cone(M.cream, sk.up([0, 10, 0]), [sk.hip[0], 2.6, sk.hip[2]], 7, 11.5, { n: 7, amp: 0.10 }); b.g().cone(M.moss, sk.up([0, 11, 0.6]), [sk.hip[0], 9, sk.hip[2] + 0.6], 7.4, 11.8, { n: 5, amp: 0.10, bands: [[0.86, 0.93, M.gold]] }).ell(M.moss, sk.up([0, 15, 0]), [9, 10, 7], { ax: sk.tx, k: 3 });
   b.g().ring(M.rope, sk.up([0, 7, 0]), sk.tx[1], 7.4, 1.7); for (const x of [-4, 3]) ofuda(b, sk.up([x, 1, 8.6]), [0.05, 1, 0.1], [0, 0, 1], 0.8);
   arm(b, sk, 'L', M.moss, M.moss, M.pale, { r1: 4, r2: 4.6, hand: 2.6 }); arm(b, sk, 'R', M.moss, M.moss, M.pale, { r1: 4, r2: 4.6, hand: 2.6 });
-  animeHead(b, M.pale, sk, { iris: ['#3a2414', '#7a4c28', '#b88850'], brow: '#ffffff', browW: 0.075, slant: -0.12, eye: 0.42, eh: 0.20, ey: 0.02 });
+  const kopf = b.begin();
+  animeHead(b, M.pale, sk, { iris: ['#3a2414', '#6a4628', '#a07c50'], brow: '#dcdce4', browW: 0.075, slant: -0.10, eye: 0.62, ey: 0.0 });
   b.g().ell(M.moss, H([0, 1.8, -2.8]), [12, 12, 10.4], { ax: sk.ax }).cap(M.moss, H([0, 8, -7]), H([0, 4, -15]), 5, 2, { k: 3 }).ring(M.moss, sk.up([0, 21, 0]), sk.tx[1], 7, 3.4, { k: 3 });
   b.g().chain(M.white, [H([0, -7, 7.6]), H([0, -13, 9.4]), H([0, -20, 8.6]), H([0, -28, 6])], 4.4, 1.0).cap(M.white, H([-3.4, -5.6, 9.4]), H([-7.6, -9.6, 7]), 1.6, 0.6, { k: 1 }).cap(M.white, H([3.4, -5.6, 9.4]), H([7.6, -9.6, 7]), 1.6, 0.6, { k: 1 });
+  b.resize(kopf, sk.neck, 0.80);
   // Stab mit Papierlaterne
   const h = sk.haR, at = f => V.add(h, [0, f, 0]); b.g().cap(M.wood, [h[0], 1, h[2]], at(24), 1.5, 1.6).chain(M.wood, [at(24), V.add(h, [0, 30, 2]), V.add(h, [0, 31, 7]), V.add(h, [0, 28, 10])], 1.6, 1.2);
   const l = V.add(h, [sin(p.t * TAU) * 0.8, 17.5, 10]); b.g().ell(M.ember, l, [4.6, 5.8, 4.6]).cap(M.black, V.add(l, [0, 5.6, 0]), V.add(l, [0, 6.8, 0]), 2.4).cap(M.black, V.add(l, [0, -5.6, 0]), V.add(l, [0, -6.8, 0]), 2.4); for (const y of [-2.4, 0, 2.4]) b.g().ring(M.leather, V.add(l, [0, y, 0]), [0, 1, 0], 4.7 - Math.abs(y) * 0.12, 0.35); b.light(l, '#ff9838', 38, 0.9);
 }
 /** Pia: Kind im roten Kapuzenmantel, Katzenmaske auf dem Hinterkopf */
 function kid(b, p) {
-  const sk = skeleton(p, { leg: 19, torso: 17, sh: 7, head: 12.4, arm: 9.2, hipw: 4, neck: 2 }), lo = { r0: 3.6, r1: 3, r2: 2.6, size: 0.85 }, H = v => V.add(sk.head, sk.hf(v)), R = 12.4;
+  const sk = skeleton(p, { leg: 22, torso: 18.5, ref: 17, sh: 7.2, head: 12.4, arm: 10.4, hipw: 4, neck: 2, k: 0.86 }), lo = { r0: 3.6, r1: 3, r2: 2.6, size: 0.85 }, H = v => V.add(sk.head, sk.hf(v)), R = 12.4;
   leg(b, sk, 'R', M.black, M.cream, M.leather, lo); leg(b, sk, 'L', M.black, M.cream, M.leather, lo);
   b.g().cone(M.wine, sk.up([0, 13, 0]), sk.up([0, -6.5, -p.wind * 0.3]), 5.2, 10, { n: 6, amp: 0.10, bands: [[0.84, 0.92, M.cream]] }); b.g().cap(M.cream, sk.up([-3.6, 16, 2.6]), sk.up([1.4, 8, 5.6]), 1.4).cap(M.cream, sk.up([3.6, 16, 2.6]), sk.up([-1, 9, 5.8]), 1.4).ring(M.gold, sk.up([0, 6.4, 0]), sk.tx[1], 6.2, 1.5);
   const ao = { r0: 3.2, r1: 3.2, r2: 4.2, hand: 2.3 }; arm(b, sk, 'L', M.wine, M.wine, M.skin, ao); arm(b, sk, 'R', M.wine, M.wine, M.skin, ao);
-  animeHead(b, M.skin, sk, { iris: ['#5a2410', '#b0602c', '#f0b070'], brow: '#28264a', slant: -0.04, eh: 0.30, ew: 0.22, blush: '#f49a88', mouth: 0.3 }); b.g().ell(M.raven, H([0, 1.8, -2.0]), [R * 0.98, R * 0.94, R * 0.92], { ax: sk.ax });
+  const kopf = b.begin();
+  animeHead(b, M.skin, sk, { iris: ['#4a2412', '#8a5230', '#c09068'], brow: '#28264a', slant: -0.02, eh: 0.20, ew: 0.20 }); b.g().ell(M.raven, H([0, 1.8, -2.0]), [R * 0.98, R * 0.94, R * 0.92], { ax: sk.ax });
   spikes(b, M.raven, sk, [[[-0.35, 0.72, 0.5], [-0.42, 0.16, 0.96], 0.26], [[0, 0.76, 0.52], [0, 0.20, 1.02], 0.27], [[0.35, 0.72, 0.5], [0.42, 0.16, 0.96], 0.26], [[-0.80, 0.3, 0.25], [-0.84, -0.62, 0.42], 0.26], [[0.80, 0.3, 0.25], [0.84, -0.62, 0.42], 0.26]], { t: p.t, sway: 1 }); for (const s of [-1, 1]) { b.g().ball(M.wine, H([s * R * 0.86, 5.4, -4]), 2.3).ball(M.raven, H([s * R * 1.12, 3.4, -5]), 4.4, { k: 1 }); }
+  b.resize(kopf, sk.neck, 0.86);
 }
 /** Greta: Händlerin im Kimono mit Haarnadeln und Talismanen */
 function greta(b, p) {
-  const sk = skeleton(p, { leg: 30, torso: 23, sh: 8.6, head: 12, arm: 12.5 }), H = v => V.add(sk.head, sk.hf(v)), R = 12; boot(b.g(), M.leather, sk.anR, p.toeR); boot(b, M.leather, sk.anL, p.toeL);
+  const sk = skeleton(p, { leg: 39, torso: 26, ref: 23, sh: 9, head: 12, arm: 14.8, k: 0.76 }), H = v => V.add(sk.head, sk.hf(v)), R = 12; boot(b.g(), M.leather, sk.anR, p.toeR); boot(b, M.leather, sk.anL, p.toeL);
   b.g().cone(M.wine, sk.up([0, 6, 0]), [sk.hip[0], 3.4, sk.hip[2]], 6.2, 9.4, { n: 5, amp: 0.07, pow: 0.7, bands: [[0.70, 0.75, M.gold], [0.90, 1.01, M.cream]] }).ell(M.wine, sk.up([0, 14, 0]), [7.4, 9.5, 5.8], { ax: sk.tx, k: 3 }); b.g().cone(M.gold, sk.up([0, 11, 0]), sk.up([0, 3, 0]), 7.0, 7.4, { bands: [[0.42, 0.58, M.wine]] }).box(M.gold, sk.up([0, 8, -7.6]), [5.4, 5.4, 2], { ax: sk.tx, rd: 1.4 });
   b.g().cap(M.cream, sk.up([-4.6, 22, 3]), sk.up([1.6, 12, 6]), 1.6).cap(M.cream, sk.up([4.6, 22, 3]), sk.up([-0.8, 13.6, 6.2]), 1.6);
   for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.wine, M.wine, M.skin, { r1: 3.4, hand: 2.4 }); b.g().cap(M.wine, V.mix(e, h, 0.3), V.add(V.mix(e, h, 0.75), [0, -7, 0]), 3.6, 4.6, { k: 2 }).cap(M.cream, V.add(V.mix(e, h, 0.75), [0, -9, 0.6]), V.add(V.mix(e, h, 0.75), [0, -10.6, 0.6]), 3.6, 3.2); }
-  animeHead(b, M.skin, sk, { iris: ['#0e4a30', '#2c9858', '#90e8a0'], brow: '#742a26', slant: -0.02, blush: '#f49a88', lip: '#c02c3c' }); b.g().ell(M.auburn, H([0, 1.8, -2.4]), [R * 0.99, R * 0.96, R * 0.92], { ax: sk.ax }).ball(M.auburn, H([0, 11, -7]), 5.8, { k: 2 }).ball(M.auburn, H([-5.4, 9, -8]), 3.6, { k: 1 }).ball(M.auburn, H([5.4, 9, -8]), 3.6, { k: 1 });
+  const kopf = b.begin();
+  animeHead(b, M.skin, sk, { iris: ['#1c3c2c', '#3c7454', '#80b490'], brow: '#5a221e', slant: 0.04, lip: '#9a2430', lipD: '#b8505a' }); b.g().ell(M.auburn, H([0, 1.8, -2.4]), [R * 0.99, R * 0.96, R * 0.92], { ax: sk.ax }).ball(M.auburn, H([0, 11, -7]), 5.8, { k: 2 }).ball(M.auburn, H([-5.4, 9, -8]), 3.6, { k: 1 }).ball(M.auburn, H([5.4, 9, -8]), 3.6, { k: 1 });
   spikes(b, M.auburn, sk, [[[-0.32, 0.72, 0.5], [-0.62, 0.10, 0.92], 0.27, [-0.55, 0.45, 0.84]], [[0.22, 0.76, 0.5], [0.60, 0.10, 0.92], 0.29, [0.48, 0.48, 0.86]], [[-0.8, 0.2, 0.25], [-0.84, -0.80, 0.42], 0.20], [[0.8, 0.2, 0.25], [0.84, -0.80, 0.42], 0.20]], { t: p.t, sway: 1 });
-  for (const s of [-1, 1]) b.g().cap(M.gold, H([s * 3, 9, -5]), H([s * 12, 15.6, -9]), 0.8).ball(s < 0 ? M.seal : M.gold, H([s * 12, 15.6, -9]), 1.8); b.g().ball(M.cream, H([8.6, 7.6, 3]), 2.4).ball(M.gold, H([9.6, 7.8, 4.6]), 1.1); ofuda(b, sk.up([7.2, -3, 4]), [0, 1, 0.1], [0.4, 0, 1], 0.8);
+  for (const s of [-1, 1]) b.g().cap(M.gold, H([s * 3, 9, -5]), H([s * 12, 15.6, -9]), 0.8).ball(s < 0 ? M.seal : M.gold, H([s * 12, 15.6, -9]), 1.8); b.g().ball(M.cream, H([8.6, 7.6, 3]), 2.4).ball(M.gold, H([9.6, 7.8, 4.6]), 1.1); b.resize(kopf, sk.neck, 0.76); ofuda(b, sk.up([7.2, -3, 4]), [0, 1, 0.1], [0.4, 0, 1], 0.8);
 }
 
 const YAW = { side: 0.86, down: 0.16, up: Math.PI + 0.10 }, DIRS = ['side', 'down', 'up'];
 const CAST = { serena: [helen, swordSheets, '#8cc8ff'], milo: [janosch, mageSheets, '#c8a0ff'], rax: [finni, botSheets, '#88f0ff'],
   npc_elder: [elder, npcSheets(mageSheets), '#8cc0d8'], npc_kid: [kid, npcSheets(botSheets), '#8cb0ff'], npc_shop: [greta, npcSheets(mageSheets), '#a0a8ff'] };
-const TRAIL = { serena: ['#2a7ce8', '#7cdcff', '#ffffff'], milo: ['#6a2cc8', '#b880ff', '#ffffff'] };
+const TRAIL = { serena: ['#41618c', '#a4c6de', '#ffffff'], milo: ['#5a3a94', '#a88ad4', '#ffffff'] };
 
 export const jobs = () => Object.entries(CAST).flatMap(([id, [, all]]) => Object.entries(all).map(([anim, s]) => ({ id, anim, n: s.n, w: s.dirs ? 128 : big(s.c ?? 128), h: s.dirs ? 128 : big(s.c ?? 128), rows: s.dirs ?? 1 })));
 export function frame(id, anim, i, row) {
