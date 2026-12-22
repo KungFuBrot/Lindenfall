@@ -30,6 +30,28 @@ func _summon_portal(pos: Vector2, color: Color) -> void:
 	motes.emitting = true
 	get_tree().create_timer(1.4).timeout.connect(motes.queue_free)
 
+## Taktet eine Beschwörung durch eine Haltung (ersetzt die laufende).
+func _summon_anim(s: Sprite2D, id: String, anim: String, step: float) -> void:
+	var old: Tween = s.get_meta("anim", null)
+	if old != null:
+		old.kill()
+	var n := Figures.frames(id, anim)
+	var tw := s.create_tween().set_loops()
+	tw.tween_method(func(f: float): s.texture = Figures.picture(id, anim, int(f)), 0.0, n - 0.01, step * n)
+	s.set_meta("anim", tw)
+
+## Strahl nach unten, in der Achse am hellsten und zu den Rändern auslaufend.
+## Startet unsichtbar (modulate.a 0).
+func _soft_beam(top: float, bottom: float, length: float, color: Color) -> Polygon2D:
+	var p := Polygon2D.new()
+	p.polygon = PackedVector2Array([Vector2(-top, 0), Vector2.ZERO, Vector2(top, 0),
+		Vector2(bottom, length), Vector2(0, length), Vector2(-bottom, length)])
+	var edge := Color(color, 0.0)
+	p.vertex_colors = PackedColorArray([edge, color, edge, edge, color, edge])
+	p.polygons = [PackedInt32Array([0, 1, 4, 5]), PackedInt32Array([1, 2, 3, 4])]
+	p.modulate.a = 0.0
+	return p
+
 ## Feuersäule, die unter einem Gegner aus dem Boden bricht (Ifrits Höllenfeuer).
 func _fire_pillar(pos: Vector2) -> void:
 	var m := CanvasItemMaterial.new()
@@ -74,6 +96,7 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	# Volles Zauberritual statt bloßem Aufsteigen (siehe _cast_ritual).
 	var ritual := await _cast_ritual(h, Color(1.0, 0.62, 0.25))
 	await get_tree().create_timer(0.8).timeout
+	_say("")
 	_ult_banner("◈ IFRIT ◈", org)
 	var gate := Vector2(455, 372)
 	_punch_zoom(0.10, gate + Vector2(0, -110))
@@ -95,23 +118,16 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	await get_tree().create_timer(0.55).timeout
 	# Ifrit steigt aus dem Feuer, Frames werden lebendig getickt
 	var ifr := Sprite2D.new()
-	ifr.texture = SpriteFactory.ifrit(0)
+	ifr.texture = Figures.picture("ifrit", "idle", 0)
+	ifr.flip_h = true
 	ifr.position = gate + Vector2(0, 130)
-	ifr.scale = Vector2(4.6, 4.6)
 	ifr.modulate = Color(0.4, 0.2, 0.2, 0.0)
 	add_child(ifr)
 	# Ifrits Präsenz beleuchtet die Arena (Kind → skaliert mit dem Sprite)
-	var ilight := Fx.point_light(Color(1.0, 0.55, 0.2), 65.0, 1.4)
+	var ilight := Fx.point_light(Color(1.0, 0.55, 0.2), 300.0, 1.4)
 	ifr.add_child(ilight)
 	Fx.flicker(ilight, 1.4)
-	var fr := [0]
-	var tick := Timer.new()
-	tick.wait_time = 0.16
-	tick.autostart = true
-	ifr.add_child(tick)
-	tick.timeout.connect(func():
-		fr[0] += 1
-		ifr.texture = SpriteFactory.ifrit(fr[0]))
+	_summon_anim(ifr, "ifrit", "idle", 0.10)
 	AudioManager.play_sfx("roar")
 	_burst(gate, org, 22, 190)
 	_explosion(gate, 1.1)
@@ -133,6 +149,7 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	glow.scale = Vector2(0.3, 0.3)
 	add_child(glow)
 	AudioManager.play_sfx("charge")
+	_summon_anim(ifr, "ifrit", "attack", 0.11)
 	var gtw := create_tween()
 	gtw.tween_property(glow, "scale", Vector2(3.2, 3.2), 0.55) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -191,11 +208,11 @@ func _leviathan_body(scale_f: float) -> Node2D:
 	var body := Node2D.new()
 	var parts: Array = []
 	var tail := Sprite2D.new()
-	tail.texture = SpriteFactory.leviathan_tail(0)
-	var segs := 10
+	tail.texture = Figures.picture("leviathan", "tail", 0)
+	var segs := 13
 	for i in range(segs, 0, -1):
 		var seg := Sprite2D.new()
-		seg.texture = SpriteFactory.leviathan_segment(i % 4)
+		seg.texture = Figures.picture("leviathan", "seg", i)
 		seg.scale = Vector2.ONE * scale_f * (0.75 + 0.25 * (1.0 - float(i) / segs))
 		seg.visible = false
 		body.add_child(seg)
@@ -203,10 +220,10 @@ func _leviathan_body(scale_f: float) -> Node2D:
 	tail.visible = false
 	body.add_child(tail)
 	var head := Sprite2D.new()
-	head.texture = SpriteFactory.leviathan_head(0)
+	head.texture = Figures.picture("leviathan", "head", 0)
 	head.scale = Vector2.ONE * scale_f
 	head.visible = false
-	var hlight := Fx.point_light(Color(0.4, 0.9, 1.0), 55.0, 1.2)
+	var hlight := Fx.point_light(Color(0.4, 0.9, 1.0), 220.0, 1.2)
 	head.add_child(hlight)
 	Fx.pulse(hlight, 1.2, 0.9)
 	body.add_child(head)
@@ -222,7 +239,7 @@ func _leviathan_body(scale_f: float) -> Node2D:
 func _serpent_place(body: Node2D, t: float, p0: Vector2, p1: Vector2, p2: Vector2) -> void:
 	var parts: Array = body.get_meta("parts")
 	for i in parts.size():
-		var ti: float = t - float(i) * 0.045
+		var ti: float = t - float(i) * 0.040
 		var node: Sprite2D = parts[i]
 		if ti <= 0.0 or ti >= 1.0:
 			node.visible = ti > 0.0
@@ -238,11 +255,11 @@ func _serpent_place(body: Node2D, t: float, p0: Vector2, p1: Vector2, p2: Vector
 		node.flip_v = absf(node.rotation) > PI * 0.55
 		var f := int(t * 14.0 + i) % 4
 		if i == 0:
-			node.texture = SpriteFactory.leviathan_head(f)
+			node.texture = Figures.picture("leviathan", "head", f)
 		elif i == parts.size() - 1:
-			node.texture = SpriteFactory.leviathan_tail(f)
+			node.texture = Figures.picture("leviathan", "tail", f)
 		else:
-			node.texture = SpriteFactory.leviathan_segment(f)
+			node.texture = Figures.picture("leviathan", "seg", f)
 
 ## Leviathan: die Arena flutet, die Seeschlange bricht aus dem Strudel und
 ## fegt über die Gegner, dann begräbt eine Flutwelle alles. Ab Stufe 5.
@@ -261,13 +278,14 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	# Volles Zauberritual statt bloßem Aufsteigen (siehe _cast_ritual).
 	var ritual := await _cast_ritual(h, Color(0.55, 0.90, 1.0))
 	await get_tree().create_timer(0.8).timeout
+	_say("")
 	_ult_banner("◈ LEVIATHAN ◈", blue)
 	_punch_zoom(0.08, Vector2(400, 330))
 	# Die Arena läuft mit Wasser voll (echter Shimmer-Shader)
 	var water := Polygon2D.new()
 	water.polygon = PackedVector2Array([Vector2(0, 0), Vector2(960, 0),
 		Vector2(960, 220), Vector2(0, 220)])
-	water.color = Color(0.25, 0.55, 0.85, 0.55)
+	water.color = Color(0.08, 0.26, 0.46, 0.62)
 	water.material = Fx.water_material()
 	water.position = Vector2(0, 560)
 	water.z_index = -2
@@ -282,7 +300,7 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	_summon_portal(pool, blue)
 	_impact_ring(pool, Color(0.7, 0.95, 1.0))
 	await get_tree().create_timer(0.4).timeout
-	var serp := _leviathan_body(4.0)
+	var serp := _leviathan_body(1.0)
 	add_child(serp)
 	AudioManager.play_sfx("roar")
 	AudioManager.play_sfx("splash")
@@ -316,10 +334,42 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	await get_tree().create_timer(0.15).timeout
 	# Flutwellen-Finale: eine Wasserwand fegt von rechts über die Gegner
 	var wave := Polygon2D.new()
-	wave.polygon = PackedVector2Array([Vector2(0, 0), Vector2(90, -80),
-		Vector2(150, -220), Vector2(235, -245), Vector2(310, -140),
-		Vector2(370, -40), Vector2(410, 0)])
-	wave.color = Color(0.3, 0.6, 0.92, 0.85)
+	# Umriss: hohler Brecher nach links, langer Rücken nach rechts
+	var crest := PackedVector2Array()
+	for i in 13:
+		var a := i / 12.0
+		crest.append(Vector2(120.0 - sin(a * PI) * 58.0 + a * a * 40.0 - a * a * a * 70.0, -a * 232.0))
+	for i in range(1, 25):
+		var a := i / 24.0
+		crest.append(Vector2(90.0 + a * 430.0, -232.0 * (0.5 + 0.5 * cos(a * PI)) - sin(a * PI * 5.0) * 9.0 * (1.0 - a)))
+	wave.polygon = crest
+	var tones := PackedColorArray()
+	for p in crest:
+		var f := clampf(-p.y / 232.0, 0.0, 1.0)
+		tones.append(Color(0.03, 0.12, 0.26, 0.94).lerp(Color(0.42, 0.86, 0.98, 0.96), f * f))
+	wave.vertex_colors = tones
+	# Zwei Wellenrücken dahinter geben der Wand Tiefe
+	for k in [1, 2]:
+		var back := Polygon2D.new()
+		back.polygon = crest
+		back.vertex_colors = tones
+		back.material = wave.material
+		back.position = Vector2(46.0 * k, 0)
+		back.scale = Vector2(1.0 + k * 0.12, 1.0 - k * 0.20)
+		back.modulate = Color(0.55, 0.62, 0.80, 0.75)
+		back.show_behind_parent = true
+		wave.add_child(back)
+	var rim := Line2D.new()
+	rim.points = crest.slice(8, 26)
+	rim.width = 14.0
+	rim.default_color = Fx.hot(Color(0.75, 0.95, 1.0, 0.8))
+	rim.joint_mode = Line2D.LINE_JOINT_ROUND
+	rim.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	var taper := Curve.new()
+	for p: Vector2 in [Vector2(0, 0.4), Vector2(0.3, 1.0), Vector2(1, 0.0)]:
+		taper.add_point(p)
+	rim.width_curve = taper
+	wave.add_child(rim)
 	wave.material = Fx.water_material()
 	# Steigt mittig aus der Flut auf (rechts der Gegner, links der Helden)
 	# und bricht dann nach links über die Gegnerreihe.
@@ -328,7 +378,7 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	wave.z_index = 1
 	add_child(wave)
 	var foam := CPUParticles2D.new()
-	foam.position = Vector2(190, -230)
+	foam.position = Vector2(86, -226)
 	foam.amount = 40
 	foam.lifetime = 0.4
 	foam.direction = Vector2(-1, -0.3)
@@ -375,8 +425,6 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	await back.finished
 	h["bob"] = _idle_bob(s, 2.0)
 
-## Draconische Silhouette für Bahamut: dunkler Körper mit Schwingen, glühender
-## Kern und Augen (alles additiv). Gibt den Wurzelknoten zurück.
 ## Bahamut (Milos 3. Beschwörung, nach dem 3. Bosssieg): Der Drachenkönig fährt
 ## über dem Gegnerfeld herab, lädt am Maul die „Megaflare" und entlädt einen
 ## gewaltigen Strahl über die gesamte Reihe. Milos stärkste Beschwörung.
@@ -395,44 +443,36 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	# Volles Zauberritual statt bloßem Aufsteigen (siehe _cast_ritual).
 	var ritual := await _cast_ritual(h, Color(1.0, 0.88, 0.55))
 	await get_tree().create_timer(0.8).timeout
+	_say("")
 	_ult_banner("◈ BAHAMUT ◈", gold)
 	_punch_zoom(0.08, Vector2(360, 300))
 	# Drache fährt aus einem Portal hoch über dem Gegnerfeld herein.
-	var origin := Vector2(250, -40)
+	var origin := Vector2(250, -200)
 	_summon_portal(Vector2(250, 90), gold)
-	var bsc := 3.4
 	var drag := Sprite2D.new()
-	drag.texture = SpriteFactory.bahamut(0)
+	drag.texture = Figures.picture("bahamut", "idle", 0)
 	drag.position = origin
-	drag.scale = Vector2(bsc, bsc)
-	drag.z_index = 6
+	drag.z_index = -1   # hinter den Gegnern
 	add_child(drag)
 	# Flügelschlag-Frames werden lebendig getickt (Bewegungsanimation).
-	var bfr := [0]
-	var btick := Timer.new()
-	btick.wait_time = 0.13
-	btick.autostart = true
-	drag.add_child(btick)
-	btick.timeout.connect(func():
-		bfr[0] += 1
-		drag.texture = SpriteFactory.bahamut(bfr[0]))
+	_summon_anim(drag, "bahamut", "idle", 0.11)
 	# Drachenpräsenz beleuchtet das Feld (Kind → skaliert mit dem Sprite).
-	var blight := Fx.point_light(Color(1.0, 0.7, 0.3), 62.0, 1.2)
+	var blight := Fx.point_light(Color(1.0, 0.7, 0.3), 230.0, 1.2)
 	drag.add_child(blight)
 	Fx.flicker(blight, 1.2)
 	AudioManager.play_sfx("roar")
 	var descend := drag.create_tween()
-	descend.tween_property(drag, "position:y", 100.0, 0.7) \
+	descend.tween_property(drag, "position:y", 126.0, 0.9) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await descend.finished
 	_shake_camera(1.2)
 	# Sanftes Schweben, während sich die Megaflare am Maul auflädt.
 	var hover := drag.create_tween().set_loops()
-	hover.tween_property(drag, "position:y", 92.0, 0.6).set_trans(Tween.TRANS_SINE)
-	hover.tween_property(drag, "position:y", 104.0, 0.6).set_trans(Tween.TRANS_SINE)
+	hover.tween_property(drag, "position:y", 119.0, 0.6).set_trans(Tween.TRANS_SINE)
+	hover.tween_property(drag, "position:y", 131.0, 0.6).set_trans(Tween.TRANS_SINE)
 	# Fixer Ursprungspunkt des Strahls am Maul — bobbt bewusst NICHT mit,
 	# damit der Schwenk sich sauber nur am unteren Ende auffächert.
-	var maw := Vector2(250.0, 100.0 + 20.0 * bsc)
+	var maw := Vector2(256.0, 110.0)
 	var cmat := CanvasItemMaterial.new()
 	cmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var orb := Sprite2D.new()
@@ -444,6 +484,7 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	orb.z_index = 7
 	add_child(orb)
 	AudioManager.play_sfx("charge")
+	_summon_anim(drag, "bahamut", "attack", 0.10)
 	var charge := orb.create_tween()
 	charge.tween_property(orb, "scale", Vector2(0.9, 0.9), 0.9) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -472,18 +513,12 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 			alive.append(e)
 	# Strahl entspringt am Maul (position = maw) und reicht weit übers Feld
 	# hinaus, damit er auch im geschwenkten Zustand voll deckt.
-	var beam := Polygon2D.new()
-	beam.polygon = PackedVector2Array([Vector2(-16, 0), Vector2(16, 0),
-		Vector2(120, 600), Vector2(-120, 600)])
-	beam.color = Color(1.0, 0.9, 0.6, 0.0)
+	var beam := _soft_beam(26.0, 190.0, 600.0, Color(1.0, 0.72, 0.30))
 	beam.position = maw
 	beam.material = cmat
 	beam.z_index = 7
 	add_child(beam)
-	var core_beam := Polygon2D.new()
-	core_beam.polygon = PackedVector2Array([Vector2(-6, 0), Vector2(6, 0),
-		Vector2(52, 600), Vector2(-52, 600)])
-	core_beam.color = Color(1, 1, 1, 0.0)
+	var core_beam := _soft_beam(12.0, 84.0, 600.0, Fx.hot(Color(1.0, 0.95, 0.82)))
 	core_beam.position = maw
 	core_beam.material = cmat
 	core_beam.z_index = 8
@@ -493,8 +528,8 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	_shake_camera(2.4)
 	_punch_zoom(0.14, Vector2(300, 320))
 	var bt := create_tween()
-	bt.tween_property(beam, "color:a", 0.85, 0.12)
-	bt.parallel().tween_property(core_beam, "color:a", 0.95, 0.12)
+	bt.tween_property(beam, "modulate:a", 1.0, 0.12)
+	bt.parallel().tween_property(core_beam, "modulate:a", 1.0, 0.12)
 	var orb_fade := orb.create_tween()
 	orb_fade.tween_property(orb, "scale", Vector2(1.7, 1.7), 0.12)
 	orb_fade.parallel().tween_property(orb, "modulate:a", 0.0, 0.6)
@@ -523,13 +558,13 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	if sweep.is_running():
 		await sweep.finished
 	var bfade := beam.create_tween()
-	bfade.tween_property(beam, "color:a", 0.0, 0.4)
-	bfade.parallel().tween_property(core_beam, "color:a", 0.0, 0.4)
+	bfade.tween_property(beam, "modulate:a", 0.0, 0.4)
+	bfade.parallel().tween_property(core_beam, "modulate:a", 0.0, 0.4)
 	bfade.tween_callback(beam.queue_free)
 	bfade.tween_callback(core_beam.queue_free)
 	# Der Drache steigt zurück in den Himmel und verblasst.
 	var leave := drag.create_tween()
-	leave.tween_property(drag, "position:y", -80.0, 0.6) \
+	leave.tween_property(drag, "position:y", -240.0, 0.7) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	leave.parallel().tween_property(drag, "modulate:a", 0.0, 0.6)
 	leave.tween_callback(drag.queue_free)

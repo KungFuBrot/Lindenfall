@@ -210,26 +210,6 @@ static func hot(c: Color, boost := 1.8) -> Color:
 		return c
 	return Color(c.r * boost, c.g * boost, c.b * boost, c.a)
 
-## Echtes 2D-Bloom über WorldEnvironment (wirkt nur mit hdr_2d + Forward+;
-## im Web still ignoriert). Einmal pro Szene als Kind einhängen.
-static func glow_environment() -> WorldEnvironment:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_hdr_threshold = 1.1
-	env.glow_intensity = 0.5
-	env.glow_bloom = 0.0  # >0 legt einen globalen Helligkeitsschleier über alles
-	# Nur zwei enge Blur-Stufen — die weiten Standard-Stufen (3/5) waschen
-	# sonst die ganze Szene in der Farbe der hellsten Lichtquelle aus.
-	for i in range(1, 8):
-		env.set("glow_levels/%d" % i, 0.0)
-	env.set("glow_levels/1", 0.8)
-	env.set("glow_levels/3", 0.5)
-	var we := WorldEnvironment.new()
-	we.environment = env
-	return we
-
 ## Weiche radiale Falloff-Textur für PointLight2D (smoothstep, 128 px).
 static func light_texture() -> Texture2D:
 	if _light_tex != null:
@@ -278,9 +258,13 @@ static func pulse(l: PointLight2D, base_energy: float, period := 1.6) -> void:
 #   rim_col      Kantenlicht in der Arenafarbe an der dem Licht zugewandten
 #                Seite — bindet die Figur in die Szene ein
 #   outline_col  Umriss für die Zielauswahl
-#   breathe      Atmen für Figuren mit nur EINEM Bild: der Oberkörper sinkt im
-#                Takt um einen Kunstpixel ab (klassisches Zwei-Bild-Atmen)
-# "texel" = Bildschirmpixel je Kunstpixel (LPC-Blätter liegen doppelt groß vor).
+#   breathe, sway, hem, wobble, jitter   Eigenbewegung (BattleStage.UNIT_MOTION)
+#   bend, squash Haltung aus den Posen (BattleFx._body): Oberkörper lehnt sich
+#                um "bend" Kunstpixel vor, "squash" staucht (>0) oder streckt (<0)
+# Verschoben wird immer um GANZE Kunstpixel je Bildzeile — das wirkt wie
+# gezeichnete Zwischenbilder, nicht wie Gummi. PAD vergrößert die Zeichenfläche,
+# damit nichts am Bildrand abgeschnitten wird.
+# "texel" = Bildschirmpixel je Kunstpixel.
 const UNIT_SHADER_CODE := "
 shader_type canvas_item;
 uniform float flash : hint_range(0.0, 1.0) = 0.0;
@@ -288,29 +272,55 @@ uniform vec4 flash_col : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 rim_col : source_color = vec4(0.0, 0.0, 0.0, 0.0);
 uniform vec2 rim_dir = vec2(-1.0, -1.0);
 uniform vec4 outline_col : source_color = vec4(0.0, 0.0, 0.0, 0.0);
-uniform float texel = 2.0;
+uniform float texel = 1.0;
 uniform float breathe = 0.0;
+uniform float sway = 0.0;
+uniform float hem = 0.0;
+uniform float wobble = 0.0;
+uniform float jitter = 0.0;
+uniform float bend = 0.0;
+uniform float squash = 0.0;
 uniform float rate = 0.4;
 uniform float phase = 0.0;
-uniform float split = 0.55;
-varying float v_y;
+const float PAD = 28.0;
 varying vec4 v_col;
 
 void vertex() {
-	v_y = VERTEX.y < 0.0 ? 0.0 : 1.0;
+	// Ecke 0..1 der Zeichenfläche in Texturrichtung (Reihenfolge der Engine).
+	vec2 corner = vec2(VERTEX_ID == 2 || VERTEX_ID == 3 ? 1.0 : -1.0,
+		VERTEX_ID == 1 || VERTEX_ID == 2 ? 1.0 : -1.0);
+	VERTEX += sign(VERTEX) * PAD;
+	UV += corner * PAD * TEXTURE_PIXEL_SIZE;
 	v_col = COLOR;
+}
+
+float inside(vec2 uv, vec4 r) {
+	return step(r.x, uv.x) * step(r.y, uv.y) * step(uv.x, r.x + r.z) * step(uv.y, r.y + r.w);
 }
 
 void fragment() {
 	vec2 px = TEXTURE_PIXEL_SIZE * texel;
+	vec4 r = vec4(REGION_RECT.xy, abs(REGION_RECT.zw));  // gespiegelt = negative Breite
+	// Zeile von unten (0 = Füße, 1 = Scheitel) und Takt der Eigenbewegung
+	float up = clamp((r.y + r.w - UV.y) / r.w, 0.0, 1.0);
+	float t = (TIME * rate + phase) * 6.2832;
+	float wave = sin(t);
+	float shift = (bend + sway * sin(t * 0.5)) * up * up;
+	shift += hem * sin(up * 11.0 - t * 1.6) * smoothstep(0.55, 0.05, up);
+	shift += jitter * step(0.5, fract(TIME * 9.0 + phase)) * step(0.35, up);
+	float tall = squash + wobble * wave;
 	vec2 uv = UV;
-	if (breathe > 0.0 && v_y < split) {
-		uv.y -= px.y * breathe * step(0.5, fract(TIME * rate + phase));
-	}
-	vec4 tex = texture(TEXTURE, uv);
+	uv.x -= floor(shift + 0.5) * px.x;
+	float wide = 1.0 + tall * 0.7;
+	float cx = r.x + r.z * 0.5;
+	uv.x = cx + (uv.x - cx) / wide;
+	float foot = r.y + r.w;
+	uv.y = foot - (foot - uv.y) / max(1.0 - tall, 0.2);
+	uv.y -= floor(breathe * (0.5 + 0.5 * wave) * smoothstep(0.15, 0.6, up) + 0.5) * px.y;
+	vec4 tex = texture(TEXTURE, uv) * inside(uv, r);
 	vec4 col = tex * v_col;
 	if (rim_col.a > 0.0 && tex.a > 0.5) {
-		float open = 1.0 - texture(TEXTURE, uv + rim_dir * px).a;
+		float open = 1.0 - texture(TEXTURE, uv + rim_dir * px).a * inside(uv + rim_dir * px, r);
 		col.rgb += rim_col.rgb * rim_col.a * open;
 	}
 	col.rgb = mix(col.rgb, flash_col.rgb, flash * step(0.05, tex.a));
@@ -336,88 +346,158 @@ static func unit_material(rim := Color(0, 0, 0, 0)) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _unit_shader
 	m.set_shader_parameter("rim_col", rim)
+	m.set_shader_parameter("bend", 0.0)    # Startwerte, damit Tweens greifen
+	m.set_shader_parameter("squash", 0.0)
 	return m
 
-# ---------- Kulissen-Shader (Kampf) ----------
-# Färbt eine Hintergrund-Ebene auf die Farbleiter der Arena um (Helligkeit ->
-# dunkel/mittel/hell), damit Ebenen aus verschiedenen Quellen wie aus einem
-# Guss wirken. "keep" lässt einen Teil der Originalfarbe stehen, "depth"
-# mischt ferne Ebenen in den Dunst ("fog").
-const BACKDROP_SHADER_CODE := "
+## Geisterbild (BattleFx._spirit): Helligkeit wird zu leuchtendem Farbton, der
+## Umriss glimmt, feine Streifen laufen aufwärts.
+const SPIRIT_SHADER_CODE := """
 shader_type canvas_item;
-uniform vec4 c_dark : source_color = vec4(0.02, 0.05, 0.03, 1.0);
-uniform vec4 c_mid : source_color = vec4(0.1, 0.3, 0.15, 1.0);
-uniform vec4 c_light : source_color = vec4(0.6, 1.0, 0.5, 1.0);
-uniform vec4 fog : source_color = vec4(0.1, 0.2, 0.1, 1.0);
-uniform float keep : hint_range(0.0, 1.0) = 0.3;
-uniform float depth : hint_range(0.0, 1.0) = 0.0;
-uniform float gain = 1.0;
-
+render_mode blend_add, unshaded;
+uniform vec4 tint : source_color = vec4(0.4, 0.6, 1.0, 1.0);
+varying vec4 v_col;
+void vertex() { v_col = COLOR; }
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
-	float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
-	vec3 g = l < 0.5 ? mix(c_dark.rgb, c_mid.rgb, l * 2.0) : mix(c_mid.rgb, c_light.rgb, (l - 0.5) * 2.0);
-	vec3 c = mix(g, t.rgb, keep) * gain;
-	c = mix(c, fog.rgb, depth);
-	COLOR = vec4(c, t.a);
+	vec2 px = TEXTURE_PIXEL_SIZE;
+	float open = 4.0 - texture(TEXTURE, UV + vec2(px.x, 0.0)).a - texture(TEXTURE, UV - vec2(px.x, 0.0)).a
+		- texture(TEXTURE, UV + vec2(0.0, px.y)).a - texture(TEXTURE, UV - vec2(0.0, px.y)).a;
+	float l = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+	float band = 0.85 + 0.15 * sin(UV.y / px.y * 0.8 + TIME * 14.0);
+	vec3 c = mix(tint.rgb * 0.35, tint.rgb * 1.5 + 0.15, l) * band + tint.rgb * min(open, 1.0) * 0.9;
+	COLOR = vec4(c, t.a * v_col.a);
+}
+"""
+static var _spirit_shader: Shader
+static func spirit_material(tint: Color) -> ShaderMaterial:
+	if _spirit_shader == null:
+		_spirit_shader = Shader.new()
+		_spirit_shader.code = SPIRIT_SHADER_CODE
+	var m := ShaderMaterial.new()
+	m.shader = _spirit_shader
+	m.set_shader_parameter("tint", tint)
+	return m
+
+## Eigenbewegung einer Figur setzen (siehe BattleStage.UNIT_MOTION).
+static func set_motion(m: ShaderMaterial, motion: Dictionary) -> void:
+	for k: String in motion:
+		m.set_shader_parameter(k, motion[k])
+	m.set_shader_parameter("phase", randf())
+
+# ---------- Flächen der 3D-Kulissen ----------
+# Flüssigkeit (Fluss, Giftrinne): zwei gegenläufige Wellenmuster aus der
+# Weltlage, helle Kämme. "murk" = Tiefe, "crest" = Glanz.
+const LIQUID_SHADER_CODE := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+uniform vec4 murk : source_color = vec4(0.05, 0.15, 0.2, 1.0);
+uniform vec4 crest : source_color = vec4(0.6, 0.8, 0.9, 1.0);
+uniform vec2 flow = vec2(0.25, 0.0);
+uniform float fall = 0.0;   // 1 = senkrechte Fläche (Wasserfall)
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 p = (fall > 0.5 ? vec2(wp.x * 2.2, -wp.y) : wp.xz) - flow * TIME;
+	float a = vn(p * vec2(1.6, 2.6) + TIME * 0.15);
+	float b = vn(p * vec2(3.7, 5.5) - TIME * 0.32 + a * 1.4);
+	float v = a * 0.6 + b * 0.4;
+	float line = smoothstep(0.045, 0.0, abs(v - 0.52)) * 0.75;
+	ALBEDO = mix(murk.rgb, crest.rgb, clamp(v * v * 0.55 + line, 0.0, 1.0));
 }
 "
 
-static var _backdrop_shader: Shader
+static func liquid_material(murk: Color, crest: Color, flow := Vector2(0.25, 0.0)) -> ShaderMaterial:
+	var m := _spatial(LIQUID_SHADER_CODE)
+	m.set_shader_parameter("murk", murk)
+	m.set_shader_parameter("crest", crest)
+	m.set_shader_parameter("flow", flow)
+	return m
 
-static func backdrop_material(dark: Color, mid: Color, light: Color, fog: Color,
-		keep: float, depth: float, gain := 1.0) -> ShaderMaterial:
-	if _backdrop_shader == null:
-		_backdrop_shader = Shader.new()
-		_backdrop_shader.code = BACKDROP_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _backdrop_shader
+# Stoffbahn: hängt oben fest, unten weht sie; Saum und Zeichen in Gold,
+# unten zu zwei Zungen ausgeschnitten.
+const CLOTH_SHADER_CODE := "
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec4 tint : source_color = vec4(0.6, 0.05, 0.05, 1.0);
+void vertex() {
+	float k = UV.y;
+	float w = sin(TIME * 1.7 + UV.y * 5.0 + UV.x * 2.0 + MODEL_MATRIX[3].x) * 0.10 * k;
+	VERTEX.z += w;
+	VERTEX.x += sin(TIME * 0.9 + MODEL_MATRIX[3].x) * 0.05 * k * k;
+}
+void fragment() {
+	vec2 c = abs(UV - vec2(0.5, 0.0));
+	if (UV.y > 0.86 + c.x * 0.28) { discard; }
+	float fold = 0.72 + 0.28 * sin(UV.x * 19.0 + UV.y * 1.5);
+	vec3 col = tint.rgb * fold;
+	vec2 d = (UV - vec2(0.5, 0.42)) * vec2(1.0, 2.4);
+	float ring = smoothstep(0.03, 0.0, abs(length(d) - 0.24)) + smoothstep(0.03, 0.0, abs(d.x)) * step(length(d), 0.24);
+	float hem = step(0.42, c.x) * step(c.x, 0.46);
+	ALBEDO = mix(col, vec3(0.80, 0.56, 0.20) * fold, clamp(ring + hem, 0.0, 1.0));
+	ROUGHNESS = 0.95;
+}
+"
+
+static func cloth_material(tint: Color) -> ShaderMaterial:
+	var m := _spatial(CLOTH_SHADER_CODE)
+	m.set_shader_parameter("tint", tint)
+	return m
+
+# Gemalte Fernkulisse: Farbleiter nach Helligkeit, dazu Unschärfe,
+# damit die Pixelbilder hinter der scharfen Bühne fern wirken.
+const SCENERY_SHADER_CODE := "
+shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled, cull_disabled;
+uniform sampler2D picture : source_color, filter_linear, repeat_enable;
+uniform vec4 c_dark : source_color;
+uniform vec4 c_mid : source_color;
+uniform vec4 c_light : source_color;
+uniform float keep = 0.2;
+uniform float blur = 1.0;
+uniform vec4 window = vec4(0.0, 0.0, 1.0, 1.0);  // Bildausschnitt
+void fragment() {
+	vec2 uv = window.xy + UV * window.zw;
+	vec2 px = blur / vec2(textureSize(picture, 0));
+	vec4 t = texture(picture, uv) * 2.0;
+	for (int i = 0; i < 8; i++) {
+		float a = float(i) * 0.785;
+		t += texture(picture, uv + vec2(cos(a), sin(a)) * px * (i % 2 == 0 ? 1.0 : 0.5));
+	}
+	t /= 10.0;
+	float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
+	vec3 g = l < 0.4 ? mix(c_dark.rgb, c_mid.rgb, l * 2.5) : mix(c_mid.rgb, c_light.rgb, (l - 0.4) * 1.67);
+	ALBEDO = mix(g, t.rgb, keep);
+	ALPHA = t.a;
+}
+"
+
+static func scenery_material(picture: Texture2D, dark: Color, mid: Color, light: Color,
+		keep := 0.15, blur := 1.0) -> ShaderMaterial:
+	var m := _spatial(SCENERY_SHADER_CODE)
+	m.set_shader_parameter("picture", picture)
 	m.set_shader_parameter("c_dark", dark)
 	m.set_shader_parameter("c_mid", mid)
 	m.set_shader_parameter("c_light", light)
-	m.set_shader_parameter("fog", fog)
 	m.set_shader_parameter("keep", keep)
-	m.set_shader_parameter("depth", depth)
-	m.set_shader_parameter("gain", gain)
+	m.set_shader_parameter("blur", blur)
 	return m
 
-# ---------- Wind in den Baumkronen (Feld) ----------
-# Die Krone wiegt sich in ganzen Kunstpixeln: oben weiter als unten, jeder
-# Baum leicht versetzt (Phase aus seiner Lage). Kein Strecken, kein Weichzeichnen.
-const SWAY_SHADER_CODE := "
-shader_type canvas_item;
-uniform float texel = 1.0;
-uniform float strength = 1.6;
-uniform float speed = 1.1;
-varying float v_y;
-varying float v_phase;
-varying vec4 v_col;
+static var _spatial_shaders := {}
 
-void vertex() {
-	v_y = VERTEX.y > 0.5 ? 1.0 : 0.0;
-	v_phase = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).x * 0.045;
-	v_col = COLOR;
-}
-
-void fragment() {
-	float lift = 1.0 - v_y;
-	float wave = sin(TIME * speed + v_phase) + 0.35 * sin(TIME * speed * 2.7 + v_phase * 1.7);
-	float shift = floor(wave * strength * lift + 0.5);
-	vec2 uv = UV + vec2(shift * TEXTURE_PIXEL_SIZE.x * texel, 0.0);
-	COLOR = texture(TEXTURE, uv) * v_col;
-}
-"
-
-static var _sway_material: ShaderMaterial
-
-## Ein gemeinsames Material für alle Kronen (die Phase kommt aus der Lage).
-static func sway_material() -> ShaderMaterial:
-	if _sway_material == null:
+static func _spatial(code: String) -> ShaderMaterial:
+	if not _spatial_shaders.has(code):
 		var sh := Shader.new()
-		sh.code = SWAY_SHADER_CODE
-		_sway_material = ShaderMaterial.new()
-		_sway_material.shader = sh
-	return _sway_material
+		sh.code = code
+		_spatial_shaders[code] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _spatial_shaders[code]
+	return m
 
 # ---------- Oberfläche (Stufe 6) ----------
 
@@ -461,44 +541,44 @@ static func install_ui_theme() -> void:
 		th.default_font = f
 	th.set_stylebox("panel", "PanelContainer", panel_style())
 
-## Fensterrahmen im Pixel-Look: dunkles Feld, doppelte Goldkante, Ecknieten.
-## Wird als 9-Patch gestreckt; "alpha" steuert die Deckkraft des Feldes.
-static func panel_style(alpha := 0.94, margin := 14) -> StyleBoxTexture:
-	var key := "%.2f" % alpha
+## Fensterfläche: durchscheinendes Nachtblau, das nach unten dunkler wird,
+## mit feiner heller Kante. "alpha" steuert die Deckkraft des Feldes.
+static func panel_style(alpha := 0.80, margin := 14) -> StyleBoxTexture:
+	return _box_style("panel_%.2f" % alpha, margin, func(x: int, y: int, n: int) -> Color:
+		var d: int = mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
+		if d == 0:
+			return Color(0.01, 0.02, 0.05, alpha * 0.7)
+		if d == 1:
+			return Color(0.62, 0.78, 1.0, 0.75 if y < n / 2 else 0.35)
+		var v := float(y) / (n - 1)
+		return Color(0.09, 0.17, 0.31, alpha).lerp(Color(0.015, 0.03, 0.08, minf(alpha + 0.08, 1.0)), v))
+
+## Textband ohne Rahmen, das nach rechts ausläuft (Dialog, Kampfmeldungen):
+## oben und unten je eine feine Lichtkante.
+static func ribbon_style(alpha := 0.82, margin := 14, to_left := false) -> StyleBoxTexture:
+	return _box_style("ribbon_%.2f_%s" % [alpha, to_left], margin, func(x: int, y: int, n: int) -> Color:
+		var u := float(n - 1 - x if to_left else x) / (n - 1)
+		var fade := 1.0 - smoothstep(0.62, 1.0, u)
+		if y == 0 or y == n - 1:
+			return Color(0.66, 0.82, 1.0, 0.65 * fade)
+		var v := float(y) / (n - 1)
+		var c := Color(0.08, 0.16, 0.30).lerp(Color(0.015, 0.03, 0.08), v)
+		return Color(c, alpha * fade), Vector4(2, 1, 2, 1))
+
+static func _box_style(key: String, margin: int, paint: Callable, edge := Vector4(3, 3, 3, 3)) -> StyleBoxTexture:
 	if not _panel_tex.has(key):
-		var n := 48
+		var n := 64
 		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		var fill_top := Color(0.09, 0.10, 0.22, alpha)
-		var fill_bot := Color(0.04, 0.04, 0.11, alpha)
-		var edge_dark := Color(0.02, 0.02, 0.05, 1.0)
-		var gold := Color(0.86, 0.74, 0.42, 1.0)
-		var gold_dim := Color(0.45, 0.36, 0.18, 1.0)
 		for y in n:
 			for x in n:
-				var d: int = mini(mini(x, y), mini(n - 1 - x, n - 1 - y))  # Abstand zum Rand
-				var c := fill_top.lerp(fill_bot, float(y) / float(n - 1))
-				if d < 2:
-					c = edge_dark
-				elif d < 4:
-					c = gold
-				elif d < 6:
-					c = gold_dim
-				img.set_pixel(x, y, c)
-		# Ecknieten: helle Quadrate auf den vier Ecken, eine Spur Glanz oben links.
-		for corner: Vector2i in [Vector2i(0, 0), Vector2i(n - 10, 0), Vector2i(0, n - 10), Vector2i(n - 10, n - 10)]:
-			for y in 10:
-				for x in 10:
-					var edge: bool = x < 2 or y < 2 or x > 7 or y > 7
-					var c2 := edge_dark if edge else gold
-					if not edge and x < 4 and y < 4:
-						c2 = Color(1.0, 0.95, 0.72, 1.0)
-					elif not edge and (x > 5 or y > 5):
-						c2 = gold_dim
-					img.set_pixel(corner.x + x, corner.y + y, c2)
+				img.set_pixel(x, y, paint.call(x, y, n))
 		_panel_tex[key] = ImageTexture.create_from_image(img)
 	var sb := StyleBoxTexture.new()
 	sb.texture = _panel_tex[key]
-	sb.set_texture_margin_all(12)
+	sb.texture_margin_left = edge.x
+	sb.texture_margin_top = edge.y
+	sb.texture_margin_right = edge.z
+	sb.texture_margin_bottom = edge.w
 	sb.set_content_margin_all(margin)
 	return sb
 

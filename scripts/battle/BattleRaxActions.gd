@@ -384,61 +384,46 @@ func _nuke_sky_sequence() -> void:
 	sky.layer = 20  # über Bühne UND UI
 	sky.offset = Vector2(0, -540)  # startet oberhalb, aus dem Bild geschoben
 	add_child(sky)
-	# Himmelsverlauf (kräftiges Blau oben, heller Dunst am Horizont).
+	# Nachthimmel: tiefes Blau, zum Horizont hin fahles Violett.
 	var grad := TextureRect.new()
-	grad.texture = SpriteFactory.gradient(8, 64, Color(0.30, 0.56, 0.92), Color(0.78, 0.88, 0.98))
+	grad.texture = SpriteFactory.gradient(8, 64, Color(0.015, 0.02, 0.07), Color(0.24, 0.13, 0.30))
 	grad.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	grad.stretch_mode = TextureRect.STRETCH_SCALE
 	grad.size = Vector2(960, 540)
 	sky.add_child(grad)
-	# Dunstige Sonne oben rechts.
-	var sun := Sprite2D.new()
-	sun.texture = SpriteFactory.circle(60, Color(1.0, 0.97, 0.85, 0.85))
-	sun.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sun.position = Vector2(760, 150)
-	sun.scale = Vector2(1.4, 1.4)
-	sky.add_child(sun)
-	# Wolkenbänke ziehen träge nach rechts.
-	for c: Array in [[Vector2(180, 150), 1.4], [Vector2(520, 240), 1.8],
-			[Vector2(340, 380), 1.2], [Vector2(720, 330), 1.5]]:
-		var cloud := Node2D.new()
-		cloud.position = c[0]
-		cloud.scale = Vector2(c[1], c[1])
-		sky.add_child(cloud)
-		for off: Vector2 in [Vector2(-26, 5), Vector2(-10, -6), Vector2(6, -8),
-				Vector2(22, 0), Vector2(4, 7), Vector2(-16, 7)]:
-			var puff := Sprite2D.new()
-			puff.texture = SpriteFactory.circle(18, Color(1, 1, 1, 0.92))
-			puff.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			puff.position = off
-			puff.scale = Vector2(1.3, 0.95)
-			cloud.add_child(puff)
-		var drift := cloud.create_tween()
-		drift.tween_property(cloud, "position:x", c[0].x + 70.0, 7.0) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	# Vögel: schlichte Möwen-Silhouetten, flattern und ziehen durchs Bild.
-	var up := PackedVector2Array([Vector2(-8, 1), Vector2(-3, -5), Vector2(0, -1),
-		Vector2(3, -5), Vector2(8, 1)])
-	var dn := PackedVector2Array([Vector2(-8, -3), Vector2(-3, 1), Vector2(0, -2),
-		Vector2(3, 1), Vector2(8, -3)])
-	for k in 5:
-		var bird := Line2D.new()
-		bird.width = 2.2
-		bird.default_color = Color(0.16, 0.17, 0.24)
-		bird.joint_mode = Line2D.LINE_JOINT_ROUND
-		bird.points = up
-		var by := 120.0 + k * 34.0
-		bird.position = Vector2(120.0 + k * 150.0, by)
-		bird.scale = Vector2(1.0 + (k % 2) * 0.5, 1.0 + (k % 2) * 0.5)
-		sky.add_child(bird)
-		var flap := bird.create_tween().set_loops()
-		flap.tween_interval(0.24)
-		flap.tween_callback(func(): bird.points = dn)
-		flap.tween_interval(0.24)
-		flap.tween_callback(func(): bird.points = up)
-		var glide := bird.create_tween()
-		glide.tween_property(bird, "position", bird.position + Vector2(90.0, -14.0), 6.0) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for i in 70:
+		var star := Sprite2D.new()
+		star.texture = SpriteFactory.circle(1 + (i % 2), Color(0.85, 0.92, 1.0))
+		star.position = Vector2(fmod(i * 137.5, 960.0), fmod(i * 83.7, 400.0))
+		star.modulate.a = randf_range(0.15, 0.9)
+		sky.add_child(star)
+	# Großer Mond mit Hof
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	for halo: Array in [[3.4, 0.20], [1.7, 0.35]]:
+		var glow := Sprite2D.new()
+		glow.texture = SpriteFactory.particle("light_01")
+		glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		glow.material = add
+		glow.position = Vector2(740, 160)
+		glow.scale = Vector2.ONE * float(halo[0])
+		glow.modulate = Color(0.50, 0.70, 1.0, halo[1])
+		sky.add_child(glow)
+	var moon := Sprite2D.new()
+	moon.texture = SpriteFactory.circle(60, Color(0.84, 0.90, 1.0))
+	moon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	moon.position = Vector2(740, 160)
+	sky.add_child(moon)
+	# Wolkenbänke, vom Mond gestreift, ziehen träge nach rechts.
+	for k in 14:
+		var puff := Sprite2D.new()
+		puff.texture = SpriteFactory.particle("smoke_07" if k % 2 == 0 else "smoke_04")
+		puff.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		puff.position = Vector2(fmod(k * 173.0, 1000.0) - 20.0, 330.0 + (k % 5) * 52.0)
+		puff.scale = Vector2(1.5 + (k % 3) * 0.4, 0.62)
+		puff.modulate = Color(0.30, 0.34, 0.56, 0.42) if k % 5 < 2 else Color(0.10, 0.09, 0.20, 0.75)
+		sky.add_child(puff)
+		puff.create_tween().tween_property(puff, "position:x", puff.position.x + 40.0 + (k % 4) * 18.0, 7.0)
 	# Schwenk hinauf: der Himmel gleitet von oben ins Bild.
 	var tin := create_tween()
 	tin.tween_property(sky, "offset", Vector2.ZERO, 0.7) \

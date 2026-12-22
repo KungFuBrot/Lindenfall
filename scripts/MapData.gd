@@ -1,22 +1,13 @@
 class_name MapData
 ## ASCII-Karten. Legende:
 ##  g Gras, t Baum, p Weg, w Wasser, b Brücke, m Berg,
-##  R Dach, W Hauswand, D Tür, f Fabrikboden, # Fabrikwand,
+##  R Gebäude (Grundfläche), W Hauswand, D Tür, L die große Linde, f Fabrikboden, # Fabrikwand,
 ##  i Marmorboden, I Turmwand, y Festungsboden, Y Festungswand,
 ##  n Leere-Boden, N Leere-Wand,
 ##  T Stadt (Portal), C Schlotwerk (Portal), F Konzernturm (Portal),
 ##  H Hassfestung (Portal), V Die Leere (Portal), X Dungeon-Ausgang (Portal)
 
 const WALKABLE := ["g", "p", "b", "f", "i", "y", "n", "T", "C", "F", "H", "V", "X"]
-
-const TILE_FOR_CHAR := {
-	"g": "grass", "t": "tree", "p": "path", "w": "water", "b": "bridge",
-	"m": "mount", "R": "roof", "W": "wall", "D": "door", "f": "floor",
-	"#": "dwall", "i": "ice", "I": "iwall", "y": "hfloor", "Y": "hwall",
-	"n": "void", "N": "vwall",
-	"T": "town_icon", "C": "factory_icon", "F": "tower_icon", "H": "keep_icon",
-	"V": "void_icon", "X": "exit",
-}
 
 const MAPS := {
 	"town": {
@@ -32,7 +23,7 @@ const MAPS := {
 			"tggggggggggggggggggt",
 			"tggggpppppppppppgggt",
 			"tggggpggggggggpggggt",
-			"tggggpggggggggpggggt",
+			"tggggpgggLLgggpggggt",
 			"tggggpggggggggpggggt",
 			"tggggpppppppppppgggt",
 			"tgggggggggpggggggggt",
@@ -83,27 +74,27 @@ const MAPS := {
 		"rows": [
 			"mmmmmmmmmmmmmmmmmmmmmm",
 			"mggggtgggggwwggmmmmmmm",
-			"mggggggVgggwwggmmmFmmm",
-			"mgTggggggggwwggggggggm",
-			"mgpggggggggwwggggggggm",
+			"mRRRgggVgggwwggmmmFmmm",
+			"mgTggggggggwwgggggpggm",
+			"mgpggggggggwwgggggpggm",
 			"mgpppppppppbbppppppggm",
-			"mggggggggggwwgggggpggm",
-			"mggtgggggggwwgggggpggm",
-			"mggggggggggwwgggggpggm",
-			"mggggggggggwwggmmmpmmm",
-			"mggggggggggwwggmmmCmmm",
-			"mgggtggggggwwggmmmmmmm",
-			"mggggggggggwwggggggggm",
-			"mggtHggggggwwggggtgggm",
-			"mggggggggggwwggggggggm",
+			"mgggggggpggwwgpggggggm",
+			"mggtggggpggwwgpggggggm",
+			"mgggggggpggwwgpggggggm",
+			"mgggggggpggwwgpmmmmmmm",
+			"mgggggggpggwwgpmmmmmmm",
+			"mggRRRggpggwwgpmmCmmmm",
+			"mggRRRggpggwwgppppgggm",
+			"mgggHgggpggwwggggtgggm",
+			"mgggpppppggwwggggggggm",
 			"mmmmmmmmmmmmmmmmmmmmmm",
 		],
-		"spawns": {"from_town": Vector2i(2, 4), "from_dungeon": Vector2i(18, 9),
-			"from_dungeon2": Vector2i(18, 3), "from_dungeon3": Vector2i(4, 12),
+		"spawns": {"from_town": Vector2i(2, 4), "from_dungeon": Vector2i(17, 12),
+			"from_dungeon2": Vector2i(18, 3), "from_dungeon3": Vector2i(4, 14),
 			"from_dungeon4": Vector2i(7, 3)},
 		"portals": [
 			{"pos": Vector2i(2, 3), "to": "town", "spawn": "from_world"},
-			{"pos": Vector2i(18, 10), "to": "dungeon", "spawn": "entrance"},
+			{"pos": Vector2i(17, 11), "to": "dungeon", "spawn": "entrance"},
 			{"pos": Vector2i(18, 2), "to": "dungeon2", "spawn": "entrance"},
 			{"pos": Vector2i(4, 13), "to": "dungeon3", "spawn": "entrance"},
 			{"pos": Vector2i(7, 2), "to": "dungeon4", "spawn": "entrance",

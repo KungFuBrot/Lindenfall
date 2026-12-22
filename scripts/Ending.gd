@@ -1,17 +1,20 @@
 class_name Ending
 extends Node2D
-## Abspann nach dem Boss-Sieg: Sternenhimmel, Feuerwerk, die Helden auf einem
-## Hügel und nacheinander einblendende Credits. Z startet ein neues Abenteuer.
+## Abspann nach dem Boss-Sieg: die Helden unter der Linde, Feuerwerk und nacheinander einblendende Credits. Z startet ein neues Abenteuer.
 
 signal restart
 
 var _done := false
 var _can_continue := false
 
+func _exit_tree() -> void:
+	get_tree().call_group("touch_pad", "show_cross", true)
+
 func _ready() -> void:
+	# Hier wird nur bestätigt: das Steuerkreuz gibt den Text frei.
+	get_tree().call_group("touch_pad", "show_cross", false)
 	AudioManager.play_music("ending")
 	_build_sky()
-	_build_scene()
 	_build_text()
 	# Feuerwerk in lockerer Folge
 	var timer := Timer.new()
@@ -20,47 +23,13 @@ func _ready() -> void:
 	timer.timeout.connect(_firework)
 	add_child(timer)
 
+## Kulisse: das Dorf bei Nacht, abgedunkelt, damit der Text trägt.
 func _build_sky() -> void:
-	var sky := Sprite2D.new()
-	sky.texture = SpriteFactory.gradient(8, 64, Color(0.04, 0.03, 0.12), Color(0.16, 0.10, 0.28))
-	sky.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sky.centered = false
-	sky.scale = Vector2(960.0 / 8, 540.0 / 64)
-	sky.z_index = -20
-	add_child(sky)
-	for i in 70:
-		var star := Sprite2D.new()
-		var size := 1 + (i % 2)
-		star.texture = SpriteFactory.circle(size, Color(1, 1, 0.9))
-		star.position = Vector2(fmod(i * 137.5, 960.0), fmod(i * 91.3, 330.0))
-		star.modulate.a = randf_range(0.3, 1.0)
-		star.z_index = -18
-		add_child(star)
-		var tw := star.create_tween().set_loops()
-		tw.tween_property(star, "modulate:a", randf_range(0.1, 0.4), randf_range(0.8, 2.2))
-		tw.tween_property(star, "modulate:a", randf_range(0.7, 1.0), randf_range(0.8, 2.2))
-
-func _build_scene() -> void:
-	# Hügel, auf dem die Helden stehen
-	var hill := Sprite2D.new()
-	hill.texture = SpriteFactory.circle(60, Color(0.10, 0.16, 0.10))
-	hill.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	hill.position = Vector2(480, 560)
-	hill.scale = Vector2(9, 3.2)
-	hill.z_index = -10
-	add_child(hill)
-	var ids := ["serena", "milo", "rax"]
-	for i in ids.size():
-		var s := Sprite2D.new()
-		s.texture = SpriteFactory.character(ids[i], "down", 0)
-		s.scale = Vector2(6, 6)
-		s.position = Vector2(380 + i * 100, 420)
-		add_child(s)
-		var bob := s.create_tween().set_loops()
-		bob.tween_property(s, "position:y", s.position.y - 6.0, 1.2 + i * 0.3) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		bob.tween_property(s, "position:y", s.position.y, 1.2 + i * 0.3) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	add_child(NightScene.create(Vector3(0.0, 4.75, 11.0), Vector3(0.0, 4.45, 10.2), 20.0, [[-1.1, 2.4, false], [0.0, 2.7, false], [1.1, 2.4, true]]))
+	var veil := ColorRect.new()
+	veil.color = Color(0.01, 0.015, 0.05, 0.42)
+	veil.size = Vector2(960, 540)
+	add_child(veil)
 
 func _build_text() -> void:
 	var layer := CanvasLayer.new()
@@ -82,7 +51,7 @@ func _build_text() -> void:
 		["Janosch  —  teaches in Lindenhain that questions warm better than fire.", 19, Color(0.7, 0.75, 0.95), 288],
 		["Finni  —  proves it daily: compassion is not a spare part.", 19, Color(0.75, 0.9, 0.85), 314],
 		["Gold earned: %d — donated to the rebuilding of Lindenhain" % GameState.gold, 19, Color(1.0, 0.85, 0.3), 346],
-		["— THANK YOU FOR PLAYING —", 26, Color(1.0, 0.85, 0.3), 480],
+		["— THANK YOU FOR PLAYING —", 26, Color(1.0, 0.85, 0.3), 484],
 	]
 	for i in entries.size():
 		var e: Array = entries[i]
@@ -109,7 +78,7 @@ func _build_text() -> void:
 	hint.add_theme_constant_override("outline_size", 5)
 	hint.custom_minimum_size = Vector2(960, 0)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.position = Vector2(0, 515)
+	hint.position = Vector2(0, 517)
 	hint.modulate.a = 0.0
 	layer.add_child(hint)
 	var ht := hint.create_tween()

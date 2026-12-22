@@ -1,5 +1,8 @@
 # RpgGodot — Optik-Aufwertung und fordernde Bosskämpfe (Stufenplan)
 
+> Seit 2026-12-22 heißt das Spiel **Lindenfall** und hat einen neuen HD-2D-Look;
+> die Grafikteile dieses Plans sind damit überholt, die Boss-Mechanik gilt weiter.
+
 ## Stand
 
 | Stufe | Status |

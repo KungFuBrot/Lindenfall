@@ -272,12 +272,8 @@ func _run_battle() -> void:
 		if u.get("is_boss", false):
 			s.position = u["home"]
 			continue
-		var tw := create_tween()
-		tw.tween_interval(i * 0.09)
-		tw.tween_property(s, "position", u["home"], 0.5) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.parallel().tween_property(s, "modulate:a", 1.0, 0.35)
-	await get_tree().create_timer(0.55 + units.size() * 0.09).timeout
+		get_tree().create_timer(0.02 + i * 0.09).timeout.connect(_march_in.bind(u))
+	await get_tree().create_timer(0.75 + units.size() * 0.09).timeout
 	for i in heroes.size():
 		heroes[i]["bob"] = _idle_bob(heroes[i]["sprite"], 2.0 + i * 0.3)
 	for i in enemies.size():
@@ -327,6 +323,25 @@ func _run_battle() -> void:
 			if not GameState.party_alive():
 				await _defeat()
 				return
+
+## Einmarsch: Helden laufen in ihre Stellung, Gegner setzen in zwei Sprüngen
+## heran, Schwebende gleiten.
+func _march_in(u: Dictionary) -> void:
+	var s: Sprite2D = u["sprite"]
+	create_tween().tween_property(s, "modulate:a", 1.0, 0.25)
+	if u.has("data"):
+		_sprint(u, u["home"], 0.55)
+		return
+	var from := s.position
+	var home: Vector2 = u["home"]
+	var hop: float = 6.0 if u["id"] in FLOATERS else 30.0
+	var tw := create_tween()
+	tw.tween_method(func(t: float):
+		s.position = from.lerp(home, t) - Vector2(0, absf(sin(t * TAU)) * hop), 0.0, 1.0, 0.6) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		_body(u, [[4.0, 0.16, 0.06], [0.0, -0.05, 0.10], [0.0, 0.0, 0.12]])
+		_step_dust(home + Vector2(0, Figures.foot(s.texture))))
 
 func _hero_turn(h: Dictionary) -> bool:
 	var d: Dictionary = h["data"]
@@ -424,7 +439,7 @@ func _defend(h: Dictionary) -> void:
 	shield.material = mat
 	shield.scale = Vector2(2.3, 2.3)
 	shield.modulate = Color(1, 1, 1, 0.0)
-	var fh := s.texture.get_height() * s.scale.y * 0.5
+	var fh := Figures.foot(s.texture) * s.scale.y
 	shield.position = s.position + Vector2(-fh * 0.55, -fh * 0.3)
 	shield.z_index = 3
 	add_child(shield)

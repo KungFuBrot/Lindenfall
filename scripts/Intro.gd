@@ -48,7 +48,12 @@ var ui: CanvasLayer
 var hint: Label
 var _finished := false
 
+func _exit_tree() -> void:
+	get_tree().call_group("touch_pad", "show_cross", true)
+
 func _ready() -> void:
+	# Hier wird nur bestätigt: das Steuerkreuz gibt den Text frei.
+	get_tree().call_group("touch_pad", "show_cross", false)
 	_build_sky()
 	ui = CanvasLayer.new()
 	add_child(ui)
@@ -76,36 +81,13 @@ func _ready() -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_next_page()
 
+## Kulisse: das Dorf bei Nacht, abgedunkelt, damit der Text trägt.
 func _build_sky() -> void:
-	var sky := Sprite2D.new()
-	sky.texture = SpriteFactory.gradient(8, 64, Color(0.03, 0.04, 0.12), Color(0.18, 0.10, 0.24))
-	sky.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sky.centered = false
-	sky.scale = Vector2(960.0 / 8, 540.0 / 64)
-	sky.z_index = -20
-	add_child(sky)
-	for i in 50:
-		var star := Sprite2D.new()
-		star.texture = SpriteFactory.circle(1 + (i % 2), Color(1, 1, 0.9))
-		star.position = Vector2(fmod(i * 137.5, 960.0), fmod(i * 91.3, 320.0))
-		star.modulate.a = randf_range(0.2, 0.8)
-		star.z_index = -19
-		add_child(star)
-		var tw := star.create_tween().set_loops()
-		tw.tween_property(star, "modulate:a", randf_range(0.1, 0.35), randf_range(0.9, 2.4))
-		tw.tween_property(star, "modulate:a", randf_range(0.55, 0.95), randf_range(0.9, 2.4))
-	# Ferne Bergkette am Horizont
-	var pts := PackedVector2Array()
-	pts.append(Vector2(-10, 560))
-	for i in 33:
-		var x := i * 30.0
-		pts.append(Vector2(x, 400.0 - absf(sin(x * 0.008 + 5.0)) * 70.0))
-	pts.append(Vector2(970, 560))
-	var ridge := Polygon2D.new()
-	ridge.polygon = pts
-	ridge.color = Color(0.09, 0.08, 0.18)
-	ridge.z_index = -16
-	add_child(ridge)
+	add_child(NightScene.create(Vector3(1.8, 4.2, 10.0), Vector3(-1.8, 4.2, 10.0), 40.0, [[-1.2, 2.2, false], [-0.2, 2.5, false], [0.9, 2.2, true]]))
+	var veil := ColorRect.new()
+	veil.color = Color(0.01, 0.015, 0.05, 0.66)
+	veil.size = Vector2(960, 540)
+	add_child(veil)
 
 func _next_page() -> void:
 	page += 1

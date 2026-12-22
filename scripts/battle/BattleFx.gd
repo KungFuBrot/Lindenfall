@@ -37,14 +37,18 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 	var s: Sprite2D = h["sprite"]
 	s.z_index = 2
 	h["anim"] = "run"
-	var foot_y := s.texture.get_height() * s.scale.y * 0.5 - 4.0
+	var foot_y := Figures.foot(s.texture) * s.scale.y
 	_step_dust(s.position + Vector2(0, foot_y))
 	var frames := create_tween().set_loops()
 	frames.tween_interval(0.06)
 	frames.tween_callback(func():
-		h["frame"] = (h["frame"] + 1) % LpcSprites.anim_frames(h["anim"], h["data"]["id"])
+		h["frame"] = (h["frame"] + 1) % Figures.frames(h["data"]["id"], h["anim"])
 		_hero_tex(h, "run", h["frame"]))
 	_ghost_trail(s, dur)
+	# Heimwärts dreht sich die Figur um (nur ohne aufgesetzten Zauberstab).
+	var turned: bool = to.x > s.position.x + 30.0
+	if turned:
+		_face(h, false)
 	# In Laufrichtung lehnen, am Ziel aufrichten und abfedern.
 	var lean := create_tween()
 	lean.tween_property(s, "rotation", -0.09 if to.x < s.position.x else 0.09,
@@ -54,6 +58,8 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	await tw.finished
 	frames.kill()
+	if turned:
+		_face(h, true)
 	var base: Vector2 = s.get_meta("base_scale", s.scale)
 	var settle := create_tween()
 	settle.tween_property(s, "rotation", 0.0, 0.12).set_trans(Tween.TRANS_SINE)
@@ -65,6 +71,12 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 	_hero_tex(h, "idle", h["frame"])
 	if to.is_equal_approx(h["home"]):
 		s.z_index = 0
+
+## Blickrichtung eines Helden: true = zu den Gegnern (links).
+func _face(h: Dictionary, to_enemies: bool) -> void:
+	(h["sprite"] as Sprite2D).flip_h = to_enemies
+	if is_instance_valid(h.get("refl")):
+		(h["refl"] as Sprite2D).flip_h = to_enemies
 
 ## Kurzer Mündungsblitz am Lauf (additives Kenney-Blitz-Sprite, dreht in
 ## Schussrichtung, blitzt einmal auf und verschwindet).
@@ -259,9 +271,14 @@ func _star_sparks(pos: Vector2) -> void:
 	tw.tween_callback(p.queue_free)
 
 
-## Weltposition der Mündung (die Kanone sitzt nach flip_h bildlinks/vorn).
-func _cannon_muzzle(s: Sprite2D) -> Vector2:
-	return s.position + Vector2(-52, -6)
+## Weltposition der Waffenspitze (Klinge, Stabkristall, Armkanone) im gerade
+## gezeigten Bild — die Helden stehen gespiegelt.
+func _hero_tip(h: Dictionary) -> Vector2:
+	var s: Sprite2D = h["sprite"]
+	var p := Figures.anchor(h["data"]["id"], h["anim"], h["frame"], "tip")
+	if s.flip_h:
+		p.x = -p.x
+	return s.global_position + p * s.scale
 
 ## Wally holt fuer jede Aktion ein eigenes Geraet hervor (siehe
 ## SpriteFactory.rax_weapon). Das Sprite haengt frei in der Szene — nicht als
@@ -444,7 +461,7 @@ func _attack_banner(text: String, color: Color) -> void:
 	banner.add_theme_constant_override("outline_size", 8)
 	banner.custom_minimum_size = Vector2(960, 0)
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.position = Vector2(0, 96)
+	banner.position = Vector2(0, 148)   # unter dem Textband
 	banner.pivot_offset = Vector2(480, 18)
 	banner.scale = Vector2(1.8, 1.8)
 	banner.modulate.a = 0.0
@@ -466,14 +483,18 @@ func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
 		return
 	h["anim"] = name
 	h["frame"] = 0
+	_body(h, HERO_BODY.get(name, [[0.0, 0.0, 0.12]]))
 	# Schläge, Zauber und Treffer laufen EINMAL sauber von vorn durch. Früher
 	# stieg die Pose mitten im Zyklus ein und der Leerlauf-Ticker zeigte in der
 	# kurzen Zeit nur zwei, drei beliebige Bilder davon.
-	var n: int = mini(LpcSprites.anim_frames(name, h["data"]["id"]), int(POSE_ONCE.get(name, 0)))
+	var n: int = mini(Figures.frames(h["data"]["id"], name), int(POSE_ONCE.get(name, 0)))
 	if n > 1:
 		h["lock"] = name
 		var run := create_tween()
-		run.tween_method(_play_once_step.bind(h, name, n), 0.0, float(n - 1),
+		# Schläge steigen kurz vor dem Hieb ein: ausgeholt wird schon beim
+		# Anlauf, und der Treffer sitzt im ersten Zehntel der Pose.
+		var first := 2.0 if name.begins_with("attack") else 0.0
+		run.tween_method(_play_once_step.bind(h, name, n), first, float(n - 1),
 			minf(dur * 0.9, n * 0.07))
 	else:
 		h["lock"] = ""
@@ -487,9 +508,131 @@ func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
 		h["frame"] = 0
 		_hero_tex(h, "idle", 0))
 
-## Posen, die einmal durchlaufen; Wert = höchstens so viele Bilder. "hit" nutzt
-## nur den Anfang des LPC-Sturzblatts (Zusammenzucken), nicht den ganzen Sturz.
-const POSE_ONCE := {"attack": 99, "attack2": 99, "attack3": 99, "cast": 99, "hit": 3}
+## Posen, die einmal durchlaufen; Wert = höchstens so viele Bilder.
+const POSE_ONCE := {"attack": 99, "attack2": 99, "attack3": 99, "cast": 99, "hit": 99}
+
+## Körperhaltung: fährt "bend" (Oberkörper vor/zurück, in Kunstpixeln; positiv
+## = zum Gegenüber) und "squash" (stauchen > 0, strecken < 0) durch die
+## Stationen [bend, squash, Dauer]. Jede neue Haltung löst die laufende ab.
+func _body(u: Dictionary, steps: Array) -> void:
+	if auto_mode != "" or u.is_empty() or not is_instance_valid(u["sprite"]):
+		return
+	var s: Sprite2D = u["sprite"]
+	var m := s.material as ShaderMaterial
+	if m == null or m.shader != Fx._unit_shader:
+		return
+	var old: Variant = u.get("body")
+	if old != null and (old as Tween).is_valid():
+		(old as Tween).kill()
+	var tw := create_tween()
+	u["body"] = tw
+	for st: Array in steps:
+		# Gespiegelte Figuren (Helden) lesen ihr Bild rückwärts: "vor" ist dort
+		# in Texturrichtung ebenfalls +x, also braucht es keine Umrechnung.
+		tw.tween_property(m, "shader_parameter/bend", st[0] * 0.5, st[2]) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(m, "shader_parameter/squash", st[1] * 0.6, st[2]) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+## Haltungen zu den Posen: Ausholen, Vorschnellen, Nachfedern.
+const BODY := {
+	"attack": [[-6.0, 0.12, 0.20], [-7.0, 0.14, 0.10], [9.0, -0.08, 0.08], [3.0, 0.05, 0.10], [0.0, 0.0, 0.20]],
+	"roar": [[-4.0, 0.16, 0.25], [2.0, -0.12, 0.14], [4.0, -0.10, 0.12], [1.0, -0.12, 0.12], [4.0, -0.10, 0.35], [0.0, 0.0, 0.25]],
+	"hit": [[-9.0, 0.08, 0.05], [5.0, -0.03, 0.12], [-2.0, 0.02, 0.10], [0.0, 0.0, 0.10]],
+	"taunt": [[-3.0, 0.08, 0.22], [5.0, -0.07, 0.18], [4.0, -0.05, 0.25], [0.0, 0.0, 0.28]],
+}
+const HERO_BODY := {
+	"attack": [[-3.0, 0.04, 0.05], [5.0, -0.04, 0.08], [0.0, 0.0, 0.22]],
+	"attack2": [[-3.0, 0.04, 0.05], [6.0, -0.05, 0.08], [0.0, 0.0, 0.22]],
+	"attack3": [[-4.0, 0.04, 0.06], [6.0, -0.05, 0.10], [0.0, 0.0, 0.22]],
+	"cast": [[2.0, 0.06, 0.18], [-3.0, -0.05, 0.30], [0.0, 0.0, 0.30]],
+	"hit": [[-6.0, 0.06, 0.05], [3.0, 0.0, 0.12], [0.0, 0.0, 0.14]],
+	"block": [[2.0, 0.07, 0.12], [1.0, 0.04, 0.16]],
+	"cheer": [[0.0, 0.08, 0.10], [0.0, -0.08, 0.12], [0.0, 0.0, 0.14]],
+}
+
+## Geisterbild der Kraft: ein blaues, durchscheinendes Ebenbild löst sich hinter
+## der Figur, begleitet von kreisenden Lichtbögen und aufsteigenden Funken.
+func _spirit(h: Dictionary, color: Color, dur := 1.3) -> void:
+	if auto_mode != "" or h.is_empty() or not is_instance_valid(h["sprite"]):
+		return
+	var s: Sprite2D = h["sprite"]
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	add.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var tint := color.lerp(Color(0.35, 0.55, 1.0), 0.6)
+	var g := Sprite2D.new()
+	g.texture = SpriteFactory.hero_battle_frame(h["data"]["id"], 0, "attack")
+	g.flip_h = s.flip_h
+	g.material = Fx.spirit_material(tint)
+	g.modulate = Color(1, 1, 1, 0.0)
+	g.position = s.position + Vector2(20, -8)
+	g.z_index = -1
+	add_child(g)
+	var n := Figures.frames(h["data"]["id"], "attack")
+	var tw := g.create_tween()
+	tw.tween_property(g, "modulate:a", 0.85, 0.22)
+	tw.parallel().tween_property(g, "position", s.position + Vector2(52, -22), 0.45) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(g, "scale", Vector2(1.22, 1.22), 0.45)
+	tw.tween_method(func(f: float):
+		g.texture = SpriteFactory.hero_battle_frame(h["data"]["id"], int(f), "attack"),
+		0.0, float(n - 1), maxf(dur - 0.75, 0.25))
+	tw.tween_property(g, "modulate:a", 0.0, 0.30)
+	tw.parallel().tween_property(g, "position", s.position + Vector2(66, -46), 0.30)
+	tw.tween_callback(g.queue_free)
+	# Lichtbögen: drei Ringstücke kreisen auf flachen Bahnen um die Figur.
+	for i in 3:
+		var arc := Line2D.new()
+		arc.width = 5.0
+		var w := Curve.new()
+		w.add_point(Vector2(0, 0)); w.add_point(Vector2(0.6, 1)); w.add_point(Vector2(1, 0))
+		arc.width_curve = w
+		arc.default_color = color.lerp(Color(0.75, 0.95, 1.0), 0.6)
+		arc.material = add
+		arc.antialiased = true
+		var rad := 48.0 + i * 15.0
+		for k in 15:
+			arc.add_point(Vector2.from_angle(k / 14.0 * 1.7) * rad)
+		var holder := Node2D.new()
+		holder.position = s.position + Vector2(8, 14 - i * 22)
+		holder.scale = Vector2(1.0, 0.42)
+		holder.z_index = 3
+		holder.modulate.a = 0.0
+		holder.add_child(arc)
+		add_child(holder)
+		arc.rotation = i * 2.1
+		var at := holder.create_tween()
+		at.tween_interval(i * 0.08)
+		at.tween_property(holder, "modulate:a", 0.9, 0.18)
+		at.tween_interval(maxf(dur - 0.7, 0.1))
+		at.tween_property(holder, "modulate:a", 0.0, 0.30)
+		at.tween_callback(holder.queue_free)
+		arc.create_tween().tween_property(arc, "rotation", i * 2.1 + (5.5 if i % 2 == 0 else -5.5), dur + 0.3) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var p := CPUParticles2D.new()
+	p.position = s.position + Vector2(14, 44)
+	p.amount = 22
+	p.lifetime = 0.9
+	p.one_shot = true
+	p.explosiveness = 0.35
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(56, 8)
+	p.direction = Vector2(0, -1)
+	p.spread = 10.0
+	p.gravity = Vector2(0, -70)
+	p.initial_velocity_min = 40.0
+	p.initial_velocity_max = 120.0
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.1
+	p.color = Color(0.45, 0.95, 1.0, 0.9)
+	p.texture = SpriteFactory.circle(3, Color.WHITE)
+	p.material = add
+	p.emitting = true
+	add_child(p)
+	get_tree().create_timer(dur + 1.2).timeout.connect(func():
+		if is_instance_valid(p):
+			p.queue_free())
 
 ## Weißer Trefferblitz über den Figuren-Shader.
 func _unit_flash(s: Sprite2D, amount := 0.9, dur := 0.16) -> void:
@@ -513,12 +656,15 @@ func _clear_outlines() -> void:
 	for e in enemies:
 		_set_outline(e["sprite"], Color(0, 0, 0, 0))
 
-## Setzt das Bild einer Heldenfigur — immer über diesen Weg, denn die
-## Bodenspiegelung ist ein eigenes Sprite mit eigener Textur und bliebe sonst
+## Setzt das Bild einer Heldenfigur — immer über diesen Weg, denn der
+## Schlagschatten ist ein eigenes Sprite mit eigener Textur und bliebe sonst
 ## beim ersten Atembild stehen, während die Figur darüber rennt und zuschlägt.
 func _hero_tex(h: Dictionary, anim: String, frame := 0) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
+	# Wer kaum noch steht, wartet auf einem Knie.
+	if anim == "idle" and h["data"]["hp"] * 4 <= h["data"]["max_hp"]:
+		anim = "weak"
 	var tex := SpriteFactory.hero_battle_frame(h["data"]["id"], frame, anim)
 	(h["sprite"] as Sprite2D).texture = tex
 	var r: Variant = h.get("refl")
@@ -533,22 +679,16 @@ func _play_once(h: Dictionary, name: String, dur := 0.42) -> void:
 		return
 	h["anim"] = name
 	h["lock"] = name
-	var n: int = maxi(LpcSprites.anim_frames(name, h["data"]["id"]), 1)
-	# LPC hält "down" als einzelnes Endbild — der Sturz selbst steckt im
-	# Trefferblatt. Also dessen Bilder durchspielen; das letzte IST "down".
-	var src := name
-	if name == "down" and n == 1 and LpcSprites.anim_frames("hit", h["data"]["id"]) > 1:
-		src = "hit"
-		n = LpcSprites.anim_frames("hit", h["data"]["id"])
+	var n: int = maxi(Figures.frames(h["data"]["id"], name), 1)
 	var tw := create_tween()
-	tw.tween_method(_play_once_step.bind(h, name, n, src), 0.0, float(n - 1), dur)
+	tw.tween_method(_play_once_step.bind(h, name, n), 0.0, float(n - 1), dur)
 
-func _play_once_step(f: float, h: Dictionary, name: String, n: int, src := "") -> void:
+func _play_once_step(f: float, h: Dictionary, name: String, n: int) -> void:
 	if not is_instance_valid(h["sprite"]) or h.get("anim", "") != name:
 		return
 	var i: int = clampi(int(round(f)), 0, n - 1)
 	h["frame"] = i
-	_hero_tex(h, name if src == "" else src, i)
+	_hero_tex(h, name, i)
 
 ## Dasselbe für Gegner. Sie haben kein Skelett, ihre Animation läuft über
 ## Stauchen, Vorschnellen und Kippen (Tweens in BattleFx/BattleEnemyActions).
@@ -559,16 +699,24 @@ func _epose(e: Dictionary, name: String, dur := 0.45) -> void:
 	e["anim"] = name
 	e["frame"] = 0
 	e["lock"] = ""
+	# Ohne eigenes Blatt für die Drohgebärde baut sich ein Boss brüllend auf.
+	if name == "taunt" and e.get("is_boss", false):
+		name = "roar"
 	var tex := SpriteFactory.enemy_frame(e["id"], 0, name)
 	(e["sprite"] as Sprite2D).texture = tex
 	if is_instance_valid(e.get("refl")):
 		(e["refl"] as Sprite2D).texture = tex
 	if name == "down":
+		_body(e, [[-4.0, -0.03, 0.08], [0.0, 0.12, 0.45]])
+		e["lock"] = name
+		var n_down := Figures.frames(e["id"], name)
+		create_tween().tween_method(_epose_step.bind(e, name, n_down), 0.0, float(n_down - 1), 0.5)
 		return
+	_body(e, BODY.get(name, [[0.0, 0.0, 0.12]]))
 	# Angriff und Aufbäumen haben eigene Bildfolgen: einmal von vorn bis
 	# hinten durchspielen statt sie vom Leerlauf-Ticker anreißen zu lassen.
-	var n: int = LpcSprites.mon_frames(name, e["id"])
-	if n > 1 and (name == "attack" or name == "roar"):
+	var n: int = Figures.frames(e["id"], name)
+	if n > 1 and name != "idle":
 		e["lock"] = name
 		var run := create_tween()
 		run.tween_method(_epose_step.bind(e, name, n), 0.0, float(n - 1),

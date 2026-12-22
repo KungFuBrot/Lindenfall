@@ -86,7 +86,7 @@ func _enemy_turn(e: Dictionary, slot := 0, last := true) -> void:
 		await get_tree().create_timer(0.25).timeout
 		return
 	# Abstoß-Staub, Anlauf-Lehnen und Geistertrail machen den Sturm wuchtig.
-	var efoot := es.texture.get_height() * es.scale.y * 0.5 - 4.0
+	var efoot := Figures.foot(es.texture) * es.scale.y
 	_step_dust(ehome + Vector2(0, efoot))
 	var charge_lean := create_tween()
 	charge_lean.tween_property(es, "rotation", 0.12, 0.12).set_trans(Tween.TRANS_SINE)
@@ -1112,7 +1112,7 @@ func _ult_oblivion(targets: Array) -> void:
 ## kalte graue Klauen nach oben greifen — kein Sturm, nur lautloses Zupacken.
 func _void_grasp(e: Dictionary, target: Dictionary) -> void:
 	var ts: Sprite2D = target["sprite"]
-	var foot: float = ts.texture.get_height() * ts.scale.y * 0.5 - 6.0
+	var foot: float = Figures.foot(ts.texture) * ts.scale.y
 	var base: Vector2 = ts.position + Vector2(0, foot)
 	AudioManager.play_sfx("sizzle")
 	var rift := Sprite2D.new()
@@ -1337,7 +1337,7 @@ func _special_slam(e: Dictionary, targets: Array) -> void:
 	_shake_camera(2.6)
 	_punch_zoom(0.08, center)
 	_impact_ring(center + Vector2(0, 26), Color(0.95, 0.75, 0.45, 0.8))
-	var foot := es.texture.get_height() * es.scale.y * 0.5
+	var foot := Figures.foot(es.texture) * es.scale.y
 	_step_dust(center + Vector2(-20, foot * 0.5))
 	_step_dust(center + Vector2(20, foot * 0.5))
 	# Trümmer fliegen bogenförmig davon.

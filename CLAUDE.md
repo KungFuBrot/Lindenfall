@@ -1,15 +1,10 @@
-# RpgGodot — Mini-JRPG (Godot 4)
+# Lindenfall — Mini-JRPG (Godot 4)
 
-Rundenbasiertes Mini-JRPG im Stil von FF VI / Octopath. Läuft als Web-Export auf
-GitHub Pages. Aufbau, Karten, Effekte und UI entstehen per Code — es gibt nur
-eine Szene (`Main.tscn`), keine Editor-Ressourcen. Figuren kommen aus
-LPC-Blättern (`assets/lpc/`), Kacheln und Partikel aus DTII und Kenney.
-
-**Abgeschlossen (2026-11-13):** Optik-Aufwertung und fordernde Bosse in den
-Stufen 0–7, siehe `docs/optik-und-bosse-plan.md` (Stand, Messwerte und offene
-Reste stehen dort ganz oben). Am 2026-11-14 wurden die Schalter für den alten
-Look samt Rückfallcode entfernt (RigFactory, 3D-Pipeline `proto/`,
-`assets/rig3d`, altes 16-px-Feldgelände) — es gibt nur noch den neuen Look.
+Rundenbasiertes Mini-JRPG (früher „RpgGodot“ / „Fable RPG“) im HD-2D-Stil:
+Pixelfiguren in düsteren, nebligen 3D-Kulissen mit magischem Licht. Läuft als
+Web-Export auf GitHub Pages. Alles entsteht per Code — es gibt nur eine Szene
+(`Main.tscn`), keine Editor-Ressourcen. Figuren und Oberflächen werden von
+eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
 
 ## Konventionen
 
@@ -20,8 +15,8 @@ Look samt Rückfallcode entfernt (RigFactory, 3D-Pipeline `proto/`,
   Credits-Bildschirm (`Title.gd`); bei CC-BY-SA jede*n Autor*in namentlich.
 - ACHTUNG Grafikstil: Stil-Umbauten nur nach In-Game-Mock und Freigabe
   (mehrere Anläufe wurden abgelehnt, siehe `docs/ki-grafikstil-plan.md`).
-  Der LPC-Figurenstil ist freigegeben und bleibt. Große Umbauten zuerst als
-  Vorher/Nachher-Bilder zeigen (`SHOT` + `tools/compare_shots.gd`).
+  Gewünschte Richtung seit 2026-12: düster, magisch, mystisch. Große Umbauten
+  zuerst als Vorher/Nachher-Bilder zeigen (`SHOT` + `tools/compare_shots.gd`).
 
 ## Dateikarte — gezielt lesen statt alles laden
 
@@ -32,9 +27,11 @@ Look samt Rückfallcode entfernt (RigFactory, 3D-Pipeline `proto/`,
 | `scripts/MapData.gd` | **Daten:** Karten (ASCII), Portale, NPC-Dialoge |
 | `scripts/Field.gd` | Erkundung: Karte, Bewegung, NPC/Shop, Zufallskämpfe |
 | `scripts/Intro.gd` / `Ending.gd` | Story-Texte Anfang/Abspann |
-| `scripts/Title.gd` | Titelbild, Menü, Einstellungen |
+| `scripts/Title.gd` | Titelbild, Menü, Einstellungen, Credits |
+| `scripts/DialogBand.gd` | Gesprächsband mit großem Porträt (Feld und Boss-Auftritt) |
+| `scripts/hd2d/` | 3D-Kulissen, siehe unten |
 | `scripts/AudioManager.gd` | Prozeduraler Chiptune-Synth + Junkala-Tracks |
-| `scripts/Fx.gd` | Shader: Tilt-Shift, Wasser, Dissolve, Stoßwelle |
+| `scripts/Fx.gd` | Shader (Figuren, Wasser, Dissolve, Stoßwelle), Oberflächen-Stile |
 | `scripts/TouchControls.gd` | Bildschirm-Pad für Mobile |
 
 ### Battle-Vererbungskette (`scripts/battle/` + `scripts/Battle.gd`)
@@ -77,24 +74,31 @@ Neue geteilte Helfer gehören nach `BattleFx` (visuell) bzw. `BattleBase` (Zusta
   `Fx.panel_style()` als Standard für alle Bedienelemente. Lateinische Zeichen
   sind gleich breit — Breiten deshalb in Zeichen rechnen (Schriftgröße / 2 px
   je Zeichen). Ligaturen sind abgeschaltet.
-- Dialog im Feld: Schreibmaschine (`dialog_typing`), Porträt aus dem Feldbild
-  (`_set_dialog_portrait`). Erste Bestätigung zeigt den Satz ganz, die zweite
-  blättert.
+- Gespräche laufen über `DialogBand.say(name, text, porträt, rechts)`; Porträts
+  sind die Blätter `face_<id>`. Erste Bestätigung zeigt den Satz ganz
+  (`finish`), die zweite blättert.
 - Blenden: `Main._wipe(kind, closing, dur)` — 1 Iris (Kartenwechsel),
   2 Rautenraster (Kampf); `_fade` bleibt für Titel/Intro/Abspann.
 - Prüfbilder: `MENUSHOT` (Fähigkeiten-Menü), `CREDITSHOT=1` zusammen mit
   `SHOT` (Credits-Tafel).
 
-### Kampfkulissen (`BattleStage.BACKDROPS`)
+### 3D-Kulissen (`scripts/hd2d/`)
 
-Je Arena-Thema eine Liste gemalter Ebenen aus `assets/backdrops/` (CC0, Luis
-Zuno). `_build_backdrop` kachelt sie über die Bildbreite,
-`Fx.backdrop_material` färbt sie per Farbleiter auf das Thema um (`keep`,
-`depth`, `gain` je Ebene), `_process` führt sie als Parallax der Kamera
-nach. „void" hat keine Ebenen und behält die prozedurale Kulisse
-(Felswand, Silhouetten, Himmel — derselbe Code in `_build_scene`). Bilder immer
-mit `--rendering-method gl_compatibility` beurteilen — so sieht es im Web aus
-(deutlich heller als Forward+ am Desktop).
+| Datei | Inhalt |
+|---|---|
+| `Kit3D` | Baukasten: Materialien, `Builder` (Meshes sammeln), Feuer, Nebel, Runen, Bannkreise |
+| `Arena3D` | Kampfarenen je Thema (toxic, gold, hate, void); liegt hinter der 2D-Kampfebene |
+| `Land3D` | Feld: baut Dorf und Weltkarte aus den ASCII-Karten in `MapData`, Kamera, Schleier |
+| `Dungeon3D` | Innenräume für `Land3D` |
+| `FieldShaders` | Shader der Feldkulisse; `VEIL` macht alles vor der Heldin durchlässig |
+| `Figure3D` | Pixelfigur als aufrechte Karte in der 3D-Welt |
+| `NightScene` | Kulisse für Titel, Vorgeschichte und Abspann |
+
+Der Kampf bleibt 2D (Positionen in Bildschirmpixeln), nur die Bühne dahinter ist
+3D. Ein Blattpixel ist überall ein Bildschirmpixel; Kameraabstand und Blickwinkel
+in `Land3D` hängen daran. Der Renderer ist überall `gl_compatibility`, damit der
+Desktop aussieht wie das Web; dort wirken höchstens 12 Punktlichter je Objekt
+(Grenzen in `project.godot`).
 
 ### Boss-Mechanik und Schwierigkeit
 
@@ -113,41 +117,29 @@ mit `--rendering-method gl_compatibility` beurteilen — so sieht es im Web aus
 - Gefallene holt nur das Item „Revive" zurück. Nach einer Niederlage geht es
   mit dem Stand von vor dem Kampf weiter (`GameState.snapshot`/`restore`).
 
-### SpriteFactory-Kette (`scripts/sprites/` + `scripts/SpriteFactory.gd`)
+### Figuren (`tools/figures/` → `assets/figures/` → `scripts/sprites/Figures.gd`)
 
-`SpriteFactoryLib` (Asset-Loader, DTII/Kenney-Kacheln, Pixel-Helfer) →
-`SpriteFactoryChars` (Figuren-Einstiege) → `SpriteFactory` (Beschwörungen,
-Gegner, Props). Alle Aufrufe von außen laufen über `SpriteFactory.*`
-(statische Vererbung).
+Alle Figuren sind eigene 3D-Entwürfe, die ein Node-Skript als Pixelblätter
+zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 
-### Figuren (`scripts/sprites/LpcSprites.gd`)
+- `engine.mjs` Formen, Licht, Farbstufen; `rig.mjs` Skelett und Haltungen;
+  `people.mjs` Helden und Dorf; `monsters.mjs` 13 Gegner, 4 Bosse;
+  `summons.mjs` Ifrit, Bahamut, Leviathan; `faces.mjs` Porträts.
+- `node tools/figures/preview.mjs aus.png 2 4 serena/attack/3 boss/idle/0`
+  zeigt einzelne Bilder in Sekunden,
+  `node tools/figures/bake.mjs serena boss/idle` backt Blätter und schreibt
+  `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
+  damit Godot die Bilder importiert.
+- Zugriff im Spiel nur über `Figures.picture / frames / foot / anchor`
+  (`anchor(..., "tip")` = Klingen- oder Stabspitze).
 
-Alle Helden, Dorfbewohner, 13 Monster und 4 Bosse werden aus LPC-Blättern
-geschnitten (`assets/lpc/heroes`, `assets/lpc/enemies`; Zelle 128 px = LPC 64 px
-doppelt). `SpriteFactoryChars.field_char` / `hero_battle_frame` und
-`SpriteFactory.enemy_frame` reichen nur dorthin durch. Bildzahlen je Pose:
-`LpcSprites.anim_frames` (Helden) / `mon_frames` (Gegner); Maßstab aller
-Kampffiguren `LpcSprites.BATTLE_SCALE`. Unbekannte Heldenposen zeigen den
-Leerlauf. Gegner haben nur Leerlauf-, Angriffs- und (Bosse) Brüll-Blätter;
-Treffer und Sturz sind Verformung per Tween. Beschwörungen sind prozedural
-(`SpriteFactory.gd`).
+Posen: Helden idle/stand/walk/run/attack/attack2/attack3/cast/cast_hold/aim/
+block/hit/down/weak/cheer, Gegner idle/attack/hit/down, Bosse zusätzlich roar.
+Der Kampf setzt sie über `_pose` (Helden) bzw. `_epose` (Gegner).
 
-Posen: Helden idle/walk/run/attack/attack2/attack3/cast/cast_hold/aim/block/
-hit/down/cheer (`HERO_ANIM`, je Figur `HERO_OVERRIDE`), Kreaturen
-idle/attack/hit/down/taunt, Bosse zusätzlich roar. Der Kampf setzt sie über
-`_pose` (Helden) bzw. `_epose` (Gegner); `_sprint` schaltet auf "run".
-
-### Gelände im Feld (`scripts/sprites/LpcTerrain.gd`, `Field._build_tiles`)
-
-`TILE` bleibt 16 Welt-Einheiten; LPC-Kacheln (32 px) werden auf 0.5
-gezeichnet, die Kamera zoomt 4-fach, Figuren stehen auf 0.25 — überall sind
-zwei Bildschirmpixel ein Kunstpixel. Übergänge (Weg, Wasser) setzt
-`LpcTerrain.quarters` aus Viertelkacheln zusammen. Figuren, Bäume und Häuser
-liegen auf z 5 und werden nach y sortiert (`y_sort_enabled`); Kronen vor der
-Heldin werden durchscheinend (`_lpc_fade_canopies`). Dungeons nutzen
-Burgboden/-mauern, je Thema eingefärbt (`LPC_TINT`). Brücke, Riss zur Leere
-und Dungeon-Ausgang sowie Story-Requisiten sind noch alte 16-px-Grafik
-(`LPC_KEEP_OBJECTS` → `_place_map_object` → `SpriteFactory.tile_at`).
+`SpriteFactoryLib` → `SpriteFactoryChars` → `SpriteFactory` liefert nur noch
+Kleinteile für Effekte (Partikel, Münzen, Finnis Waffen, Requisiten). Aufrufe von
+außen laufen über `SpriteFactory.*`.
 
 ## Befehle
 
@@ -174,6 +166,7 @@ $env:AUTOBATTLE = "all"; godot --headless --path .
 # Titel, Intro, alle Karten, Arenen und Bosse -> shots/now/
 # (gl_compatibility = derselbe Renderer wie im Web-Build)
 $env:SHOT = "$PWD\shots\now"; godot --rendering-method gl_compatibility --path .
+# Einzelne Stationen: $env:SHOTONLY = "town,battle_toxic"
 # Vorher/Nachher-Montagen gegen shots/baseline/ + Anteil geänderter Pixel:
 godot --headless --path . --script tools/compare_shots.gd
 
@@ -193,4 +186,5 @@ godot --headless --path . --export-release "Web"
 
 - `web/*` (generierte Binaries — nur per Export erzeugen, nie editieren)
 - `.godot/` (Cache), `assets/dtii`, `assets/kenney` (CC0-Packs, fertig)
+- `assets/lpc` (alter Look, wird nicht mehr benutzt und nicht exportiert)
 - `shots/` (Screenshot-Ablage der Debug-Touren, nicht im Repo)

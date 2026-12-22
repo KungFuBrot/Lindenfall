@@ -27,6 +27,7 @@ func _ready() -> void:
 	# allen Szenen bestehen und speist die Input-Actions ein.
 	touch = TouchControls.new()
 	add_child(touch)
+	set_process(OS.has_feature("web"))
 	if OS.get_environment("AUTOBATTLE") != "":
 		_auto_series()
 		return
@@ -49,76 +50,95 @@ func _ready() -> void:
 		if OS.get_environment("SHOT") != "":
 			_shot_tour()
 
-## Temporärer Debug-Rundgang: Screenshots von Feld und Bosskampf (env SHOT=Zielordner).
+## Stationen der Bildtour: Feld [Karte, Startpunkt, Kachel] oder Kampf
+## [Gegner, Karte, Wartezeit]. "title", "intro", "dialog" und "boss_touch"
+## haben eigene Schritte in _shot_tour.
+const TOUR_FIELDS := {
+	"town": ["town", "start", Vector2i(-1, -1)],
+	"town_houses": ["town", "", Vector2i(9, 5)],
+	"world": ["world", "from_town", Vector2i(-1, -1)],
+	"world_east": ["world", "", Vector2i(16, 9)],
+	"world_keep": ["world", "", Vector2i(6, 12)],
+	"dungeon": ["dungeon", "entrance", Vector2i(-1, -1)],
+	"dungeon_mid": ["dungeon", "", Vector2i(12, 6)],
+	"dungeon2": ["dungeon2", "", Vector2i(6, 5)],
+	"dungeon3": ["dungeon3", "", Vector2i(6, 5)],
+	"dungeon4": ["dungeon4", "", Vector2i(8, 6)],
+}
+const TOUR_BATTLES := {
+	"battle_toxic": [["schlammschleim", "qualmgeist", "muellgnom"], "dungeon", 2.6],
+	"battle_gold": [["gierschlund", "zinshund", "paragraphengeist"], "dungeon2", 2.6],
+	"battle_hate": [["hetzer", "schlaeger", "hassprediger"], "dungeon3", 2.6],
+	"battle_void": [["hohlgaenger", "grauschemen", "namenlose"], "dungeon4", 2.6],
+	"battle_boss": [["boss"], "dungeon", 7.0],
+	"battle_boss2": [["boss2"], "dungeon2", 7.0],
+	"battle_boss3": [["boss3"], "dungeon3", 7.0],
+	"battle_boss4": [["boss4"], "dungeon4", 7.0],
+}
+
+var _slow := 0
+var _frames := 0
+var _span := 0.0
+
+## Nur im Web: läuft das Spiel dauerhaft unter 38 Bildern je Sekunde, sinkt die
+## Auflösung der 3D-Welt schrittweise bis zur Hälfte. Schrift und Menüs bleiben
+## scharf. Lange Einzelbilder (Laden, verdeckter Tab) zählen nicht.
+func _process(delta: float) -> void:
+	if delta > 0.2:
+		_span = 0.0
+		_frames = 0
+		return
+	_span += delta
+	_frames += 1
+	if _span < 2.0:
+		return
+	_slow = _slow + 1 if _frames / _span < 38.0 else 0
+	_span = 0.0
+	_frames = 0
+	if _slow >= 2:
+		_slow = 0
+		var root := get_tree().root
+		root.scaling_3d_scale = maxf(root.scaling_3d_scale - 0.17, 0.5)
+
+## Bildtour (env SHOT=Zielordner). SHOTONLY="town,battle_toxic" beschränkt sie
+## auf einzelne Stationen — so lassen sich mehrere Teile parallel aufnehmen.
 func _shot_tour() -> void:
-	await get_tree().create_timer(2.0).timeout
-	_snap("title")
-	_show_intro()
-	await get_tree().create_timer(2.6).timeout
-	_snap("intro")
-	goto_map("town", "start")
-	await get_tree().create_timer(2.0).timeout
-	_snap("town")
-	# Stadtmitte mit den Häusern (der Startpunkt liegt am Südrand).
-	goto_map("town", "", Vector2i(9, 5))
-	await get_tree().create_timer(2.0).timeout
-	_snap("town_houses")
-	# Dialogfenster: vor den Ältesten stellen und ansprechen.
-	goto_map("town", "", Vector2i(7, 5))
-	await get_tree().create_timer(1.6).timeout
-	(current_screen as Field).facing = Vector2i(0, -1)
-	(current_screen as Field)._try_interact()
-	await get_tree().create_timer(1.4).timeout
-	_snap("dialog")
-	goto_map("world", "from_town")
-	await get_tree().create_timer(2.0).timeout
-	_snap("world")
-	# Ostseite der Weltkarte: Fluss, Portale, Gebirge.
-	goto_map("world", "", Vector2i(16, 9))
-	await get_tree().create_timer(2.0).timeout
-	_snap("world_east")
-	goto_map("dungeon", "entrance")
-	await get_tree().create_timer(2.0).timeout
-	_snap("dungeon")
-	goto_map("dungeon2", "entrance")
-	await get_tree().create_timer(2.0).timeout
-	_snap("dungeon2")
-	goto_map("dungeon3", "entrance")
-	await get_tree().create_timer(2.0).timeout
-	_snap("dungeon3")
-	goto_map("dungeon4", "entrance")
-	await get_tree().create_timer(2.0).timeout
-	_snap("dungeon4")
-	# Berührungs-Test: neben den Boss stellen und hineinlaufen — muss den Kampf starten.
-	goto_map("dungeon", "", Vector2i(17, 10))
-	await get_tree().create_timer(1.5).timeout
-	_snap("boss_before_touch")
-	(current_screen as Field)._try_step(Vector2i(1, 0))
-	await get_tree().create_timer(7.0).timeout
-	_snap("battle1")
-	await get_tree().create_timer(3.0).timeout
-	_snap("battle2")
-	start_battle(["schlammschleim", "qualmgeist", "muellgnom"], "dungeon", Vector2i(4, 10))
-	await get_tree().create_timer(2.5).timeout
-	_snap("battle_toxic")
-	start_battle(["gierschlund", "zinshund", "paragraphengeist"], "dungeon2", Vector2i(4, 10))
-	await get_tree().create_timer(2.5).timeout
-	_snap("battle_gold")
-	start_battle(["hetzer", "schlaeger", "hassprediger"], "dungeon3", Vector2i(4, 10))
-	await get_tree().create_timer(2.5).timeout
-	_snap("battle_hate")
-	start_battle(["boss2"], "dungeon2", Vector2i(4, 10))
-	await get_tree().create_timer(7.0).timeout
-	_snap("battle_boss2")
-	start_battle(["boss3"], "dungeon3", Vector2i(4, 10))
-	await get_tree().create_timer(7.0).timeout
-	_snap("battle_boss3")
-	start_battle(["hohlgaenger", "grauschemen", "namenlose"], "dungeon4", Vector2i(4, 10))
-	await get_tree().create_timer(2.5).timeout
-	_snap("battle_void")
-	start_battle(["boss4"], "dungeon4", Vector2i(4, 10))
-	await get_tree().create_timer(7.0).timeout
-	_snap("battle_boss4")
+	var only := OS.get_environment("SHOTONLY").split(",", false)
+	var want := func(id: String) -> bool: return only.is_empty() or only.has(id)
+	await get_tree().create_timer(2.0 if want.call("title") else 0.6).timeout
+	if want.call("title"):
+		_snap("title")
+	if want.call("intro"):
+		_show_intro()
+		await get_tree().create_timer(2.6).timeout
+		_snap("intro")
+	for id: String in TOUR_FIELDS:
+		if want.call(id):
+			var f: Array = TOUR_FIELDS[id]
+			await goto_map(f[0], f[1], f[2])
+			await get_tree().create_timer(1.0).timeout
+			_snap(id)
+	if want.call("dialog"):
+		# Vor den Ältesten stellen und ansprechen.
+		await goto_map("town", "", Vector2i(7, 5))
+		(current_screen as Field).facing = Vector2i(0, -1)
+		(current_screen as Field)._try_interact()
+		await get_tree().create_timer(1.4).timeout
+		_snap("dialog")
+	if want.call("boss_touch"):
+		# Berührungs-Test: in den Boss hineinlaufen muss den Kampf starten.
+		await goto_map("dungeon", "", Vector2i(17, 10))
+		await get_tree().create_timer(0.8).timeout
+		_snap("boss_before_touch")
+		(current_screen as Field)._try_step(Vector2i(1, 0))
+		await get_tree().create_timer(3.0).timeout
+		print("boss_touch: ", "ok" if current_screen is Battle else "FEHLER, kein Kampf")
+	for id: String in TOUR_BATTLES:
+		if want.call(id):
+			var b: Array = TOUR_BATTLES[id]
+			await start_battle(b[0], b[1], Vector2i(4, 10))
+			await get_tree().create_timer(b[2]).timeout
+			_snap(id)
 	get_tree().quit()
 
 func _snap(shot_name: String) -> void:

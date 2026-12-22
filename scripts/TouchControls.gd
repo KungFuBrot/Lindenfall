@@ -15,6 +15,7 @@ const VH := 540        # Viewport-Höhe
 var _root: Control     # enthält D-Pad + Aktionsknöpfe (per Button ein-/ausblendbar)
 var _toggle: Button     # bleibt immer sichtbar, schaltet die Pads um
 var _pads_visible := true
+var _cross: Array[Button] = []
 var _held := {}        # action -> bool, verhindert doppelte Press/Release
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func _ready() -> void:
 		return
 	# Auch während Pausen/Übergängen bedienbar bleiben.
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("touch_pad")
 	_build()
 	apply_setting()
 
@@ -106,6 +108,16 @@ func _build_toggle() -> void:
 	add_child(b)
 	_toggle = b
 
+## Liegen die Knöpfe gerade auf dem Bild?
+static func on_screen(tree: SceneTree) -> bool:
+	var pad := tree.get_first_node_in_group("touch_pad") as TouchControls
+	return pad != null and pad.visible and pad._pads_visible
+
+## In Gesprächen weicht alles außer "A" den Porträts.
+func show_cross(on: bool) -> void:
+	for b: Button in _cross:
+		b.visible = on
+
 func _toggle_pads() -> void:
 	_pads_visible = not _pads_visible
 	_root.visible = _pads_visible
@@ -140,6 +152,8 @@ func _make(x: int, y: int, label: String, action: String, tint := Color(0.55, 0.
 	b.button_up.connect(_release.bind(action))
 	_root.add_child(b)
 
+	if action != "confirm":
+		_cross.append(b)
 	if arrow != Vector2.ZERO:
 		_add_arrow(b, arrow)
 

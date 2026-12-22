@@ -15,6 +15,7 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 	# 1) Ausholen: zurücklehnen, Waffe über die Schulter reißen (Anticipation),
 	# dazu ein kurzer Glanzblitz auf der Klinge.
 	_weapon_glint(wp)
+	_pose(h, "aim", 0.16)
 	var wind := create_tween()
 	wind.tween_property(s, "rotation", 0.16, 0.13) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -103,6 +104,7 @@ func _cast_ritual(h: Dictionary, color: Color) -> Dictionary:
 	# Arme einmal heben und OBEN halten — die laufende Zauberfolge liess ihn
 	# die Haende immer wieder senken.
 	_pose(h, "cast_hold", 6.0)
+	_spirit(h, color, 1.7)
 	_chant(s, 2.0)
 	AudioManager.play_sfx("summon")
 	# 2) Lichtschacht von oben: ein schmaler Kegel, der sich über ihm öffnet.
@@ -303,6 +305,7 @@ func _stance(h: Dictionary, color: Color, sfx := "charge", gesture := "") -> voi
 	# Wirkpose: Stab nach vorn, Stein glüht auf — hält über die ganze
 	# Sammelphase, die je nach Zauber gut eine Sekunde dauert.
 	_pose(h, "cast", 1.6)
+	_spirit(h, color)
 	_anim_cast(s)
 	if sfx == "summon":
 		_chant(s, 1.1)  # der Zauberer murmelt die Beschwörungsformel
@@ -403,12 +406,9 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	await _sprint(h, h["home"] + Vector2(-56, 4), 0.2)
 	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.82, 0.35))
 	var ritual := await _cast_ritual(h, Color(1.0, 0.78, 0.42))
-	# --- Aufladung: die Kugel wächst am Kristall seines Stabes (er trägt ihn
-	# dauerhaft, siehe BattleStage._attach_staff) und pulsiert ---
-	var stab: Sprite2D = h.get("staff")
-	var hand := _rax_muzzle(stab)
-	if hand == Vector2.ZERO:
-		hand = s.position + Vector2(-44, -4)
+	# --- Aufladung: die Kugel wächst am Kristall seines Stabes (siehe
+	# _hero_tip) und pulsiert ---
+	var hand := _hero_tip(h)
 	var ball := Sprite2D.new()
 	ball.texture = SpriteFactory.particle("fire_01")
 	ball.position = hand
@@ -461,11 +461,8 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	AudioManager.play_sfx("bigboom")
 	_shake_camera(2.1)
 	await _hitstop(0.11)
-	# Der Stab bleibt bei ihm — nur der Kristall blitzt zum Abschluss auf.
-	if is_instance_valid(stab):
-		var fl := stab.create_tween()
-		fl.tween_property(stab, "modulate", Color(1.9, 1.4, 1.3), 0.08)
-		fl.tween_property(stab, "modulate", Color.WHITE, 0.22)
+	# Der Stabkristall glimmt zum Abschluss noch einmal auf.
+	_spell_light(_hero_tip(h), Color(1.0, 0.6, 0.35), 90.0, 0.35)
 	# Licht und Flügel verklingen, er sinkt zurück auf den Boden.
 	await _cast_ritual_end(h, ritual)
 	var dmg: int = int((ab["power"] + d["mag"]) * randf_range(0.9, 1.15)) - e["def"] / 2

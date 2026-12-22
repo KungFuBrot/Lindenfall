@@ -12,10 +12,6 @@ const BAR_W := 170
 const WEAPON_REST := -0.35  # Ruhewinkel der Waffe (leicht zum Gegner geneigt)
 # Griffposition (Faust) und Ruhewinkel pro Held — Schwert kampfbereit
 # geneigt, Stab aufrecht neben dem Körper aufgesetzt.
-const WEAPON_GRIP := {
-	"serena": {"pos": Vector2(-5, 4), "rest": -0.35, "wscale": 0.85},
-	"milo": {"pos": Vector2(-6, 2), "rest": 0.18, "wscale": 0.6},
-}
 
 # Kampf-Aufstellung (Zickzack in der Tiefe): Serena vordere Reihe oben,
 # Milo hintere Reihe Mitte (weiter rechts + kleiner → Tiefe), Rax vordere
@@ -70,6 +66,7 @@ var current_menu: Array = []
 var menu_dim: Array = []  # Indizes gesperrter (grauer) Menüeinträge
 
 var msg_label: Label
+var command_panels: Array[Control] = []   # Menü- und Gruppenfeld (im Kino-Bild ausgeblendet)
 var menu_box: VBoxContainer
 var menu_scroll_c: ScrollContainer   # scrollbarer Rahmen um das Auswahlmenü
 var menu_rows: Array = []            # aktuelle Zeilen-Labels (für Auto-Scroll)
@@ -102,6 +99,7 @@ func _has_status(h: Dictionary, st: String) -> bool:
 
 func _say(text: String) -> void:
 	msg_label.text = text
+	msg_label.visible = text != ""   # das Textband verschwindet mit dem Text
 	# Balancing-Lauf mit env AUTOLOG: Kampfprotokoll samt LP-Stand mitschreiben.
 	if auto_mode != "" and text != "" and OS.get_environment("AUTOLOG") != "":
 		var hp := []

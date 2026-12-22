@@ -23,7 +23,7 @@ func _boss4_phase(e: Dictionary) -> void:
 	if es.has_meta("eyes") and is_instance_valid(es.get_meta("eyes")):
 		var ey: Sprite2D = es.get_meta("eyes")
 		var et := create_tween()
-		et.tween_property(ey, "modulate", Color(2.0, 0.25, 0.18, 1.0), 0.3)  # Augen lodern rot auf
+		et.tween_property(ey, "modulate", Color(1.3, 0.7, 2.2, 1.0), 0.3)  # Augen lodern violett auf
 		et.parallel().tween_property(ey, "scale", Vector2(2.6, 1.0), 0.3)
 	# Splitter saugen einwärts — die Leere zieht sich enger um die Gestalt.
 	var vmat := CanvasItemMaterial.new()
@@ -52,10 +52,10 @@ func _boss4_phase(e: Dictionary) -> void:
 		var add: Dictionary = _make_enemy("grauschemen", spot)
 		enemies.append(add)
 		var asp: Sprite2D = add["sprite"]
-		asp.position = spot + Vector2(-40, 0)
+		asp.position = add["home"] + Vector2(-40, 0)
 		asp.modulate.a = 0.0
 		var at := create_tween()
-		at.tween_property(asp, "position", spot, 0.5) \
+		at.tween_property(asp, "position", add["home"], 0.5) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		at.parallel().tween_property(asp, "modulate:a", 1.0, 0.5)
 		_burst(spot, Color(0.7, 0.75, 0.85), 10, 110)
@@ -148,6 +148,8 @@ func _boss_entrance() -> void:
 	bar_bot.size = Vector2(960, 46)
 	bar_bot.position = Vector2(0, 540)
 	ui_layer.add_child(bar_bot)
+	for c in command_panels:
+		c.visible = false
 	var bars := create_tween().set_parallel(true)
 	bars.tween_property(bar_top, "position:y", 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	bars.tween_property(bar_bot, "position:y", 494.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -161,9 +163,14 @@ func _boss_entrance() -> void:
 	await _boss_reveal(boss_e, boss_def.get("theme", "toxic"))
 	boss_e["bob"] = _idle_bob(boss_e["sprite"], 1.9)
 	# Wortwechsel: der Boss stellt sich vor, die Helden antworten.
+	_say("")
+	var band := DialogBand.new()
+	ui_layer.add_child(band)
 	for line: Array in boss_def.get("intro", []):
-		_say("%s: \"%s\"" % [line[0], line[1]])
-		await get_tree().create_timer(2.2).timeout
+		var foe: bool = line[0] == boss_def["name"]
+		band.say(line[0], line[1], DialogBand.NAMES.get(line[0], ""), not foe)
+		await get_tree().create_timer(2.6).timeout
+	band.queue_free()
 	AudioManager.play_sfx("roar")
 	_shake_camera(2.4)
 	_punch_zoom(0.14, Vector2(230, 240))
@@ -193,6 +200,8 @@ func _boss_entrance() -> void:
 	var out := create_tween().set_parallel(true)
 	out.tween_property(bar_top, "position:y", -46.0, 0.3)
 	out.tween_property(bar_bot, "position:y", 540.0, 0.3)
+	for c in command_panels:
+		c.visible = true
 	out.chain().tween_callback(bar_top.queue_free)
 	out.chain().tween_callback(bar_bot.queue_free)
 	if boss_bar_holder != null:

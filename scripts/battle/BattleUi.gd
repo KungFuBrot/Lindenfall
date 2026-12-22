@@ -29,34 +29,40 @@ func _build_ui() -> void:
 	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(vig)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(20, 378)
-	panel.custom_minimum_size = Vector2(920, 148)
-	panel.add_theme_stylebox_override("panel", Fx.panel_style(0.95, 12))
-	layer.add_child(panel)
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 22)
-	panel.add_child(hb)
+	# Zwei getrennte Felder statt eines Kastens über die ganze Breite: der
+	# Boden der Arena bleibt dazwischen sichtbar.
+	var menu_panel := PanelContainer.new()
+	menu_panel.position = Vector2(20, 380)
+	menu_panel.custom_minimum_size = Vector2(476, 148)
+	menu_panel.add_theme_stylebox_override("panel", Fx.panel_style(0.72, 10))
+	layer.add_child(menu_panel)
+	var party_panel := PanelContainer.new()
+	party_panel.position = Vector2(520, 380)
+	party_panel.custom_minimum_size = Vector2(420, 148)
+	party_panel.add_theme_stylebox_override("panel", Fx.panel_style(0.72, 10))
+	layer.add_child(party_panel)
+	command_panels = [menu_panel, party_panel]
 	# Menü in einem ScrollContainer: bei vielen Einträgen (z. B. Milos volle
 	# Fähigkeitenliste) rollt der Ausschnitt mit, damit die Auswahl immer
 	# sichtbar bleibt statt unten aus dem Panel zu laufen.
 	menu_scroll_c = ScrollContainer.new()
 	# Feste Breite: lange Einträge brechen um, statt die Party-Leiste nach
 	# rechts aus dem Bild zu schieben.
-	menu_scroll_c.custom_minimum_size = Vector2(478, 126)
+	menu_scroll_c.custom_minimum_size = Vector2(456, 128)
 	menu_scroll_c.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	menu_scroll_c.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	# Weder Rahmen noch Scrollbalken dürfen Tastatur-Fokus greifen — sonst
 	# verschluckt der Scrollbalken die Hoch/Runter-Eingaben der Menüführung.
 	menu_scroll_c.focus_mode = Control.FOCUS_NONE
 	menu_scroll_c.get_v_scroll_bar().focus_mode = Control.FOCUS_NONE
-	hb.add_child(menu_scroll_c)
+	menu_panel.add_child(menu_scroll_c)
 	menu_box = VBoxContainer.new()
-	menu_box.custom_minimum_size = Vector2(462, 0)
+	menu_box.custom_minimum_size = Vector2(444, 0)
+	menu_box.add_theme_constant_override("separation", 0)
 	menu_scroll_c.add_child(menu_box)
 	party_box = VBoxContainer.new()
 	party_box.add_theme_constant_override("separation", 5)
-	hb.add_child(party_box)
+	party_panel.add_child(party_box)
 	for h in heroes:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -65,10 +71,10 @@ func _build_ui() -> void:
 		# Kampf nach links.
 		var pf := PanelContainer.new()
 		var pstyle := StyleBoxFlat.new()
-		pstyle.bg_color = Color(0.10, 0.10, 0.22)
-		pstyle.border_color = Color(0.75, 0.7, 0.5)
-		pstyle.set_border_width_all(2)
-		pstyle.set_corner_radius_all(6)
+		pstyle.bg_color = Color(0.16, 0.26, 0.42, 0.75)
+		pstyle.border_color = Color(0.62, 0.78, 1.0, 0.6)
+		pstyle.set_border_width_all(1)
+		pstyle.set_corner_radius_all(2)
 		pstyle.set_content_margin_all(2)
 		pf.add_theme_stylebox_override("panel", pstyle)
 		row.add_child(pf)
@@ -83,7 +89,7 @@ func _build_ui() -> void:
 			used.size.x, maxi(int(used.size.y * 0.62), 1))
 		port.texture = at
 		port.custom_minimum_size = Vector2(34, 34)
-		# Ohne das bestimmt die (seit LPC viel größere) Textur die Zeilenhöhe —
+		# Ohne das bestimmt die Textur die Zeilenhöhe —
 		# dann rutscht die dritte Party-Zeile unten aus dem Bild.
 		port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -103,13 +109,14 @@ func _build_ui() -> void:
 		h["hp_fill"] = _make_bar(bars, BAR_W, 10, Color(0.35, 0.95, 0.45))
 		h["mp_fill"] = _make_bar(bars, 110, 10, Color(0.35, 0.55, 1.0), Color(0.65, 0.75, 1.0, 0.85))
 	msg_label = Label.new()
-	msg_label.position = Vector2(30, 84)
+	msg_label.position = Vector2(24, 58 if boss_def.is_empty() else 84)  # Bosse: unter Leiste und Zustandszeile
+	msg_label.visible = false
+	msg_label.add_theme_stylebox_override("normal", Fx.ribbon_style(0.72, 8))
 	# Lange Sätze (Boss-Dialoge) brechen um statt rechts aus dem Bild zu laufen.
 	msg_label.custom_minimum_size = Vector2(900, 0)
 	msg_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	msg_label.add_theme_font_size_override("font_size", 22)
-	msg_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	msg_label.add_theme_constant_override("outline_size", 6)
+	msg_label.add_theme_font_size_override("font_size", 20)
+	msg_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	layer.add_child(msg_label)
 	cursor = Polygon2D.new()
 	cursor.polygon = PackedVector2Array([Vector2(0, 0), Vector2(16, 8), Vector2(0, 16)])
@@ -276,9 +283,9 @@ func _refresh_party() -> void:
 		_lag_ghost(hp_fill, maxf((BAR_W - 2) * hp_ratio, 0.0))
 		var mp_fill: ColorRect = h["mp_fill"]
 		var mp_tw := mp_fill.create_tween()
-		mp_tw.tween_property(mp_fill, "size:x", maxf(108.0 * d["mp"] / d["max_mp"], 0.0), 0.35) \
+		mp_tw.tween_property(mp_fill, "size:x", clampf(108.0 * d["mp"] / d["max_mp"], 0.0, 108.0), 0.35) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_lag_ghost(mp_fill, maxf(108.0 * d["mp"] / d["max_mp"], 0.0))
+		_lag_ghost(mp_fill, clampf(108.0 * d["mp"] / d["max_mp"], 0.0, 108.0))
 
 ## Zieht die Ghost-Füllung eines Balkens mit Verzögerung nach.
 func _lag_ghost(fill: ColorRect, target_w: float) -> void:
@@ -409,8 +416,9 @@ func _build_menu_rows() -> void:
 	for i in current_menu.size():
 		var l := Label.new()
 		l.add_theme_font_size_override("font_size", 17)
-		l.custom_minimum_size = Vector2(462, 0)
+		l.custom_minimum_size = Vector2(444, 0)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_constant_override("line_spacing", 0)
 		menu_box.add_child(l)
 		menu_rows.append(l)
 
