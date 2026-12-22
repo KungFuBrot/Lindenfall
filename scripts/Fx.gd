@@ -379,6 +379,124 @@ static func spirit_material(tint: Color) -> ShaderMaterial:
 	m.set_shader_parameter("tint", tint)
 	return m
 
+# ---------- Anime-Effekte (BattleAnime) ----------
+# Fokuslinien im Zwölfer-Takt. mode 0: Strahlen zum Mittelpunkt, 1: Tempolinien.
+const FOCUS_SHADER_CODE := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform vec2 center = vec2(0.5);
+uniform vec4 ray : source_color = vec4(1.0);
+uniform vec4 back : source_color = vec4(0.0, 0.0, 0.05, 0.8);
+uniform int mode = 0;
+varying float alpha;
+float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+void vertex() { alpha = COLOR.a; }
+void fragment() {
+	float tick = floor(TIME * 14.0);
+	vec2 uv = floor(UV * vec2(480.0, 270.0)) / vec2(480.0, 270.0);
+	vec4 c = back;
+	if (mode == 0) {
+		vec2 d = (uv - center) * vec2(1.7, 1.0);
+		float r = length(d), a = atan(d.y, d.x) / 6.2832 + 0.5;
+		for (int k = 0; k < 2; k++) {
+			float n = k == 0 ? 190.0 : 96.0;
+			float i = floor(a * n), h = hash(i + tick * 7.0 + float(k) * 31.0);
+			float w = abs(fract(a * n) - 0.5) * 2.0;
+			float from = 0.22 + h * 0.55;
+			float on = step(0.45, h) * step(w, (r - from) * 1.7) * step(from, r);
+			c = mix(c, vec4(ray.rgb, 1.0), on * ray.a * (k == 0 ? 0.55 : 0.95));
+		}
+		c.a = mix(back.a, c.a, smoothstep(0.05, 0.4, r));
+	} else {
+		for (int k = 0; k < 2; k++) {
+			float n = k == 0 ? 135.0 : 54.0, i = floor(UV.y * n), h = hash(i + float(k) * 50.0), h2 = hash(i + 17.0);
+			float x = fract(UV.x * (0.35 + h2 * 0.4) + (center.x < 0.5 ? 1.0 : -1.0) * TIME * (1.8 + h * 3.4) + h * 9.0);
+			float len = 0.25 + h2 * 0.45, q = (x - 0.2) / len;
+			float w = 1.0 - abs(fract(UV.y * n) - 0.5) * 2.0;           // zu beiden Enden spitz
+			float on = step(0.62 - float(k) * -0.12, h) * step(0.0, q) * step(q, 1.0) * step(1.0 - sin(q * 3.1416), w);
+			c = mix(c, vec4(ray.rgb, 1.0), on * ray.a * (k == 0 ? 0.55 : 0.85));
+		}
+	}
+	COLOR = vec4(c.rgb, c.a * alpha);
+}
+"""
+# Sichel zwischen zwei versetzten Kreisen; p läuft 0..1 (aufreißen, auslaufen).
+const CRESCENT_SHADER_CODE := """
+shader_type canvas_item;
+render_mode unshaded, blend_add;
+uniform vec4 tint : source_color = vec4(0.5, 0.8, 1.0, 1.0);
+uniform float p = 0.0;
+void fragment() {
+	vec2 v = (floor(UV * 110.0) + 0.5) / 110.0 * 2.0 - 1.0;
+	float r = length(v), q = length(v - vec2(-0.20, 0.0));
+	float a = atan(v.y, v.x) / 2.6;                       // -1..1 entlang des Bogens
+	float head = mix(-1.1, 1.3, smoothstep(0.0, 0.45, p)), tail = mix(-1.4, 1.2, smoothstep(0.25, 1.0, p));
+	float along = smoothstep(tail, tail + 0.55, a) * step(a, head) * smoothstep(1.0, 0.75, abs(a));
+	float inner = mix(0.70, 0.93, p);
+	float band = smoothstep(1.0, 0.97, r) * smoothstep(inner, inner + 0.10, q);
+	float k = along * band;
+	vec3 c = mix(tint.rgb, vec3(1.0), smoothstep(0.45, 0.9, k * smoothstep(0.80, 0.98, r)));
+	COLOR = vec4(c * step(0.12, k), min(k * 1.6, 1.0) * tint.a);
+}
+"""
+const BEAM_SHADER_CODE := """
+shader_type canvas_item;
+render_mode unshaded, blend_add;
+uniform vec4 tint : source_color = vec4(0.4, 0.9, 1.0, 1.0);
+void fragment() {
+	float x = UV.x, y = (UV.y - 0.5) * 2.0;
+	float wob = 0.10 * sin(x * 40.0 - TIME * 60.0) + 0.07 * sin(x * 93.0 - TIME * 85.0);
+	float d = abs(y) * (1.0 + wob);
+	float start = smoothstep(0.0, 0.03, x);
+	float core = step(d, 0.30), mid = step(d, 0.52), hull = step(d, 0.80) * step(0.5, fract(x * 22.0 - TIME * 16.0 + y * 0.6) + 0.35);
+	vec3 c = tint.rgb * hull * 0.45 + tint.rgb * mid * 0.8 + vec3(1.0) * core;
+	COLOR = vec4(c, clamp(hull * 0.6 + mid + core, 0.0, 1.0) * start);
+}
+"""
+static var _anime_shaders := {}
+static func _anime(code: String, params: Dictionary) -> ShaderMaterial:
+	if not _anime_shaders.has(code):
+		var sh := Shader.new()
+		sh.code = code
+		_anime_shaders[code] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _anime_shaders[code]
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+static func focus_material(center: Vector2, ray: Color, back: Color, mode := 0) -> ShaderMaterial:
+	return _anime(FOCUS_SHADER_CODE, {"center": center, "ray": ray, "back": back, "mode": mode})
+
+static func crescent_material(tint: Color) -> ShaderMaterial:
+	return _anime(CRESCENT_SHADER_CODE, {"tint": tint, "p": 0.0})
+
+static func beam_material(tint: Color) -> ShaderMaterial:
+	return _anime(BEAM_SHADER_CODE, {"tint": tint})
+
+## Harte Scheibe ohne weichen Rand (Mond, Auge).
+static func disc_texture(radius: int, color: Color) -> Texture2D:
+	var img := Image.create(radius * 2, radius * 2, false, Image.FORMAT_RGBA8)
+	for y in radius * 2:
+		for x in radius * 2:
+			var d := Vector2(x - radius + 0.5, y - radius + 0.5).length()
+			if d < radius:
+				img.set_pixel(x, y, color if d < radius - 3.0 else color.darkened(0.35))
+	return ImageTexture.create_from_image(img)
+
+static var _petal_tex: Texture2D
+## Kleines Blütenblatt (7x5) für Heilung und Wind.
+static func petal_texture() -> Texture2D:
+	if _petal_tex == null:
+		var img := Image.create(7, 5, false, Image.FORMAT_RGBA8)
+		for y in 5:
+			for x in 7:
+				var d := Vector2((x - 3.0) / 3.4, (y - 2.0) / 2.3)
+				if d.length() < 1.0 and not (x == 6 and y == 2):
+					img.set_pixel(x, y, Color(1, 1, 1) if y < 3 else Color(0.82, 0.76, 0.86))
+		_petal_tex = ImageTexture.create_from_image(img)
+	return _petal_tex
+
 ## Eigenbewegung einer Figur setzen (siehe BattleStage.UNIT_MOTION).
 static func set_motion(m: ShaderMaterial, motion: Dictionary) -> void:
 	for k: String in motion:
@@ -425,6 +543,8 @@ const CLOTH_SHADER_CODE := "
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec4 tint : source_color = vec4(0.6, 0.05, 0.05, 1.0);
+uniform vec4 sign_col : source_color = vec4(0.95, 0.90, 0.80, 1.0);
+uniform sampler2D sign_tex : filter_linear, repeat_disable;
 void vertex() {
 	float k = UV.y;
 	float w = sin(TIME * 1.7 + UV.y * 5.0 + UV.x * 2.0 + MODEL_MATRIX[3].x) * 0.10 * k;
@@ -436,17 +556,21 @@ void fragment() {
 	if (UV.y > 0.86 + c.x * 0.28) { discard; }
 	float fold = 0.72 + 0.28 * sin(UV.x * 19.0 + UV.y * 1.5);
 	vec3 col = tint.rgb * fold;
-	vec2 d = (UV - vec2(0.5, 0.42)) * vec2(1.0, 2.4);
-	float ring = smoothstep(0.03, 0.0, abs(length(d) - 0.24)) + smoothstep(0.03, 0.0, abs(d.x)) * step(length(d), 0.24);
-	float hem = step(0.42, c.x) * step(c.x, 0.46);
-	ALBEDO = mix(col, vec3(0.80, 0.56, 0.20) * fold, clamp(ring + hem, 0.0, 1.0));
+	// Schriftzeichen in Tusche auf hellem Feld, dunkler Saum
+	vec2 g = (UV - vec2(0.17, 0.10)) / vec2(0.66, 0.44);
+	float field = step(0.0, g.x) * step(g.x, 1.0) * step(0.0, g.y) * step(g.y, 1.0);
+	float ink = smoothstep(0.35, 0.75, texture(sign_tex, clamp(g, 0.0, 1.0)).a) * field;
+	float hem = step(0.40, c.x) * step(c.x, 0.45);
+	ALBEDO = mix(mix(col, sign_col.rgb * fold, ink), vec3(0.04, 0.02, 0.03), hem);
 	ROUGHNESS = 0.95;
 }
 "
 
-static func cloth_material(tint: Color) -> ShaderMaterial:
+static func cloth_material(tint: Color, sign_ := 0, ink := Color(0.95, 0.90, 0.80)) -> ShaderMaterial:
 	var m := _spatial(CLOTH_SHADER_CODE)
 	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("sign_col", ink)
+	m.set_shader_parameter("sign_tex", Kit3D.rune_texture(sign_))
 	return m
 
 # Gemalte Fernkulisse: Farbleiter nach Helligkeit, dazu Unschärfe,
@@ -541,29 +665,42 @@ static func install_ui_theme() -> void:
 		th.default_font = f
 	th.set_stylebox("panel", "PanelContainer", panel_style())
 
-## Fensterfläche: durchscheinendes Nachtblau, das nach unten dunkler wird,
-## mit feiner heller Kante. "alpha" steuert die Deckkraft des Feldes.
+## Fensterfläche: durchscheinender Schwarzlack, der nach unten dunkler wird,
+## feine Goldlinie und Zinnober-Winkel in den Ecken. "alpha" steuert die
+## Deckkraft des Feldes.
 static func panel_style(alpha := 0.80, margin := 14) -> StyleBoxTexture:
 	return _box_style("panel_%.2f" % alpha, margin, func(x: int, y: int, n: int) -> Color:
-		var d: int = mini(mini(x, y), mini(n - 1 - x, n - 1 - y))
-		if d == 0:
-			return Color(0.01, 0.02, 0.05, alpha * 0.7)
-		if d == 1:
-			return Color(0.62, 0.78, 1.0, 0.75 if y < n / 2 else 0.35)
+		var ex := mini(x, n - 1 - x)
+		var ey := mini(y, n - 1 - y)
+		var d := mini(ex, ey)
 		var v := float(y) / (n - 1)
-		return Color(0.09, 0.17, 0.31, alpha).lerp(Color(0.015, 0.03, 0.08, minf(alpha + 0.08, 1.0)), v))
+		var gold := Color(0.90, 0.74, 0.46)
+		# Winkel: zwei Pixel stark, zehn lang, an der Spitze angefasst
+		if ex + ey >= 2 and d < 2 and maxi(ex, ey) < 10:
+			return Color(0.92, 0.26, 0.17, 0.95)
+		if d < 2:
+			return Color(0.02, 0.01, 0.03, alpha * 0.6) if d == 0 or ex + ey < 2 else Color(gold, 0.62 if y < n / 2 else 0.34)
+		if d == 4 and maxi(ex, ey) < 9 and maxi(ex, ey) > 4:
+			return Color(gold, 0.45)
+		return Color(0.13, 0.12, 0.24, alpha).lerp(Color(0.025, 0.02, 0.055, minf(alpha + 0.08, 1.0)), v), Vector4(11, 11, 11, 11))
 
-## Textband ohne Rahmen, das nach rechts ausläuft (Dialog, Kampfmeldungen):
-## oben und unten je eine feine Lichtkante.
+## Textband als Pinselstrich (Dialog, Kampfmeldungen): satter Ansatz, der
+## nach rechts in einzelne Borstenspuren ausläuft.
 static func ribbon_style(alpha := 0.82, margin := 14, to_left := false) -> StyleBoxTexture:
 	return _box_style("ribbon_%.2f_%s" % [alpha, to_left], margin, func(x: int, y: int, n: int) -> Color:
 		var u := float(n - 1 - x if to_left else x) / (n - 1)
-		var fade := 1.0 - smoothstep(0.62, 1.0, u)
-		if y == 0 or y == n - 1:
-			return Color(0.66, 0.82, 1.0, 0.65 * fade)
 		var v := float(y) / (n - 1)
-		var c := Color(0.08, 0.16, 0.30).lerp(Color(0.015, 0.03, 0.08), v)
-		return Color(c, alpha * fade), Vector4(2, 1, 2, 1))
+		# Jede Zeile ist eine Borste: unterschiedlich lang, unterschiedlich satt
+		var bristle := fposmod(sin(floorf(y * 0.8) * 12.9898) * 43758.5, 1.0)
+		var rim := minf(v, 1.0 - v)
+		var end := 0.80 + bristle * 0.20 - (0.24 if rim < 0.10 else 0.0)
+		var fade := 1.0 - smoothstep(end - 0.16, end, u)
+		if rim < 0.05:
+			fade *= 0.35 + 0.65 * bristle
+		var c := Color(0.13, 0.11, 0.22).lerp(Color(0.02, 0.015, 0.045), v)
+		if y == n - 4 or y == n - 3:
+			return Color(0.90, 0.27, 0.17, 0.80 * (1.0 - smoothstep(0.30, 0.86, u)))
+		return Color(c, (alpha + 0.08) * fade), Vector4(2, 2, 2, 5))
 
 static func _box_style(key: String, margin: int, paint: Callable, edge := Vector4(3, 3, 3, 3)) -> StyleBoxTexture:
 	if not _panel_tex.has(key):

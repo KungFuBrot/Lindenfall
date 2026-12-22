@@ -78,6 +78,51 @@ func _grime(color: Color, seed_: int, count := 16) -> void:
 		var f := Kit3D.quad(self, Vector3(0, 0.04, z), Vector2(44, 7.0), Kit3D.picture(Fx.light_texture(), Color(color, 0.8)))
 		f.rotation.x = -PI * 0.5
 
+## Zauberzettel, die in Trauben an Rohren, Pfeilern und Mauern kleben.
+func _charms(seed_: int, per: int, posts: Array) -> Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_
+	var out := []
+	for p: Vector3 in posts:
+		for i in per / 4 + 1:
+			out.append([p + Vector3(r.randf_range(-0.34, 0.34), r.randf_range(1.5, 4.2), 0.05 + i * 0.012), r.randf_range(0.55, 0.85), r.randf_range(-0.16, 0.16)])
+	return out
+
+## Spinnenlilien in Trupps vor der Rückwand und am vorderen Bildrand.
+func _lilies(seed_: int, tint: Color, spots: Array) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_
+	var m := FieldShaders.make(FieldShaders.GRASS, {"tex": Kit3D.tex("lily"), "noise_tex": FieldShaders.noise(), "cloud": 0.0})
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(m)
+	for a in [0.2, 1.8]:
+		var u := Vector3(cos(a), 0, sin(a)) * 0.5
+		for v: Array in [[-u, Vector2(0, 1)], [u + Vector3.UP, Vector2(1, 0)], [u, Vector2(1, 1)], [-u, Vector2(0, 1)], [-u + Vector3.UP, Vector2(0, 0)], [u + Vector3.UP, Vector2(1, 0)]]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(v[1])
+			st.set_color(Color.WHITE)
+			st.add_vertex(v[0])
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = st.commit()
+	var items := []
+	for s: Array in spots:
+		for i in int(s[2]):
+			var a := r.randf() * TAU
+			var d := sqrt(r.randf()) * float(s[1])
+			var k := r.randf_range(0.75, 1.25)
+			items.append(Transform3D(Basis(Vector3.UP, r.randf() * 0.8 - 0.4).scaled(Vector3(k, k, k)), (s[0] as Vector3) + Vector3(cos(a) * d * 1.7, 0, sin(a) * d * 0.6)))
+	mm.instance_count = items.size()
+	for i in items.size():
+		mm.set_instance_transform(i, items[i])
+		mm.set_instance_color(i, tint.lerp(Color(tint.r, tint.g * 0.7, tint.b * 0.8), r.randf()))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
 ## Heller Lichtfleck auf dem Boden (wo eine Lampe hinfällt).
 func _pool(at: Vector3, size: float, color: Color) -> void:
 	var q := Kit3D.quad(self, at + Vector3(0, 0.042, 0), Vector2(size, size * 0.8), Kit3D.picture(Fx.light_texture(), color, true))
@@ -88,6 +133,8 @@ func _smokeworks() -> void:
 	Kit3D.environment(self, Color(0.02, 0.025, 0.02), Color(0.44, 0.60, 0.66), 0.27, Color(0.06, 0.13, 0.12), 0.030)
 	Kit3D.sun(self, Vector3(-52, 38, 0), Color(0.62, 0.86, 1.0), 0.26)
 	var b := Kit3D.Builder.new()
+	var glows := []
+	var lights: Array[Vector3] = []
 	var plate := Kit3D.surface("plate", Color(0.80, 0.78, 0.74))
 	var dark := Kit3D.surface("plate", Color(0.42, 0.40, 0.38))
 	var copper := Kit3D.surface("plate", Color(0.95, 0.60, 0.38), {"metallic": 0.35})
@@ -150,9 +197,22 @@ func _smokeworks() -> void:
 		b.lathe(red if p[0] > 0 else copper, Vector3(p[0], p[2], p[1] - 0.8), [Vector2(0, 0), Vector2(0.36, 0), Vector2(0.38, 0.3),
 			Vector2(0.41, 0.33), Vector2(0.38, 0.36), Vector2(0.38, 0.6), Vector2(0.41, 0.63), Vector2(0.36, 0.92), Vector2(0, 0.92)], 16)
 	b.box(Kit3D.surface("wood"), Vector3(4.4, 0.45, -8.7), Vector3(0.9, 0.9, 0.9), Basis(Vector3.UP, 0.4))
+	# Ein verrußtes Torii vor dem Felsdurchbruch: hier war einmal ein Schrein.
+	Shrine.torii(b, Kit3D.surface, Vector3(0.5, 0, -7.9), 4.6, 5.0, Color(0.78, 0.22, 0.13), 0.05, 0.02)
+	Shrine.rope(b, Kit3D.surface, Vector3(-1.5, 3.2, -7.75), Vector3(2.5, 3.2, -7.85), 0.26, 0.22)
+	for q: Array in [[Vector3(-2.9, 0, -7.2), 1.25], [Vector3(3.9, 0, -7.3), 1.25]]:
+		lights.append(Shrine.toro(b, Kit3D.surface, q[0], q[1], Color(0.62, 1.0, 0.34), int(q[1] * 7.0)))
+	for i in 4:
+		Shrine.jizo(b, Kit3D.surface, Vector3(-7.0 + i * 0.62, 0, -6.35 - (i % 2) * 0.2), 0.92 + (i % 3) * 0.12, i + 3)
+	Shrine.lampions(b, Vector3(-5.2, 4.7, -8.0), Vector3(-1.6, 5.0, -7.6), 3, 0.35, 0.26, glows)
+	Shrine.lampions(b, Vector3(2.8, 5.0, -7.6), Vector3(5.6, 4.9, -6.4), 3, 0.30, 0.26, glows)
 	_rubble(b, rock, 26, 7, -9.0, -6.2, 0.6)
 	_rubble(b, stone, 14, 77, 4.8, 7.5, 0.35)
 	b.commit(self)
+	for f: Vector3 in lights:
+		glows.append([f + Vector3(0, 0, 0.3), Color(0.55, 1.0, 0.30, 0.45), 2.6])
+	Kit3D.halos(self, glows)
+	Shrine.ofuda(self, _charms(31, 16, [Vector3(-5.2, 0, -8.25), Vector3(-9.2, 0, -5.95), Vector3(5.6, 0, -6.1), Vector3(8.4, 0, -6.1)]))
 	_grime(Color(0.05, 0.035, 0.02), 4)
 	_pool(Vector3(4.6, 0, 0.5), 11.0, Color(1.0, 0.66, 0.34, 0.20))
 	_pool(Vector3(-4.4, 0, 0.5), 10.0, Color(1.0, 0.62, 0.32, 0.13))
@@ -208,6 +268,15 @@ func _spire() -> void:
 	b.box(Kit3D.surface("plaster", Color(0.60, 0.09, 0.10)), Vector3(0.5, 0.015, 0), Vector3(3.0, 0.04, 17))
 	for sx in [-1.0, 2.0]:
 		b.box(gold, Vector3(sx, 0.02, 0), Vector3(0.09, 0.05, 17))
+	# Torii-Gang über dem Läufer: der Turm ist der Schrein des Fuchses.
+	var glows := []
+	for i in 4:
+		Shrine.torii(b, Kit3D.surface, Vector3(0.5, 0.0 if i < 2 else 0.3, -6.2 - i * 1.05), 4.4 - i * 0.22, 4.9 - i * 0.28)
+	for x: float in [-8.4, -4.0, 4.55, 8.85]:
+		Shrine.lampions(b, Vector3(x - 1.5, 5.4, -8.7), Vector3(x + 1.5, 5.4, -8.7), 3, 0.25, 0.25, glows, 2)
+	for q: Vector3 in [Vector3(-2.7, 0, -5.9), Vector3(3.8, 0, -5.9)]:
+		glows.append([Shrine.toro(b, Kit3D.surface, q, 1.25, Color(1.0, 0.72, 0.36), int(q.x)) + Vector3(0, 0, 0.3), Color(1.0, 0.66, 0.30, 0.5), 2.6])
+	Kit3D.halos(self, glows)
 	# Geldhaufen und Tresorkisten des Monopolfürsten
 	var r := RandomNumberGenerator.new()
 	r.seed = 5
@@ -245,6 +314,7 @@ func _spire() -> void:
 		Kit3D.halo(self, c + Vector3(0, 0.2, 0.2), Color(1.0, 0.72, 0.36, 0.55), 4.4)
 		Kit3D.lamp(self, c + Vector3(0, -0.3, 0.6), Color(1.0, 0.76, 0.44), 11.0, 3.0)
 	Kit3D.lamp(self, Vector3(-8.6, 1.6, -5.2), Color(1.0, 0.74, 0.30), 5.0, 1.6)
+	Kit3D.lamp(self, Vector3(0.5, 3.4, -4.4), Color(1.0, 0.70, 0.50), 6.5, 2.4)
 	Kit3D.motes(self, Vector3(0, 3, -3), Vector3(10, 3, 4), Color(1.0, 0.84, 0.45, 0.7), 34, 0.07, Vector3(0.05, -0.18, 0))
 	Kit3D.shaft(self, Vector3(-3.0, 9.0, -4.0), 12.0, 2.8, Color(1.0, 0.85, 0.55, 0.09), 22.0)
 	Kit3D.shaft(self, Vector3(6.5, 9.0, -4.0), 12.0, 2.8, Color(1.0, 0.85, 0.55, 0.09), -22.0)
@@ -267,21 +337,36 @@ func _fortress() -> void:
 	var brick := Kit3D.surface("brick", Color(0.62, 0.61, 0.66))
 	var iron := Kit3D.plain(Color(0.10, 0.09, 0.10), 0.0, 0.5, 0.5)
 	var wood := Kit3D.surface("wood", Color(0.55, 0.42, 0.36))
+	var glows := []
 	b.box(stone, Vector3(0, -0.25, 0), Vector3(34, 0.5, 22))
-	# Wehrmauer mit Zinnen, Tor in der Mitte, zwei Türme
-	for seg: Array in [[-7.2, 8.6], [8.4, 9.4]]:
-		b.box(brick, Vector3(seg[0], 1.9, -10.0), Vector3(seg[1], 3.8, 1.2))
-		var n := int(float(seg[1]) / 1.3)
-		for i in n:
-			b.box(brick, Vector3(float(seg[0]) - float(seg[1]) * 0.5 + 0.65 + i * 1.3, 4.15, -9.7), Vector3(0.75, 0.75, 0.6))
-		b.box(stone, Vector3(seg[0], 3.72, -9.35), Vector3(seg[1], 0.16, 0.24))
-	for x in [-3.6, 4.4]:
-		b.cyl(brick, Vector3(x, 0, -9.6), 1.35, 5.8, 22)
-		b.cyl(stone, Vector3(x, 5.7, -9.6), 1.6, 0.35, 22)
-		for i in 9:
-			var a := TAU * i / 9
-			b.box(brick, Vector3(x + sin(a) * 1.35, 6.4, -9.6 + cos(a) * 1.35), Vector3(0.55, 0.75, 0.4), Basis(Vector3.UP, a))
-	b.box(brick, Vector3(0.4, 4.6, -9.9), Vector3(6.0, 1.9, 1.0))
+	# Burgmauer mit Ziegelkappe, Tor in der Mitte, zwei Türme mit Stufendach
+	var plaster := Kit3D.surface("plaster", Color(0.70, 0.64, 0.62))
+	var timber := Kit3D.surface("wood", Color(0.34, 0.20, 0.17))
+	var tiles := Color(0.46, 0.44, 0.52)
+	for seg: Array in [[-9.0, 8.6], [10.0, 9.4]]:
+		b.box(brick, Vector3(seg[0], 1.1, -10.0), Vector3(seg[1], 2.2, 1.4))
+		b.box(plaster, Vector3(seg[0], 3.0, -10.0), Vector3(seg[1], 1.6, 1.0))
+		for i in int(float(seg[1]) / 1.4):
+			b.box(timber, Vector3(float(seg[0]) - float(seg[1]) * 0.5 + 0.7 + i * 1.4, 3.0, -9.48), Vector3(0.14, 1.6, 0.08))
+		b.box(timber, Vector3(seg[0], 2.25, -9.44), Vector3(seg[1], 0.16, 0.14))
+		Shrine.roof(b, Kit3D.surface, Vector3(seg[0], 3.75, -10.0), float(seg[1]) + 0.3, 2.3, 0.75, tiles, 0.25, 0.08)
+	for x in [-3.7, 4.5]:
+		b.box(brick, Vector3(x, 1.4, -9.7), Vector3(2.5, 2.8, 2.3))
+		b.box(plaster, Vector3(x, 3.6, -9.7), Vector3(2.2, 1.7, 2.0))
+		for u in 3:
+			b.box(timber, Vector3(x - 1.0 + u, 3.6, -8.68), Vector3(0.16, 1.7, 0.08))
+			if u < 2:
+				b.box(Kit3D.plain(Color(1.0, 0.46, 0.18), 1.5), Vector3(x - 0.5 + u, 3.75, -8.69), Vector3(0.52, 0.62, 0.04))
+				for g in 3:
+					b.box(timber, Vector3(x - 0.66 + u + g * 0.16, 3.75, -8.66), Vector3(0.04, 0.62, 0.04))
+		Shrine.roof(b, Kit3D.surface, Vector3(x, 4.4, -9.7), 3.9, 3.4, 0.95, tiles, 0.5, 0.42)
+		b.box(plaster, Vector3(x, 5.7, -9.7), Vector3(1.5, 1.2, 1.4))
+		Shrine.roof(b, Kit3D.surface, Vector3(x, 6.2, -9.7), 2.9, 2.6, 1.0, tiles, 0.45, 0.5)
+	b.box(timber, Vector3(0.4, 4.15, -9.8), Vector3(6.0, 0.7, 1.2))
+	Shrine.roof(b, Kit3D.surface, Vector3(0.4, 4.5, -9.6), 6.6, 3.0, 1.1, tiles, 0.45, 0.22)
+	Shrine.rope(b, Kit3D.surface, Vector3(-2.0, 3.75, -8.9), Vector3(2.8, 3.75, -8.9), 0.30, 0.26)
+	Shrine.lampions(b, Vector3(-6.2, 3.5, -8.3), Vector3(-2.6, 4.1, -7.9), 3, 0.25, 0.30, glows, 0)
+	Shrine.lampions(b, Vector3(3.4, 4.1, -7.9), Vector3(7.0, 3.5, -8.3), 3, 0.25, 0.30, glows, 0)
 	for i in 9:
 		b.box(iron, Vector3(-1.9 + i * 0.58, 1.9, -9.8), Vector3(0.10, 3.8, 0.10))
 	for y in [0.7, 1.7, 2.7]:
@@ -304,10 +389,13 @@ func _fortress() -> void:
 	_pool(Vector3(4.8, 0, -0.5), 12.0, Color(1.0, 0.52, 0.28, 0.22))
 	_pool(Vector3(-4.6, 0, -0.5), 11.0, Color(1.0, 0.46, 0.24, 0.17))
 	# Banner an den Türmen
-	for x in [-3.6, 4.4]:
-		_banner(Vector3(x, 3.4, -8.15), Vector2(1.15, 3.0), Color(0.62, 0.06, 0.07))
+	Kit3D.halos(self, glows)
+	for x in [-3.7, 4.5]:
+		_banner(Vector3(x, 1.6, -8.2), Vector2(1.15, 2.9), Color(0.62, 0.05, 0.06), 0 if x < 0.0 else 7)
 	for x in [-9.6, 10.4]:
-		_banner(Vector3(x, 2.4, -9.32), Vector2(1.0, 2.2), Color(0.50, 0.05, 0.06))
+		_banner(Vector3(x, 1.9, -9.0), Vector2(1.0, 2.6), Color(0.10, 0.07, 0.10), 6 if x < 0.0 else 4)
+	Shrine.ofuda(self, _charms(47, 12, [Vector3(-2.35, -0.4, -8.4), Vector3(3.15, -0.4, -8.4)]))
+	_lilies(9, Color(1.0, 0.82, 0.82), [[Vector3(-9.2, 0, -6.6), 1.3, 26], [Vector3(-4.6, 0, -7.4), 0.8, 12], [Vector3(5.6, 0, -7.3), 0.8, 12], [Vector3(9.6, 0, -6.5), 1.3, 26]])
 	# Glut hinter dem Fallgitter: im Burghof brennt es
 	Kit3D.halo(self, Vector3(0.4, 0.6, -14.5), Color(1.0, 0.42, 0.16, 0.85), 11.0)
 	Kit3D.halo(self, Vector3(0.4, 3.0, -16.0), Color(0.75, 0.18, 0.12, 0.8), 14.0)
@@ -319,8 +407,8 @@ func _fortress() -> void:
 	Kit3D.smoke(self, Vector3(10.0, 3.6, -14.0), Color(0.20, 0.10, 0.11, 0.55), 3.6)
 	Cards.mist(self, Vector3(0, 0.9, -7.8), 26.0, Color(0.85, 0.42, 0.38, 0.10), 4, 3.0)
 
-func _banner(pos: Vector3, size: Vector2, color: Color) -> void:
-	var q := Kit3D.quad(self, pos, size, Fx.cloth_material(color))
+func _banner(pos: Vector3, size: Vector2, color: Color, sign_ := 0) -> void:
+	var q := Kit3D.quad(self, pos, size, Fx.cloth_material(color, sign_))
 	(q.mesh as QuadMesh).subdivide_depth = 10
 	(q.mesh as QuadMesh).subdivide_width = 4
 
@@ -344,9 +432,19 @@ func _void() -> void:
 		var bs := Basis.from_euler(Vector3(0.05, r.randf() * 0.8, m[3]))
 		b.boulder(dark if m[1] < -10.0 else ash, Vector3(m[0], float(m[2]) * 0.36, m[1]), Vector3(1.5, m[2], 1.2), int(m[2] * 10), 12)
 		b.box(dark, Vector3(m[0], 0.1, m[1]), Vector3(1.6, 0.4, 1.3), bs)
+	# Versunkene Torii stehen schief im Nichts.
+	Shrine.torii(b, Kit3D.surface, Vector3(0.6, -0.5, -7.6), 4.6, 5.4, Color(0.62, 0.20, 0.20), -0.06, 0.05)
+	Shrine.torii(b, Kit3D.surface, Vector3(-5.0, -1.6, -11.0), 3.6, 5.6, Color(0.48, 0.20, 0.24), 0.35, -0.16)
+	Shrine.torii(b, Kit3D.surface, Vector3(6.2, -2.4, -12.5), 4.0, 6.2, Color(0.44, 0.20, 0.26), -0.3, 0.13)
+	for i in 5:
+		Shrine.jizo(b, Kit3D.surface, Vector3(-4.6 + i * 0.55, 0, -5.9 - (i % 2) * 0.25), 0.9 + (i % 3) * 0.14, i)
 	_rubble(b, ash, 30, 3, -7.0, -5.0, 0.7)
 	_rubble(b, ash, 14, 33, 4.8, 7.5, 0.4)
 	b.commit(self)
+	var silk := Color(0.80, 0.86, 1.0, 0.42)
+	Shrine.webs(self, [[Vector3(0.6, 2.9, -7.45), 4.6, Vector3(0, -0.06, 0.2), silk], [Vector3(-7.8, 3.4, -6.4), 4.4, Vector3(0, 0.35, 0.5), silk],
+		[Vector3(8.6, 3.0, -6.6), 4.2, Vector3(0, -0.4, 1.1), silk], [Vector3(-3.0, 5.6, -9.0), 5.0, Vector3(0, 0.1, 0.8), Color(silk, 0.26)]])
+	_lilies(5, Color(1.0, 0.80, 0.84), [[Vector3(-6.4, 0, -5.4), 1.2, 22], [Vector3(6.8, 0, -5.6), 1.3, 24], [Vector3(2.6, 0, -6.0), 0.8, 9], [Vector3(-10.0, 0, -4.4), 1.0, 14]])
 	_grime(Color(0.03, 0.035, 0.06), 9)
 	_pool(Vector3(3.8, 0, -0.5), 12.0, Color(0.62, 0.74, 1.0, 0.20))
 	_pool(Vector3(-4.4, 0, -0.5), 10.0, Color(0.62, 0.74, 1.0, 0.13))

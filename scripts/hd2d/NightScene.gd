@@ -20,6 +20,7 @@ static func create(from: Vector3, to: Vector3, secs: float, stand: Array) -> Nig
 
 func _ready() -> void:
 	land = Land3D.create("town")
+	land.staged = true
 	add_child(land)
 	land.unveil()
 	var c: Array = get_meta("cam")

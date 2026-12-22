@@ -1,5 +1,5 @@
 class_name BattleStage
-extends BattleFx
+extends BattleAnime
 ## Arena-Aufbau und Ambiente: Hintergrund, Themen-Palette, Wetter, Fackeln,
 ## Schatten/Waffen/Auren an Sprites, Idle-Animationen und -Macken.
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
@@ -88,7 +88,7 @@ func _build_scene() -> void:
 		var hrefl := _attach_cast_shadow(s, foot_h)
 		add_child(s)
 		heroes.append({"data": data, "sprite": s, "home": home, "ult_used": false,
-			"frame": 0, "weapon": null, "anim": "idle", "refl": hrefl})
+			"frame": 0, "anim": "idle", "refl": hrefl})
 
 	# Gegner-Skalierung: Am Anfang sind alle Dungeons gleich schwer — die höheren
 	# Grundwerte der späteren Dungeons werden über ihre `tier`-Stufe aufs
@@ -511,7 +511,6 @@ func _do_idle_antic(u: Dictionary, is_hero: bool) -> void:
 func _hero_antic(h: Dictionary) -> void:
 	var s: Sprite2D = h["sprite"]
 	var base: Vector2 = s.get_meta("base_scale", s.scale)
-	var wp: Sprite2D = h.get("weapon")
 	match randi() % 3:
 		0:  # Gewicht verlagern: sacht hin- und herlehnen und aufrichten.
 			var tw := create_tween()
@@ -523,18 +522,12 @@ func _hero_antic(h: Dictionary) -> void:
 			tw.tween_property(s, "scale", base * Vector2(0.95, 1.06), 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 			tw.tween_property(s, "scale", base * Vector2(1.03, 0.97), 0.16)
 			tw.tween_property(s, "scale", base, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		2:  # Waffe wirbeln (mit Waffe) bzw. Visor-Blitz + Nicken (Rax).
-			if wp != null and is_instance_valid(wp):
-				var rest: float = wp.get_meta("rest", WEAPON_REST)
-				_weapon_trail(wp, 0.36)
-				var tw := wp.create_tween()
-				tw.tween_property(wp, "rotation", rest + TAU, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-				tw.tween_callback(func(): if is_instance_valid(wp): wp.rotation = rest)
-			else:
+		2:  # Finni prüft sein Visier, die anderen nicken.
+			if h["data"]["id"] == "rax":
 				_visor_glint(s)
-				var tw := create_tween()
-				tw.tween_property(s, "rotation", 0.05, 0.16).set_trans(Tween.TRANS_SINE)
-				tw.tween_property(s, "rotation", 0.0, 0.22).set_trans(Tween.TRANS_SINE)
+			var tw := create_tween()
+			tw.tween_property(s, "rotation", 0.05, 0.16).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(s, "rotation", 0.0, 0.22).set_trans(Tween.TRANS_SINE)
 
 ## Kurzer blauer Lichtwisch über Rax' Visor (er hat keine Waffe zum Wirbeln).
 func _visor_glint(s: Sprite2D) -> void:

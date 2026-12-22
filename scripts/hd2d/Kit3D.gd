@@ -7,9 +7,9 @@ extends RefCounted
 const DIR := "res://assets/hd2d/"
 ## Kantenlänge einer Texturkachel in Welteinheiten (eine Figur ist rund 1,7 hoch).
 const SPAN := {"grass": 3.2, "dirt": 3.0, "rock": 3.6, "flagstone": 4.0, "brick": 2.6,
-	"redbrick": 1.9, "plate": 3.4, "wood": 2.2, "slate": 2.0, "marble": 4.4,
+	"redbrick": 1.9, "plate": 3.4, "wood": 2.2, "slate": 2.0, "kawara": 1.6, "marble": 4.4,
 	"plaster": 3.0, "bark": 1.2, "ash": 4.0}
-const ROUGH := {"plate": 0.52, "marble": 0.28, "slate": 0.75, "flagstone": 0.82}
+const ROUGH := {"plate": 0.52, "marble": 0.28, "slate": 0.75, "kawara": 0.55, "flagstone": 0.82}
 
 static var _mats := {}
 
@@ -78,6 +78,22 @@ static func plain(color: Color, glow := 0.0, rough := 0.7, metal := 0.0) -> Stan
 			m.vertex_color_is_srgb = true
 		elif glow <= 0.0:
 			_share(m, plain(Color.WHITE, 0.0, rough, metal), color)
+	return _mats[key]
+
+## Leuchtendes Papier und Glas: alle Farben teilen sich EIN unbeleuchtetes
+## Material, die Farbe steht in den Eckpunkten (siehe _share).
+static func ember(color: Color) -> StandardMaterial3D:
+	var key := "ember_" + color.to_html()
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.9, 1.9, 1.9) if color == Color.WHITE else color
+		_mats[key] = m
+		if color == Color.WHITE:
+			m.vertex_color_use_as_albedo = true
+			m.vertex_color_is_srgb = true
+		else:
+			_share(m, ember(Color.WHITE), color)
 	return _mats[key]
 
 ## Freigestelltes Bild als stehende Karte (Kulissenbild, Requisite, Dunst).
@@ -285,12 +301,17 @@ static var _rune_tex := {}
 static func rune_texture(kind: int) -> Texture2D:
 	kind = kind % 8
 	if not _rune_tex.has(kind):
-		# Zeichen aus Strichen auf einem 5x7-Gitter
+		# Schriftzeichen aus Strichen auf einem 5x7-Gitter:
+		# Feuer, Wasser, Baum, Mond, Berg, Erde, Himmel, Tor
 		var strokes: Array = [
-			[[1, 0, 1, 6], [1, 1, 4, 3], [1, 3, 4, 5]], [[0, 0, 2, 3], [4, 0, 2, 3], [2, 3, 2, 6]],
-			[[2, 0, 2, 6], [0, 2, 4, 4], [0, 4, 4, 2]], [[0, 6, 2, 0], [2, 0, 4, 6], [1, 4, 3, 4]],
-			[[1, 0, 1, 6], [1, 0, 4, 2], [4, 2, 1, 4]], [[0, 1, 4, 1], [4, 1, 0, 5], [0, 5, 4, 5]],
-			[[2, 0, 0, 3], [0, 3, 2, 6], [2, 6, 4, 3], [4, 3, 2, 0]], [[0, 0, 0, 6], [4, 0, 4, 6], [0, 2, 4, 4]],
+			[[2, 0, 2, 3], [2, 3, 0, 6], [2, 3, 4, 6], [0.2, 1.6, 0.7, 2.9], [3.9, 1.4, 3.1, 2.8]],
+			[[2, 0, 2, 6], [2, 6, 1.3, 5.5], [0, 1.8, 1.4, 1.8], [1.4, 1.8, 0, 5], [4, 1.2, 2.3, 2.6], [2.3, 2.4, 4, 5.4]],
+			[[2, 0, 2, 6], [0, 1.7, 4, 1.7], [2, 2, 0, 5], [2, 2, 4, 5]],
+			[[0.9, 0, 3.4, 0], [3.4, 0, 3.4, 6], [0.9, 0, 0.8, 4], [0.8, 4, 0.1, 6], [0.9, 1.9, 3.4, 1.9], [0.9, 3.8, 3.4, 3.8]],
+			[[2, 0.4, 2, 5.6], [0, 2.6, 0, 5.6], [4, 2.6, 4, 5.6], [0, 5.6, 4, 5.6]],
+			[[2, 0.4, 2, 5.7], [0.7, 2.6, 3.3, 2.6], [0, 5.7, 4, 5.7]],
+			[[0.6, 0.5, 3.4, 0.5], [0, 2.6, 4, 2.6], [2, 0.5, 2, 2.8], [2, 2.8, 0, 6], [2, 2.8, 4, 6]],
+			[[0, 0, 0, 6], [4, 0, 4, 6], [0, 0, 1.6, 0], [1.6, 0, 1.6, 2.6], [0, 1.3, 1.6, 1.3], [0, 2.6, 1.6, 2.6], [2.4, 0, 4, 0], [2.4, 0, 2.4, 2.6], [2.4, 1.3, 4, 1.3], [2.4, 2.6, 4, 2.6]],
 		][kind]
 		var img := Image.create(24, 32, false, Image.FORMAT_RGBA8)
 		for y in 32:
@@ -444,6 +465,18 @@ class Builder:
 			st.set_normal(n)
 			st.set_uv(uv[i])
 			st.add_vertex(ps[i])
+
+	## Viereck mit eigenen Texturkoordinaten (gleiche Ecken wie face).
+	func quad(mat: Material, p: Array, uv: Array) -> void:
+		var st := _st(mat)
+		var n: Vector3 = (p[1] - p[0]).cross(p[3] - p[0])
+		if n.length_squared() < 1e-9:
+			n = (p[2] - p[1]).cross(p[3] - p[1])
+		n = n.normalized()
+		for i in [0, 2, 1, 0, 3, 2]:
+			st.set_normal(n)
+			st.set_uv(uv[i])
+			st.add_vertex(p[i])
 
 	## Quader um "at"; basis dreht ihn um seine Mitte.
 	func box(mat: Material, at: Vector3, size: Vector3, basis := Basis.IDENTITY) -> void:

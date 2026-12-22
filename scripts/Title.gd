@@ -66,7 +66,7 @@ func _build_ui() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(shade)
 	_build_logo()
-	_label("Three companions. Four plagues. One valley.", 18, Color(0.70, 0.80, 0.98), 196)
+	_label("Three companions. Four plagues. One valley.", 18, Color(0.98, 0.90, 0.84), 196)
 	# Startmenü
 	for i in MENU_ITEMS.size():
 		var l := _label(MENU_ITEMS[i], 24, Color.WHITE, 286 + i * 40)
@@ -191,7 +191,7 @@ func _label(text: String, size: int, color: Color, y: float) -> Label:
 func _build_logo() -> void:
 	var glow := TextureRect.new()
 	glow.texture = Fx.light_texture()
-	glow.modulate = Color(0.25, 0.55, 1.0, 0.42)
+	glow.modulate = Color(0.95, 0.24, 0.20, 0.34)
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.position = Vector2(-60, 20)
 	glow.size = Vector2(660, 230)
@@ -205,27 +205,49 @@ func _build_logo() -> void:
 	var x := 64.0
 	for c in "LINDENFALL":
 		var slim: bool = c == "I"
-		var l := _label(c, 88, Color(0.90, 0.96, 1.0), 78)
+		var l := _label(c, 88, Color(1.0, 0.96, 0.90), 78)
 		l.position.x = x - (8.0 if slim else 0.0)
 		x += {"I": 30.0, "L": 41.0, "F": 41.0}.get(c, 46.0)
-		l.add_theme_color_override("font_outline_color", Color(0.05, 0.12, 0.30))
+		l.add_theme_color_override("font_outline_color", Color(0.13, 0.03, 0.10))
 		l.add_theme_constant_override("outline_size", 14)
-		l.add_theme_color_override("font_shadow_color", Color(0.30, 0.62, 1.0, 0.45))
+		l.add_theme_color_override("font_shadow_color", Color(0.95, 0.22, 0.16, 0.60))
 		l.add_theme_constant_override("shadow_offset_x", 0)
 		l.add_theme_constant_override("shadow_offset_y", 4)
 	for i in 9:
 		var r := TextureRect.new()
 		r.texture = Kit3D.rune_texture(i)
-		r.modulate = Color(0.45, 0.80, 1.0, 0.9)
+		r.modulate = Color(1.0, 0.42, 0.30, 0.9)
 		r.material = add
 		r.position = Vector2(70 + i * 46, 42)
 		ui.add_child(r)
 		var rt := r.create_tween().set_loops()
 		rt.tween_property(r, "modulate:a", 0.15, 1.1 + i * 0.17).set_trans(Tween.TRANS_SINE)
 		rt.tween_property(r, "modulate:a", 0.9, 1.3 + i * 0.11).set_trans(Tween.TRANS_SINE)
+	# Roter Siegelstempel mit den Zeichen für den Lindenbaum
+	var stamp := Panel.new()
+	var red := StyleBoxFlat.new()
+	red.bg_color = Color(0.80, 0.12, 0.10, 0.94)
+	red.border_color = Color(1.0, 0.86, 0.78, 0.9)
+	red.set_border_width_all(2)
+	red.set_corner_radius_all(5)
+	red.set_expand_margin_all(3)
+	stamp.add_theme_stylebox_override("panel", red)
+	stamp.position = Vector2(x + 16.0, 88)
+	stamp.size = Vector2(40, 82)
+	stamp.pivot_offset = Vector2(20, 41)
+	stamp.rotation = 0.05
+	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(stamp)
+	for k in 2:
+		var sign_ := Label.new()
+		sign_.text = "菩提"[k]
+		sign_.add_theme_font_size_override("font_size", 38)
+		sign_.add_theme_color_override("font_color", Color(1.0, 0.93, 0.86))
+		sign_.position = Vector2(1, -8 + k * 39)
+		stamp.add_child(sign_)
 	var pulse := glow.create_tween().set_loops()
-	pulse.tween_property(glow, "modulate:a", 0.24, 2.4).set_trans(Tween.TRANS_SINE)
-	pulse.tween_property(glow, "modulate:a", 0.42, 2.4).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(glow, "modulate:a", 0.18, 2.4).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(glow, "modulate:a", 0.34, 2.4).set_trans(Tween.TRANS_SINE)
 
 func _redraw_menu() -> void:
 	for i in menu_labels.size():
@@ -234,7 +256,7 @@ func _redraw_menu() -> void:
 		l.position.x = 312.0 if TouchControls.on_screen(get_tree()) else 64.0   # neben das Steuerkreuz
 		l.text = ("> " if selected else "") + MENU_ITEMS[i]
 		l.add_theme_color_override("font_color",
-			Color(0.72, 0.92, 1.0) if selected else Color(0.66, 0.70, 0.84))
+			Color(1.0, 0.80, 0.56) if selected else Color(0.72, 0.70, 0.82))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _locked:

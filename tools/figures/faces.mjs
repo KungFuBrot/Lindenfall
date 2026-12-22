@@ -1,19 +1,20 @@
-// Große Brustbilder für Gespräche: dieselben Körper, nah gezeichnet.
-import { Body, V } from './engine.mjs';
+// Große Brustbilder für Gespräche und Augenstreifen für Spezialattacken:
+// dieselben Körper, nah gezeichnet. Im Spiel doppelt so groß dargestellt.
+import { Body } from './engine.mjs';
 import { REST } from './rig.mjs';
 import { portrait as person } from './people.mjs';
 import { portrait as monster } from './monsters.mjs';
-const W = 150, H = 165;   // im Spiel doppelt so groß: dasselbe Korn wie ein Pixelbild
 // Zoom, Bildpunkt der Kopfmitte, Drehung
 const VIEW = {
-  serena: [5.2, 160, 150, 0.52], milo: [4.4, 156, 190, 0.50], rax: [5.0, 150, 150, 0.50], npc_elder: [5.0, 150, 140, 0.45], npc_kid: [5.4, 150, 160, 0.40], npc_shop: [5.2, 150, 150, 0.45],
-  boss: [2.5, 150, 170, 0.45], boss2: [2.9, 150, 160, 0.42], boss3: [2.6, 150, 150, 0.40], boss4: [3.1, 150, 175, 0.36],
+  serena: [2.7, 80, 78, 0.50], milo: [2.3, 78, 98, 0.46], rax: [2.5, 75, 84, 0.48], npc_elder: [2.6, 75, 74, 0.42], npc_kid: [2.8, 75, 84, 0.36], npc_shop: [2.6, 75, 80, 0.42],
+  boss: [1.4, 75, 92, 0.45], boss2: [1.75, 75, 88, 0.40], boss3: [1.6, 75, 92, 0.34], boss4: [1.85, 75, 92, 0.30],
 };
-export const jobs = () => Object.keys(VIEW).map(id => ({ id: 'face', anim: id, n: 1, w: W, h: H, rows: 1 }));
-export function frame(_, id) {
-  const [z2, x2, y2, yaw] = VIEW[id], zoom = z2 / 2, cx = x2 / 2, cy = y2 / 2; const b = new Body(); const [head, rim] = (id.startsWith('boss') ? monster : person)(b, id, { ...REST, t: 0.1 });
-  // Lage der Kopfmitte im gedrehten, gekippten Bild
-  const c = Math.cos(yaw), s = Math.sin(yaw), x = head[0] * c + head[2] * s, z = -head[0] * s + head[2] * c, pitch = 0.06;
-  const y = head[1] * Math.cos(pitch) - z * Math.sin(pitch); b.marks = {};
-  return [b, { w: W, h: H, ox: cx - x * zoom, oy: cy + y * zoom, yaw, pitch, rim, zoom }];
+const CUT = { serena: 5.6, milo: 5.2, rax: 5.6, boss: 3.5, boss2: 3.9, boss3: 3.6, boss4: 4.3 };   // Augenstreifen
+const W = 150, H = 165, CW = 300, CH = 76;
+export const jobs = () => [...Object.keys(VIEW).map(id => ({ id: 'face', anim: id, n: 1, w: W, h: H, rows: 1 })), ...Object.keys(CUT).map(id => ({ id: 'cut', anim: id, n: 1, w: CW, h: CH, rows: 1 }))];
+export function frame(kind, id) {
+  const cut = kind === 'cut', [z, x0, y0, turn] = VIEW[id], zoom = cut ? CUT[id] : z, cx = cut ? CW * 0.56 : x0, cy = cut ? CH * 0.44 : y0, yaw = cut ? 0.30 : turn;
+  const b = new Body(); const [head, rim] = (id.startsWith('boss') ? monster : person)(b, id, { ...REST, t: 0.1, wind: cut ? 14 : 3, mouth: 0, eye: 1 }, cut);
+  const c = Math.cos(yaw), s = Math.sin(yaw), x = head[0] * c + head[2] * s, d = -head[0] * s + head[2] * c, pitch = 0.05, y = head[1] * Math.cos(pitch) - d * Math.sin(pitch); b.marks = {};
+  return [b, { w: cut ? CW : W, h: cut ? CH : H, ox: cx - x * zoom, oy: cy + y * zoom, yaw, pitch, rim, zoom }];
 }

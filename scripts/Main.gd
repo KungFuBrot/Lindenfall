@@ -34,7 +34,11 @@ func _ready() -> void:
 	if OS.get_environment("SPELLSHOT") != "" or OS.get_environment("MENUSHOT") != "":
 		goto_map("town", "start")
 		await get_tree().create_timer(0.5).timeout
-		start_battle(["schlammschleim", "qualmgeist", "muellgnom"], "dungeon", Vector2i(4, 10))
+		# env FOES=hetzer,wutgeist wählt andere Übungsgegner, FOEMAP die Arena.
+		var foes := OS.get_environment("FOES")
+		var fmap := OS.get_environment("FOEMAP")
+		start_battle(Array(foes.split(",")) if foes != "" else ["schlammschleim", "qualmgeist", "muellgnom"],
+			fmap if fmap != "" else "dungeon", Vector2i(4, 10))
 	elif OS.get_environment("BOSSSHOT") != "":
 		# Boss-Showcase: env BOSSKEY wählt boss/boss2/boss3 (Standard: boss).
 		goto_map("town", "start")

@@ -205,8 +205,19 @@ const S = {
     let c = col(rgb(0x4b4f5a), rgb(0x9599a3), clamp(0.45 + n * 0.6 + (id - 0.5) * 0.4));
     return [...mul(c, 0.5 + 0.5 * g), g * 0.55 + (id - 0.5) * 0.25 + n * 0.15];
   },
+  // Dachziegel: senkrechte Rundziegel, dazwischen flache Bahnen in Lagen
+  kawara(u, v) {
+    const n = 8, x = u * n, i = Math.floor(x), f = x - i - 0.5, rows = 8, y = v * rows, j = Math.floor(y), g = y - j;
+    const round = Math.abs(f) < 0.22, dome = round ? Math.sqrt(1 - (f / 0.22) ** 2) : 0;
+    const lap = clamp(g * 1.15), cup = round ? 0 : (Math.abs(f) - 0.22) / 0.28;
+    const tone = 0.82 + h2(mod(i, n), mod(j, rows), round ? 21 : 22) * 0.26, stain = fbm(u, v, 5, 23, 4);
+    let c = col(rgb(0x59616b), rgb(0xa9b2ba), clamp(0.25 + dome * 0.55 + lap * 0.22 - (round ? 0 : 0.18)));
+    c = col(c, rgb(0x5d6a4c), clamp(stain * 1.2 - 0.12) * 0.5);
+    const edge = g > 0.93 ? 0.55 : 1;
+    return [...mul(c, tone * edge), 0.25 + dome * 0.55 + lap * 0.18 - (round ? 0 : cup * 0.10)];
+  },
 };
-const BUMP = { grass: 2.2, dirt: 3.2, rock: 6, flagstone: 3.4, brick: 4.2, redbrick: 2.4, plate: 2.6, wood: 2.4, slate: 3.4, marble: 0.8, plaster: 1.6, bark: 4, ash: 4 };
+const BUMP = { grass: 2.2, dirt: 3.2, rock: 6, flagstone: 3.4, brick: 4.2, redbrick: 2.4, plate: 2.6, wood: 2.4, slate: 3.4, kawara: 5, marble: 0.8, plaster: 1.6, bark: 4, ash: 4 };
 
 function surface(name, N = 512) {
   const f = S[name], c = new Float32Array(N * N * 3), h = new Float32Array(N * N);
@@ -302,6 +313,49 @@ const C = {
       for (let k = 0; k < 6; k++) leaf(dot, x, h - 1 - H, k * 1.047 + r(), 7, 2.6, [0.86, 0.86, 0.9], [1, 1, 1]);
       for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (a * a + b * b < 5) dot(x + a, h - 1 - H + b, rgb(0xe0b040));
     }
+  }),
+  // Rote Spinnenlilie: die Blume der Totenwelt
+  lily: () => card("lily", 128, 128, (dot, w, h) => {
+    const r = rnd(11);
+    for (const [cx, H, s] of [[44, 78, 1], [86, 92, 0.86]]) {
+      const y0 = h - 1 - H;
+      for (let t = 0; t < 1; t += 0.006) for (let k = -1; k <= 1; k++) dot(64 + (cx - 64) * t + k, h - 1 - H * t, col(rgb(0x2c4a26), rgb(0x5c7c3c), t));
+      // Staubfäden: lang, dünn, nach oben gebogen
+      for (let i = 0; i < 16; i++) {
+        const a = Math.PI * (i / 15) * 1.24 - 0.38, L = 30 * s * (0.85 + r() * 0.3);
+        for (let t = 0; t < 1; t += 0.02) dot(cx + Math.cos(a) * L * t, y0 - Math.sin(a) * L * t * 0.75 - t * t * 11 * s, col(rgb(0xb81818), rgb(0xff8a70), t), 0.9);
+        const ex = cx + Math.cos(a) * L, ey = y0 - Math.sin(a) * L * 0.75 - 11 * s; for (let k = 0; k < 4; k++) dot(ex + (k & 1), ey + (k >> 1), rgb(0xffd080));
+      }
+      // Blütenblätter: schmal, zurückgerollt
+      for (let i = 0; i < 11; i++) {
+        const a = Math.PI * 2 * i / 11 + r() * 0.3, L = 20 * s;
+        for (let t = 0; t < 1; t += 0.02) {
+          const wd = 2.5 * s * Math.sin(Math.PI * Math.min(1, t + 0.12)), x = cx + Math.cos(a) * L * Math.sin(t * 2.2), y = y0 - Math.sin(a) * L * 0.62 * Math.sin(t * 2.2) + t * t * 7 * s;
+          for (let k = -wd; k <= wd; k += 0.6) dot(x - Math.sin(a) * k, y - Math.cos(a) * k * 0.7, mul(col(rgb(0x9c0f18), rgb(0xf23a34), t * 0.7 + (k > 0 ? 0.25 : 0)), 1));
+        }
+      }
+    }
+  }),
+  // Spinnennetz: Speichen und durchhängende Fäden, unregelmäßig
+  web: () => card("web", 256, 256, (dot, w, h) => {
+    const r = rnd(17), n = 13, ang = [], c = w / 2; for (let i = 0; i < n; i++) ang.push(Math.PI * 2 * (i + (r() - 0.5) * 0.5) / n);
+    const line = (x0, y0, x1, y1, a, sag = 0) => { const L = Math.hypot(x1 - x0, y1 - y0); for (let t = 0; t <= 1; t += 0.5 / Math.max(L, 1)) { const s = 1 - sag * 4 * t * (1 - t), x = c + (x0 + (x1 - x0) * t) * s, y = c + (y0 + (y1 - y0) * t) * s; dot(x, y, [1, 1, 1], a); } };
+    for (const a of ang) line(0, 0, Math.cos(a) * 124, Math.sin(a) * 124, 0.75);
+    for (let k = 1; k < 12; k++) for (let i = 0; i < n; i++) {
+      if (k > 6 && r() < 0.24) continue; const a = ang[i], b = ang[(i + 1) % n], R = 5 + k * k * 0.42 + k * 5.2; if (R > 122) continue;
+      const R2 = R + (r() - 0.5) * 3; line(Math.cos(a) * R, Math.sin(a) * R, Math.cos(b) * R2, Math.sin(b) * R2, 0.62, 0.13);
+      if (r() < 0.3) for (let q = 0; q < 9; q++) dot(c + Math.cos(a) * R + q % 3 - 1, c + Math.sin(a) * R + (q / 3 | 0) - 1, [1, 1, 1], 0.9);
+    }
+  }),
+  // Zauberzettel: gelbliches Papier, rote Zeichen, schwarzer Stempelrand
+  charm: () => card("charm", 64, 152, (dot, w, h) => {
+    const r = rnd(23), red = rgb(0xb01818), ink = rgb(0x1c1418);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (y > h - 5 - ((x * 7) % 5) * (x % 11 < 4 ? 1.4 : 0.3)) continue; dot(x, y, mul(col(rgb(0xe8dcb0), rgb(0xc9b27c), clamp(y / h * 0.8 + r() * 0.12)), 1)); }
+    const st = (x0, y0, x1, y1, wd, c) => { for (let t = 0; t <= 1; t += 0.01) { const q = wd * (0.7 + 0.5 * Math.sin(t * 3)); for (let a = -q; a <= q; a += 0.7) for (let b = -q; b <= q; b += 0.7) if (a * a + b * b <= q * q) dot(x0 + (x1 - x0) * t + a, y0 + (y1 - y0) * t + b, c); } };
+    st(5, 5, 59, 5, 1, red); st(5, 5, 5, 138, 1, red); st(59, 5, 59, 138, 1, red);
+    st(16, 20, 48, 18, 2.6, ink); st(32, 10, 31, 34, 2.8, ink); st(30, 28, 15, 44, 2.4, ink); st(33, 28, 50, 43, 2.8, ink);
+    st(18, 54, 46, 53, 2.2, red); st(18, 54, 18, 76, 2.2, red); st(46, 53, 46, 76, 2.2, red); st(18, 65, 46, 64, 1.8, red); st(18, 76, 46, 76, 2.2, red);
+    st(32, 84, 32, 126, 2.8, ink); st(16, 96, 48, 94, 2.4, ink); st(20, 112, 44, 111, 2.2, ink); st(14, 127, 50, 126, 2.6, ink);
   }),
 };
 

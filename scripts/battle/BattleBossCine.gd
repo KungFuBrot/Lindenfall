@@ -3,14 +3,35 @@ extends BattleUi
 ## Boss-Inszenierung: Auftritt und Reveal, Wut-Phase, Phasenwechsel der Stille,
 ## dramatischer Boss-Tod.
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## BattleBase > BattleFx > BattleAnime > BattleStage > BattleUi > BattleBossCine >
+## BattleDamage > BattleHeroActions > BattleRaxActions > BattleSummons >
+## BattleEnemyActions > Battle
+
+## Schriftzeichen je Thema: Auftritt (Dämon, Fuchs, Oni, Spinne) und Wut.
+const BOSS_SIGN := {"toxic": "鬼", "gold": "狐", "hate": "憎", "void": "蜘"}
+const RAGE_SIGN := {"toxic": "怒", "gold": "欲", "hate": "怒", "void": "無"}
+
+## Gebrüll: Luft holen, Kopf in den Nacken, Schrei mit Druckwellen, zurück.
+func _boss_roar(e: Dictionary, color: Color) -> void:
+	await _clip(e, "roar", 0, 4, 0.40)
+	AudioManager.play_sfx("roar")
+	_shake_camera(2.4)
+	var lines := _focus_lines((e["sprite"] as Sprite2D).position + Vector2(0, -50), color)
+	for i in 3:
+		_shockring((e["sprite"] as Sprite2D).position + Vector2(0, -40), i * 0.10)
+	await _clip(e, "roar", 4, 7, 0.36)
+	await _wait(0.34)
+	_fade_out(lines)
+	await _clip(e, "roar", 7, 9, 0.20)
+	_rest(e)
 
 ## Phasenwechsel von „Die Stille" (statt Wut): die Leere verdichtet sich, das
 ## Licht wird fahler, die Augen erlöschen zu kaltem Weiß. Der Angriff steigt.
 func _boss4_phase(e: Dictionary) -> void:
 	AudioManager.play_sfx("ult_charge")
 	_say("%s simply stops being — the void around it devours the light." % e["name"])
+	await _cut_in(e["id"], "Nothing remains", RAGE_SIGN["void"], Color(0.70, 0.66, 1.0), true)
+	_boss_roar(e, Color(0.80, 0.80, 1.0, 0.5))
 	var es: Sprite2D = e["sprite"]
 	_flash_screen(Color(0.85, 0.88, 0.96, 0.4))
 	_shake_camera(1.8)
@@ -77,8 +98,9 @@ func _boss_enrage(e: Dictionary) -> void:
 	_say("%s flies into a rage!" % e["name"])
 	var es: Sprite2D = e["sprite"]
 	var st := _style()
+	_cam_to(es.position + Vector2(30, 0), 1.22, 0.4)
+	await _cut_in(e["id"], "Enraged", RAGE_SIGN.get(boss_def.get("theme", "toxic"), "怒"), st["bar"], true)
 	_flash_screen(st["flash"])
-	_shake_camera(2.2)
 	var rage_col: Color = st["rage"]
 	# Bleibende Wut-Tönung: abgeschwächte Wutfarbe Richtung Weiß.
 	var tint: Color = rage_col.lerp(Color.WHITE, 0.6)
@@ -94,8 +116,11 @@ func _boss_enrage(e: Dictionary) -> void:
 		et.tween_property(ey, "modulate:a", 1.0, 0.3)
 		et.parallel().tween_property(ey, "scale", Vector2(2.0, 1.0), 0.3)
 	_burst(es.position, st["burst"], 22, 190)
-	AudioManager.play_sfx("roar")
-	await get_tree().create_timer(1.0).timeout
+	_aura(e, rage_col, 2.4)
+	_stamp(RAGE_SIGN.get(boss_def.get("theme", "toxic"), "怒"), es.position + Vector2(150, -70), rage_col, 170, 0.6)
+	_ground_crack(_feet(e), 150.0, rage_col)
+	await _boss_roar(e, Color(rage_col, 0.6))
+	_cam_home()
 	# Der Monopolfürst kauft sich in der Not frei: ein Goldschild, das erst
 	# abgetragen werden muss.
 	if boss_def.get("theme", "") == "gold":
@@ -106,34 +131,66 @@ func _boss_enrage(e: Dictionary) -> void:
 		_refresh_boss_note(e)
 		await get_tree().create_timer(1.0).timeout
 
-## Inszenierter Boss-Tod: Zeitlupe, Explosionskette, weißer Blitz, Zerfall.
+## Inszenierter Boss-Tod: Impact-Bild, Lichtrisse im Körper, der Boss bricht in
+## die Knie, dann zerfällt er zu Glut und Seelenlichtern.
 func _boss_death(e: Dictionary) -> void:
 	var s: Sprite2D = e["sprite"]
+	var st := _style()
+	var glow: Color = st["bar"]
 	_say("%s collapses!" % e["name"])
+	_cam_to(s.position, 1.30, 0.5)
+	await _impact_frame(glow.lerp(Color.WHITE, 0.6), 0.09)
 	await _hitstop(0.25)
 	AudioManager.play_sfx("roar")
-	# Explosionskette über den ganzen Körper
+	_clip(e, "hit", 0, 3, 0.30)
+	# Risse aus Licht, jeder ein Schlag
 	for i in 6:
-		var off := Vector2(randf_range(-70, 70), randf_range(-100, 100))
-		_explosion(s.position + off)
+		var at := s.position + Vector2(randf_range(-56, 56), randf_range(-90, 70))
+		var along := Vector2.from_angle(randf_range(-1.2, 1.2)) * randf_range(80, 130)
+		_cut_line(at - along, at + along, Color(1.0, 0.96, 0.9))
+		_spark_fan(at, Vector2.from_angle(randf() * TAU), glow, 9)
+		if i % 2:
+			_explosion(at)
 		AudioManager.play_sfx("boom")
 		_shake_camera(1.6)
-		await get_tree().create_timer(0.18).timeout
+		await _wait(0.17)
+	# Er sinkt in die Knie …
+	AudioManager.play_sfx("stomp")
+	await _clip(e, "down", 0, 7, 0.75)
+	await _wait(0.25)
+	# … und das Licht holt ihn.
 	_flash_screen(Color(1, 1, 1, 0.85))
 	AudioManager.play_sfx("bigboom")
 	_shake_camera(2.5)
-	_burst(s.position, Color(1.0, 0.3, 0.1), 30, 260)
-	_burst(s.position, Color(0.95, 0.9, 0.8), 24, 200)
+	_stamp("滅", s.position + Vector2(0, -20), glow.lerp(Color.WHITE, 0.35), 240, 0.7)
+	_shockring(s.position, 0.0)
+	_burst(s.position, glow, 30, 260)
+	_petals(s.position + Vector2(0, 40), glow.lerp(Color.WHITE, 0.25), 40)
+	# Seelenlichter steigen auf: die Verschlungenen kommen frei.
+	for i in 14:
+		var w := Sprite2D.new()
+		w.texture = Fx.light_texture()
+		w.material = _additive()
+		w.modulate = Color(0.75, 0.92, 1.0, 0.0)
+		w.scale = Vector2(0.10, 0.16) * randf_range(0.8, 1.6)
+		w.position = s.position + Vector2(randf_range(-70, 70), randf_range(-30, 90))
+		w.z_index = 7
+		add_child(w)
+		var up := w.create_tween()
+		up.tween_interval(i * 0.06)
+		up.tween_property(w, "modulate:a", 0.95, 0.2)
+		up.parallel().tween_property(w, "position", w.position + Vector2(randf_range(-60, 60), -randf_range(190, 330)), 1.7).set_trans(Tween.TRANS_SINE)
+		up.parallel().tween_property(w, "modulate:a", 0.0, 0.7).set_delay(1.0)
+		up.tween_callback(w.queue_free)
 	var tw := create_tween()
 	tw.tween_property(s, "modulate", Color(2.0, 2.0, 2.0, 0.0), 1.1)
-	tw.parallel().tween_property(s, "position:y", s.position.y + 60.0, 1.1) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await tw.finished
 	s.visible = false
+	_cam_home(0.6)
 	if boss_bar_holder != null:
 		var bt := boss_bar_holder.create_tween()
 		bt.tween_property(boss_bar_holder, "modulate:a", 0.0, 0.5)
-	await get_tree().create_timer(0.4).timeout
+	await _wait(0.7)
 
 ## Boss-Auftritt: Kino-Balken, Stampfen, Brüllen, Namensbanner, HP-Leiste.
 func _boss_entrance() -> void:
@@ -171,31 +228,13 @@ func _boss_entrance() -> void:
 		band.say(line[0], line[1], DialogBand.NAMES.get(line[0], ""), not foe)
 		await get_tree().create_timer(2.6).timeout
 	band.queue_free()
-	AudioManager.play_sfx("roar")
-	_shake_camera(2.4)
-	_punch_zoom(0.14, Vector2(230, 240))
+	# Kampfruf: Gebrüll, dann Augen und Name im schrägen Band.
+	_cam_to(Vector2(240, 220), 1.28, 0.5)
 	_flash_screen(st["flash"])
-	var banner := Label.new()
-	banner.text = "☠  %s  ☠" % boss_def["name"].to_upper()
-	banner.add_theme_font_size_override("font_size", 48)
-	banner.add_theme_color_override("font_color", st["banner"])
-	banner.add_theme_color_override("font_outline_color", st["banner_outline"])
-	banner.add_theme_constant_override("outline_size", 12)
-	banner.custom_minimum_size = Vector2(960, 0)
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.position = Vector2(0, 150)
-	banner.pivot_offset = Vector2(480, 30)
-	banner.modulate.a = 0.0
-	banner.scale = Vector2(2.6, 2.6)
-	ui_layer.add_child(banner)
-	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
-	tw.parallel().tween_property(banner, "scale", Vector2.ONE, 0.35) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.2)
-	tw.tween_property(banner, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(banner.queue_free)
-	await get_tree().create_timer(1.2).timeout
+	_stamp(BOSS_SIGN.get(boss_def.get("theme", "toxic"), "鬼"), Vector2(430, 190), st["banner"], 190, 0.7)
+	await _boss_roar(boss_e, Color(st["banner"], 0.55))
+	await _cut_in(boss_e["id"], boss_def["name"], BOSS_SIGN.get(boss_def.get("theme", "toxic"), "鬼"), st["bar"], true)
+	_cam_home()
 	# Balken raus, Boss-HP-Leiste rein
 	var out := create_tween().set_parallel(true)
 	out.tween_property(bar_top, "position:y", -46.0, 0.3)

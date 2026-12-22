@@ -32,9 +32,8 @@ func _summon_portal(pos: Vector2, color: Color) -> void:
 
 ## Taktet eine Beschwörung durch eine Haltung (ersetzt die laufende).
 func _summon_anim(s: Sprite2D, id: String, anim: String, step: float) -> void:
-	var old: Tween = s.get_meta("anim", null)
-	if old != null:
-		old.kill()
+	if s.has_meta("anim"):
+		(s.get_meta("anim") as Tween).kill()
 	var n := Figures.frames(id, anim)
 	var tw := s.create_tween().set_loops()
 	tw.tween_method(func(f: float): s.texture = Figures.picture(id, anim, int(f)), 0.0, n - 0.01, step * n)
@@ -90,14 +89,10 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 		(h["bob"] as Tween).kill()
 	var dim := _dim_world(0.65)
 	AudioManager.play_sfx("ult_charge")
-	_cast_circle(s.position + Vector2(0, 40), org)
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.8, 0.3))
-	_anim_cast(s)
-	# Volles Zauberritual statt bloßem Aufsteigen (siehe _cast_ritual).
 	var ritual := await _cast_ritual(h, Color(1.0, 0.62, 0.25))
-	await get_tree().create_timer(0.8).timeout
+	_loop(h, "chant", 10.0)
+	await _cut_in("milo", "Ifrit", "炎", org)
 	_say("")
-	_ult_banner("◈ IFRIT ◈", org)
 	var gate := Vector2(455, 372)
 	_punch_zoom(0.10, gate + Vector2(0, -110))
 	_summon_portal(gate, org)
@@ -272,14 +267,10 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 		(h["bob"] as Tween).kill()
 	var dim := _dim_world(0.6)
 	AudioManager.play_sfx("ult_charge")
-	_cast_circle(s.position + Vector2(0, 40), blue)
-	_cast_circle(s.position + Vector2(0, 40), Color(0.7, 0.95, 1.0))
-	_anim_cast(s)
-	# Volles Zauberritual statt bloßem Aufsteigen (siehe _cast_ritual).
 	var ritual := await _cast_ritual(h, Color(0.55, 0.90, 1.0))
-	await get_tree().create_timer(0.8).timeout
+	_loop(h, "chant", 10.0)
+	await _cut_in("milo", "Leviathan", "龍", blue)
 	_say("")
-	_ult_banner("◈ LEVIATHAN ◈", blue)
 	_punch_zoom(0.08, Vector2(400, 330))
 	# Die Arena läuft mit Wasser voll (echter Shimmer-Shader)
 	var water := Polygon2D.new()
@@ -437,14 +428,10 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 		(h["bob"] as Tween).kill()
 	var dim := _dim_world(0.66)
 	AudioManager.play_sfx("ult_charge")
-	_cast_circle(s.position + Vector2(0, 40), gold)
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.9, 0.6))
-	_anim_cast(s)
-	# Volles Zauberritual statt bloßem Aufsteigen (siehe _cast_ritual).
 	var ritual := await _cast_ritual(h, Color(1.0, 0.88, 0.55))
-	await get_tree().create_timer(0.8).timeout
+	_loop(h, "chant", 10.0)
+	await _cut_in("milo", "Bahamut", "王", gold)
 	_say("")
-	_ult_banner("◈ BAHAMUT ◈", gold)
 	_punch_zoom(0.08, Vector2(360, 300))
 	# Drache fährt aus einem Portal hoch über dem Gegnerfeld herein.
 	var origin := Vector2(250, -200)

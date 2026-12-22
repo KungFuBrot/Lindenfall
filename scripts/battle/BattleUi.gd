@@ -42,6 +42,7 @@ func _build_ui() -> void:
 	party_panel.add_theme_stylebox_override("panel", Fx.panel_style(0.72, 10))
 	layer.add_child(party_panel)
 	command_panels = [menu_panel, party_panel]
+	menu_panel.modulate.a = 0.0
 	# Menü in einem ScrollContainer: bei vielen Einträgen (z. B. Milos volle
 	# Fähigkeitenliste) rollt der Ausschnitt mit, damit die Auswahl immer
 	# sichtbar bleibt statt unten aus dem Panel zu laufen.
@@ -71,8 +72,8 @@ func _build_ui() -> void:
 		# Kampf nach links.
 		var pf := PanelContainer.new()
 		var pstyle := StyleBoxFlat.new()
-		pstyle.bg_color = Color(0.16, 0.26, 0.42, 0.75)
-		pstyle.border_color = Color(0.62, 0.78, 1.0, 0.6)
+		pstyle.bg_color = Color(0.22, 0.17, 0.34, 0.80)
+		pstyle.border_color = Color(0.90, 0.74, 0.46, 0.7)
 		pstyle.set_border_width_all(1)
 		pstyle.set_corner_radius_all(2)
 		pstyle.set_content_margin_all(2)
@@ -387,24 +388,16 @@ func _ready_pose(h: Dictionary, on: bool) -> void:
 		return
 	var s: Sprite2D = h["sprite"]
 	var base: Vector2 = s.get_meta("base_scale", s.scale)
-	var wp: Sprite2D = h.get("weapon")
 	var tw := create_tween()
 	if on:
 		tw.tween_property(s, "position:x", h["home"].x - 18.0, 0.22) \
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(s, "scale", base * Vector2(1.05, 1.05), 0.22) \
 			.set_trans(Tween.TRANS_SINE)
-		if wp != null and is_instance_valid(wp):
-			var rest: float = wp.get_meta("rest", WEAPON_REST)
-			wp.create_tween().tween_property(wp, "rotation", rest - 0.55, 0.22) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		tw.tween_property(s, "position:x", h["home"].x, 0.2) \
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.parallel().tween_property(s, "scale", base, 0.2).set_trans(Tween.TRANS_SINE)
-		if wp != null and is_instance_valid(wp):
-			var rest: float = wp.get_meta("rest", WEAPON_REST)
-			wp.create_tween().tween_property(wp, "rotation", rest, 0.2).set_trans(Tween.TRANS_SINE)
 
 ## Baut die Menü-Zeilen EINMAL beim Öffnen auf. (Bei jeder Navigation nur den
 ## Highlight ändern statt alles neu zu erzeugen — sonst geraten Layout und
@@ -421,6 +414,7 @@ func _build_menu_rows() -> void:
 		l.add_theme_constant_override("line_spacing", 0)
 		menu_box.add_child(l)
 		menu_rows.append(l)
+	_show_menu_panel(true)
 
 ## Aktualisiert nur Text/Farbe je Zeile (das Scrollen erledigen die Aufrufer).
 func _refresh_menu_highlight() -> void:
@@ -459,6 +453,19 @@ func _clear_menu() -> void:
 		c.queue_free()
 	menu_rows = []
 	cursor.visible = false
+	_show_menu_panel(false)
+
+## Das Menüfeld ist nur da, solange etwas zu wählen ist: während der Angriffe
+## gehört die Fläche der Bühne.
+func _show_menu_panel(on: bool) -> void:
+	var p: Control = command_panels[0]
+	if on:
+		p.modulate.a = 1.0
+		return
+	# Erst im nächsten Bild prüfen: beim Wechsel zwischen zwei Menüs nicht blinken.
+	await get_tree().process_frame
+	if menu_rows.is_empty() and p.modulate.a > 0.9:
+		p.create_tween().tween_property(p, "modulate:a", 0.0, 0.14)
 
 func _pick_enemy() -> int:
 	var alive := []

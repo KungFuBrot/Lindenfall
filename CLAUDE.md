@@ -15,7 +15,8 @@ eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
   Credits-Bildschirm (`Title.gd`); bei CC-BY-SA jede*n Autor*in namentlich.
 - ACHTUNG Grafikstil: Stil-Umbauten nur nach In-Game-Mock und Freigabe
   (mehrere Anläufe wurden abgelehnt, siehe `docs/ki-grafikstil-plan.md`).
-  Gewünschte Richtung seit 2026-12: düster, magisch, mystisch. Große Umbauten
+  Gewünschte Richtung seit 2026-12: düster, magisch, mystisch, dazu Anime mit
+  asiatischen Gruselelementen (Yokai, Torii, Zauberzettel, Spinnenlilien). Große Umbauten
   zuerst als Vorher/Nachher-Bilder zeigen (`SHOT` + `tools/compare_shots.gd`).
 
 ## Dateikarte — gezielt lesen statt alles laden
@@ -43,17 +44,35 @@ selbst oder ihren Vorfahren (weiter oben) aufrufen**, nie nach unten:
 |---|---|---|
 | 1 | `BattleBase` | Zustand, Konstanten, `_say`, Kleinst-Helfer |
 | 2 | `BattleFx` | Generische Effekte: Partikel, Beben, Hit-Stop, Kamera, `_sprint`, Banner |
-| 3 | `BattleStage` | Arena-Aufbau, Ambiente, Idle-Animationen |
-| 4 | `BattleUi` | Party-/Bossleiste, Menüs, Zielwahl, Input |
-| 5 | `BattleBossCine` | Boss-Auftritt, Wut-Phase, Boss-Tod |
-| 6 | `BattleDamage` | `_damage_hero` / `_damage_enemy` |
-| 7 | `BattleHeroActions` | Helen- & Janosch-Skills |
-| 8 | `BattleRaxActions` | Wally: MG, Laser, Raketen, Nuke, Orbital |
-| 9 | `BattleSummons` | Ifrit, Leviathan, Bahamut |
-| 10 | `BattleEnemyActions` | Gegnerzüge, Boss-AoE/-Ultimates |
-| 11 | `Battle` | `_ready`, Rundenschleife, Fähigkeiten-Menü, Sieg/Niederlage, Showcases |
+| 3 | `BattleAnime` | Bausteine der Angriffe: Bildphasen, Augen-Einblendung, Fokuslinien, Impact-Bild, Schriftzeichen, Schnitte, Geschosse |
+| 4 | `BattleStage` | Arena-Aufbau, Ambiente, Idle-Animationen |
+| 5 | `BattleUi` | Party-/Bossleiste, Menüs, Zielwahl, Input |
+| 6 | `BattleBossCine` | Boss-Auftritt, Gebrüll, Wut-Phase, Boss-Tod |
+| 7 | `BattleDamage` | `_damage_hero` / `_damage_enemy` |
+| 8 | `BattleHeroActions` | Helen- & Janosch-Skills |
+| 9 | `BattleRaxActions` | Finni: MG, Laser, Raketen, Nuke, Plasmalanze, Orbital |
+| 10 | `BattleSummons` | Ifrit, Leviathan, Bahamut |
+| 11 | `BattleEnemyActions` | Gegnerzüge, Boss-AoE/-Ultimates |
+| 12 | `Battle` | `_ready`, Rundenschleife, Fähigkeiten-Menü, Sieg/Niederlage, Filmaufnahmen |
 
-Neue geteilte Helfer gehören nach `BattleFx` (visuell) bzw. `BattleBase` (Zustand).
+Neue geteilte Helfer gehören nach `BattleFx`/`BattleAnime` (visuell) bzw. `BattleBase` (Zustand).
+
+### Aufbau eines Angriffs
+
+Jede Aktion folgt derselben Logik: ansetzen → ausholen → treffen → nachschwingen
+→ zurückkehren. Die Phase kommt aus dem Blatt, der Weg aus der Bewegung:
+
+- `_clip(figur, blatt, von, bis, dauer)` spielt einen Bildbereich und bleibt auf
+  dem letzten Bild stehen, `_loop` hält eine Schleife, `_rest` gibt an den
+  Leerlauf zurück. Treffer, Ton und Beben gehören auf das Trefferbild.
+- `_anchor(figur)` ist die echte Klingenspitze, Mündung oder Hand im gezeigten
+  Bild, `_feet` die Fußlinie: Geschosse und Strahlen immer dort beginnen lassen.
+- Gegnerblätter: attack 0–3 heben, 4–5 ausgeholt, 6 Treffer, 7–8 nachschwingen,
+  9–11 zurück; special 0–6 sammeln, 7 entladen, 9–11 zurück.
+- Finnis Waffen haben je `_on`, `_fire`/`_charge`, `_off`.
+- `_cut_in` (Augenband) nur für große Angriffe. Schriftzeichen (`_stamp`) sind
+  Bildschmuck hinter den Figuren, nie Spieltext.
+- Im Bot-Lauf (`auto_mode`) entfallen Einblendungen und Impact-Bilder.
 
 ### Figuren im Kampf
 
@@ -61,7 +80,7 @@ Neue geteilte Helfer gehören nach `BattleFx` (visuell) bzw. `BattleBase` (Zusta
   Trefferblitz (`_unit_flash`), Kantenlicht in der Arenafarbe, Zielumriss
   (`_set_outline`), Atmen für Gegner mit nur einem Bild. Beim Tod ersetzt der
   Dissolve-Shader das Material.
-- `_pose` / `_epose` spielen Schlag-, Zauber-, Treffer- und Angriffsposen
+- `_pose` / `_epose` spielen Treffer-, Block- und Jubelposen
   EINMAL von vorn durch (`POSE_ONCE`, `lock`); der Leerlauf-Ticker hält sich
   solange heraus. Schleifenposen (block, aim, run, cheer) taktet der Ticker.
 - Nur schwebende Gegner (`BattleStage.FLOATERS`) und Bosse wippen noch;
@@ -88,6 +107,7 @@ Neue geteilte Helfer gehören nach `BattleFx` (visuell) bzw. `BattleBase` (Zusta
 |---|---|
 | `Kit3D` | Baukasten: Materialien, `Builder` (Meshes sammeln), Feuer, Licht, Bannkreise, Sparstufen |
 | `Cards` | Runen, Nebel, Falter, Vögel: viele bewegte Karten in einem Zeichenbefehl |
+| `Shrine` | Fernöstliche Teile: Torii, Steinlaterne, Lampions, Götterseil, Jizo, Ziegeldach, Zauberzettel, Spinnweben |
 | `Arena3D` | Kampfarenen je Thema (toxic, gold, hate, void); liegt hinter der 2D-Kampfebene |
 | `Land3D` | Feld: baut Dorf und Weltkarte aus den ASCII-Karten in `MapData`, Kamera, Schleier |
 | `Dungeon3D` | Innenräume für `Land3D` |
@@ -104,7 +124,8 @@ Desktop aussieht wie das Web; dort wirken höchstens 12 Punktlichter je Objekt
 **Tempo im Web:** Es zählt die Menge der Zeichenbefehle (Dorf rund 130), nicht die
 Auflösung: jeder kostet im Browser Prozessorzeit. Deshalb viele gleiche Dinge als
 ein MultiMesh (`_scatter`, `Cards`, `Kit3D.halos`), Materialien wiederverwenden;
-der `Builder` legt gleiche Oberflächen mit verschiedenen Tönen selbst zusammen.
+der `Builder` legt gleiche Oberflächen mit verschiedenen Tönen selbst zusammen;
+Leuchtendes über `Kit3D.ember` und im Feld in den gemeinsamen Sammler `Land3D._lit`.
 Läuft es im Web unter 38 Bildern je Sekunde, schaltet `Main._process` die
 Sparstufen `Kit3D.thrift` 1 bis 3 hoch (Schatten, Auflösung, Glühen).
 
@@ -132,18 +153,21 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 
 - `engine.mjs` Formen, Licht, Farbstufen; `rig.mjs` Skelett und Haltungen;
   `people.mjs` Helden und Dorf; `monsters.mjs` 13 Gegner, 4 Bosse;
-  `summons.mjs` Ifrit, Bahamut, Leviathan; `faces.mjs` Porträts.
+  `summons.mjs` Ifrit, Bahamut, Leviathan; `faces.mjs` Porträts (`face_`) und
+  Augenbänder (`cut_`); `props.mjs` Geschosse und Requisiten (`fx_`).
 - `node tools/figures/preview.mjs aus.png 2 4 serena/attack/3 boss/idle/0`
   zeigt einzelne Bilder in Sekunden,
   `node tools/figures/bake.mjs serena boss/idle` backt Blätter und schreibt
   `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
-  damit Godot die Bilder importiert.
+  damit Godot die Bilder importiert. Alles neu dauert rund 15 Minuten; nach
+  einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter.
+- Kampfbilder werden 1,3-fach gezeichnet (`BATTLE_ZOOM`), Feldbilder einfach.
 - Zugriff im Spiel nur über `Figures.picture / frames / foot / anchor`
   (`anchor(..., "tip")` = Klingen- oder Stabspitze).
 
-Posen: Helden idle/stand/walk/run/attack/attack2/attack3/cast/cast_hold/aim/
-block/hit/down/weak/cheer, Gegner idle/attack/hit/down, Bosse zusätzlich roar.
-Der Kampf setzt sie über `_pose` (Helden) bzw. `_epose` (Gegner).
+Posen: alle Helden idle/stand/walk/run/aim/block/cheer/hit/down/weak, dazu je
+Held eigene Blätter für jeden Angriff (Liste in `people.mjs`). Gegner
+idle/attack/special/hit/down, Bosse zusätzlich roar.
 
 `SpriteFactoryLib` → `SpriteFactoryChars` → `SpriteFactory` liefert nur noch
 Kleinteile für Effekte (Partikel, Münzen, Finnis Waffen, Requisiten). Aufrufe von
@@ -160,9 +184,12 @@ Nach frischem Klon zuerst `--headless --editor --quit`, sonst fehlt `.godot/`.
 godot --headless --editor --quit --path .   # Klassen-Cache neu aufbauen
 godot --headless --quit --path .            # Spielstart kompiliert alle Skripte
 
-# Runtime-Smoke-Test: spielt alle Kampf-Fähigkeiten automatisch durch
-# (headless schlagen nur die save_png-Screenshots fehl — das ist ok):
-$env:SPELLSHOT = "$env:TEMP\shots"; godot --headless --path .
+# Angriffe als Bildstreifen filmen (ein Bild je 0,11 s, MIT Fenster), um
+# Bewegungsabläufe zu beurteilen. SPELLONLY wählt aus (attack, gun, foe0_special …),
+# FOES/FOEMAP andere Gegner und Arena:
+$env:SPELLSHOT = "$PWD\shots\film"; $env:SPELLONLY = "gun,laser"; godot --rendering-method gl_compatibility --path .
+# Bosse: BOSSKEY=boss..boss4, SPELLONLY=boss_entrance,boss_attack,boss_sig,boss_ult,boss_rage,boss_death
+$env:BOSSSHOT = "$PWD\shots\film"; $env:BOSSKEY = "boss2"; godot --rendering-method gl_compatibility --path .
 
 # Balancing: Bot spielt jeden Boss im Zeitraffer und druckt Siegquote/Runden.
 # Ziel: "smart" 70-90 % Siege, "naive" (nur Angriff) unter 25 %.

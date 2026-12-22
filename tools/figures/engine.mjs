@@ -23,12 +23,13 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
-/** Farbreihe von dunkel nach hell; o: glow (leuchtet), metal, bump/freq (Rauheit), rim (Randlichtstärke) */
+/** Farbreihe von dunkel nach hell; o: glow (leuchtet), metal, bump/freq (Rauheit), rim (Randlichtstärke),
+ *  hair (Glanzband), flat (ohne Schattenwurf, für gemalte Gesichter) */
 export const mat = (ramp, o = {}) => ({ ramp: ramp.split(' ').map(hex), ...o });
 
 /** Sammler für Grundformen. Formen derselben Gruppe verschmelzen weich (k). */
 export class Body {
-  constructor() { this.prims = []; this.group = 0; this.lights = []; this.marks = {}; }
+  constructor() { this.prims = []; this.group = 0; this.lights = []; this.marks = {}; this.paints = []; }
   g() { this.group++; return this; }
   _p(o, opt) { this.prims.push({ group: this.group, k: 0, ...o, ...opt }); return this; }
   /** Kapsel von a nach b, Radien ra -> rb */
@@ -57,6 +58,8 @@ export class Body {
   }
   light(p, color, reach, power = 1) { this.lights.push({ p, c: hex(color), reach, power }); return this; }
   mark(name, p) { this.marks[name] = p; return this; }
+  /** Bemalung: fn(x, y, z) in Kopfmaßen (1 = Radius R) liefert '#rrggbb' oder null; gilt nur auf Material m */
+  paint(m, c, ax, R, fn) { this.paints.push({ m, c, ax, R, fn }); return this; }
 }
 
 let fine = false;   // Porträt: Haare bekommen Strähnen
@@ -128,7 +131,11 @@ function scene(list, p, want) {
   while (i < list.length) {
     const g = list[i].group; let d = 1e9, gm = null, gq = null, glt = 0;
     for (; i < list.length && list[i].group === g; i++) {
-      const q = list[i], e = dist(q, p);
+      const q = list[i];
+      if (!q.neg) {   // weiter weg als das bisher Nächste: überspringen
+        const lim = (d < best ? d : best) + q.R + q.k + (q.m.bump || 0), x = p[0] - q.c[0], y = p[1] - q.c[1], z = p[2] - q.c[2]; if (lim > 0 && x * x + y * y + z * z > lim * lim) continue;
+      }
+      const e = dist(q, p);
       if (q.neg) { if (-e > d) { d = -e; if (q.paint) { gm = q.m; gq = q; glt = q.lt; } } continue; }
       if (q.k > 0 && d < 1e8) {
         const h = Math.max(q.k - Math.abs(d - e), 0) / q.k;
@@ -144,16 +151,25 @@ function scene(list, p, want) {
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16 - 0.5);
 
+/** Kampfbilder werden größer gezeichnet als Feldbilder: mehr Bildpunkte, gleiche Körper */
+export const BATTLE_ZOOM = 1.3;
+export function enlarge(cfg) {
+  const w = Math.round(cfg.w * BATTLE_ZOOM / 2) * 2, h = Math.round(cfg.h * BATTLE_ZOOM / 2) * 2;
+  return { ...cfg, w, h, ox: Math.round(w / 2 + (cfg.ox - cfg.w / 2) * BATTLE_ZOOM), oy: Math.round(h / 2 + (cfg.oy - cfg.h / 2) * BATTLE_ZOOM), zoom: BATTLE_ZOOM };
+}
+export const big = v => Math.round(v * BATTLE_ZOOM / 2) * 2;
 /** Zeichnet einen Körper. cfg: w, h Bildgröße; ox, oy Lage der Füße im Bild;
  *  yaw Drehung (0 = zum Betrachter, 90° = nach rechts), rim Randlichtfarbe */
 export function render(body, cfg) {
   const { w, h, ox, oy } = cfg;
-  const Z = cfg.zoom ?? 1, soft = !!cfg.soft; fine = Z > 1;   // Porträts: vergrößert, wahlweise weich schattiert
+  const Z = cfg.zoom ?? 1, soft = !!cfg.soft; fine = Z > 1.5;   // Porträts: vergrößert, wahlweise weich schattiert
   const pitch = cfg.pitch ?? 0.24;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const turn = rotY(cfg.yaw ?? 0);
   const view = p => { const q = turn(p); return [q[0], q[1] * cp - q[2] * sp, q[1] * sp + q[2] * cp]; }; // +z = zum Betrachter
   const dir = v => view(v);
+  const anchors = () => { const marks = {}; for (const k in body.marks) { const q = view(body.marks[k]); marks[k] = [Math.round(q[0] * (cfg.zoom ?? 1) + ox - w / 2), Math.round(oy - q[1] * (cfg.zoom ?? 1) - h / 2)]; } return marks; };
+  if (cfg.marksOnly) return { marks: anchors() };
   const prims = body.prims.map(p => {
     const q = { ...p, a: view(p.a), c: view(p.c) };
     if (p.b) q.b = view(p.b);
@@ -164,6 +180,7 @@ export function render(body, cfg) {
     return q;
   });
   const lights = body.lights.map(l => ({ ...l, p: view(l.p) }));
+  const paints = body.paints.map(q => ({ ...q, c: view(q.c), ax: q.ax.map(dir) }));
   const T = 8, tw = Math.ceil(w / T), th = Math.ceil(h / T);
   const tiles = Array.from({ length: tw * th }, () => []);
   for (const q of prims) {
@@ -200,7 +217,7 @@ export function render(body, cfg) {
     const i = y * w + x; if (zb[i] < -1e8) continue;
     const m = mats[i], n = [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]], z = zb[i];
     const by = BAYER[(y & 3) * 4 + (x & 3)];
-    let r, g, b, a = 255;
+    let r, g, b, a = 255, painted = false;
     if (m.glow) {
       const v = clamp(n[2] * 1.02 - 0.06); const c = m.ramp[Math.min(Math.floor(v * m.ramp.length), m.ramp.length - 1)];
       [r, g, b] = c; a = 230;
@@ -219,20 +236,27 @@ export function render(body, cfg) {
       let v = (m.lift ?? 0) + 0.16 + 0.70 * Math.max(nl, 0) * (m.lift ? 0.55 + sh * 0.45 : sh) + 0.14 * (n[1] * 0.5 + 0.5) - ao * 0.035;
       if (m.metal) { const hl = V.norm([L[0], L[1], L[2] + 1]); v = v * 0.82 + Math.pow(Math.max(V.dot(n, hl), 0), 18) * m.metal * sh; }
       if (m.shade) v += m.shade(lts[i], x, y);
-      const N = m.ramp.length; const lv = clamp(Math.floor(v * N + by * 0.34), 0, N - 1);
+      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; if (q > 0.80 && q < 0.90 && sh === 1) v += 0.34; }
+      // Anime-Schattierung: zwei klare Flächen statt weicher Übergänge
+      v = lerp(v, v < 0.40 ? 0.27 : v < 0.80 ? 0.66 : 0.93, m.metal ? 0.25 : 0.55);
+      const N = m.ramp.length; const lv = clamp(Math.floor(v * N + by * 0.06), 0, N - 1);
       [r, g, b] = m.ramp[lv];
       if (soft) { const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }
       // Tiefenkante: hinter einer nahen Kontur einen Ton dunkler
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { const dz = zb[Y * w + X] - z; if (dz > 3.5 && dz < 1e8) { const c = m.ramp[Math.max(lv - 2, 0)]; r = c[0] * 0.75; g = c[1] * 0.75; b = c[2] * 0.75; break; } } }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { const dz = zb[Y * w + X] - z; if (dz > (m.line ?? 2.6) && dz < 1e8) { const c = m.ramp[0]; r = c[0] * 0.7; g = c[1] * 0.7; b = c[2] * 0.7; break; } } }
+      for (const q of paints) if (q.m === m) {
+        const d = [(x + 0.5 - ox) / Z - q.c[0], (oy - y - 0.5) / Z - q.c[1], z - q.c[2]];
+        const c = q.fn(V.dot(d, q.ax[0]) / q.R, V.dot(d, q.ax[1]) / q.R, V.dot(d, q.ax[2]) / q.R, v); if (c) { [r, g, b] = hex(c); painted = true; }
+      }
       for (const l of lights) {
         const d = [l.p[0] - (x + 0.5 - ox) / Z, l.p[1] - (oy - y - 0.5) / Z, l.p[2] - z], D = V.len(d); if (D > l.reach) continue;
         const f = (1 - D / l.reach) ** 1.5 * (0.35 + 0.65 * Math.max(V.dot(n, d) / D, 0)) * l.power;
-        const s = soft ? f : Math.floor(f * 5 + by * 0.8 + 0.5) / 5; if (s > 0) { r += l.c[0] * s * 0.8; g += l.c[1] * s * 0.8; b += l.c[2] * s * 0.8; }
+        const s = soft ? f : Math.floor(f * 5 + by * 0.30 + 0.5) / 5; if (s > 0) { r += l.c[0] * s * 0.8; g += l.c[1] * s * 0.8; b += l.c[2] * s * 0.8; }
       }
       // Randlicht von hinten oben: nur an der Silhouette
       const fr = Math.pow(1 - Math.max(n[2], 0), 2.2) * clamp(n[1] * 0.6 + n[0] * 0.55 + 0.35) * (m.rim ?? 1);
       if (soft) { const s = smooth((fr - 0.3) / 0.5) * 0.6; r = lerp(r, rim[0], s); g = lerp(g, rim[1], s); b = lerp(b, rim[2], s); }
-      else if (fr > 0.42 + by * 0.2) { const s = fr > 0.68 ? 0.62 : 0.34; r = lerp(r, rim[0], s); g = lerp(g, rim[1], s); b = lerp(b, rim[2], s); }
+      else if (!painted && fr > 0.42 + by * 0.06) { const s = fr > 0.68 ? 0.62 : 0.34; r = lerp(r, rim[0], s); g = lerp(g, rim[1], s); b = lerp(b, rim[2], s); }
     }
     const o = i * 4; out[o] = clamp(r) * 255; out[o + 1] = clamp(g) * 255; out[o + 2] = clamp(b) * 255; out[o + 3] = a;
   }
@@ -244,8 +268,24 @@ export function render(body, cfg) {
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (zb[j] > -1e8) { near = true; if (mats[j].glow) glow = true; } }
     if (near && !glow) { const o = i * 4; out[o] = ink[0] * 255; out[o + 1] = ink[1] * 255; out[o + 2] = ink[2] * 255; out[o + 3] = 255; }
   }
-  const marks = {}; for (const k in body.marks) { const q = view(body.marks[k]); marks[k] = [Math.round(q[0] + ox - w / 2), Math.round(oy - q[1] - h / 2)]; }
-  return { data: out, marks };
+  // Schwungspuren: Klingenlagen von alt nach neu, als leuchtende Sichel gefüllt
+  for (const tr of cfg.trails ?? []) {
+    const P = tr.pts.map(pair => pair.map(q => { const v = view(q); return [v[0] * Z + ox, oy - v[1] * Z]; })); const ramp = tr.ramp.map(hex), N = P.length - 1;
+    const way = [0]; for (let i = 1; i <= N; i++) way.push(way[i - 1] + Math.hypot(P[i][1][0] - P[i - 1][1][0], P[i][1][1] - P[i - 1][1][1])); const G = i => way[i] / (way[N] || 1);   // Alter nach Weg, nicht nach Zeit
+    const put = (x, y, s, age) => {
+      if (x < 0 || y < 0 || x >= w || y >= h) return; const f = Math.pow(age, tr.fade ?? 1.5) * smooth((s - (tr.inner ?? 0.25)) / 0.45) * (s > 0.985 ? 0.8 : 1); const by = BAYER[(y & 3) * 4 + (x & 3)] * 0.16;
+      const k = f + by; if (k < 0.16) return; const o = (y * w + x) * 4, c = ramp[k > 0.80 ? 2 : k > 0.46 ? 1 : 0], A = k > 0.46 ? 0.94 : 0.62; const over = out[o + 3] > 0, m = over ? A * 0.55 : 1;
+      for (let i = 0; i < 3; i++) out[o + i] = over ? lerp(out[o + i], c[i] * 255, m) : c[i] * 255; out[o + 3] = over ? 255 : Math.max(out[o + 3], A * 255);
+    };
+    for (let i = 0; i < N; i++) for (const [A, B, C] of [[[P[i][0], 0, G(i)], [P[i][1], 1, G(i)], [P[i + 1][1], 1, G(i + 1)]], [[P[i][0], 0, G(i)], [P[i + 1][1], 1, G(i + 1)], [P[i + 1][0], 0, G(i + 1)]]]) {
+      const [a, b, c] = [A[0], B[0], C[0]], D = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(D) < 1e-3) continue;
+      for (let y = Math.max(Math.floor(Math.min(a[1], b[1], c[1])), 0); y <= Math.min(Math.ceil(Math.max(a[1], b[1], c[1])), h - 1); y++) for (let x = Math.max(Math.floor(Math.min(a[0], b[0], c[0])), 0); x <= Math.min(Math.ceil(Math.max(a[0], b[0], c[0])), w - 1); x++) {
+        const X = x + 0.5, Y = y + 0.5, u = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / D, v = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / D; if (u < -0.001 || v < -0.001 || u + v > 1.001) continue;
+        put(x, y, A[1] + (B[1] - A[1]) * u + (C[1] - A[1]) * v, A[2] + (B[2] - A[2]) * u + (C[2] - A[2]) * v);
+      }
+    }
+  }
+  return { data: out, marks: anchors() };
 }
 
 // ---------- PNG ----------

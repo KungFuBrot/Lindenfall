@@ -32,11 +32,13 @@ var _aware: Array[ShaderMaterial] = []
 var _solid := {}
 var _glows: Array = []         # ruhige Lichthöfe, siehe Kit3D.halos
 var _signs: Array = []         # Runen, siehe Cards.runes
+var _lit := Kit3D.Builder.new()   # leuchtende Teile (Lampions): ein Netz für die ganze Karte
 var _hs := PackedFloat32Array()
 var _hw := 0
 var _hh := 0
 var _splat: Texture2D
 var rng := RandomNumberGenerator.new()
+var staged := false            # Kulisse für Titel und Zwischenszenen (NightScene)
 
 static func create(id: String) -> Land3D:
 	var v := Land3D.new()
@@ -472,6 +474,20 @@ func _plant_grass() -> void:
 					fp.y = height(fp.x, fp.z) + 0.10
 					var fs := rng.randf_range(0.7, 1.2)
 					flowers.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), fp), hue])
+	# Rote Spinnenlilien wachsen in Trupps am Waldsaum und an den Wegen der Toten.
+	var lily := aware(FieldShaders.make(FieldShaders.GRASS, {"tex": Kit3D.tex("lily"), "noise_tex": FieldShaders.noise(), "cloud": 0.1}))
+	var lilies := []
+	for y in range(1, h):
+		for x in range(0, w):
+			if beyond(x, y) != "g" or noise2(x / 2 + 71, y / 2 + 13) < 0.56:
+				continue
+			var hem: bool = beyond(x - 1, y) in ["t", "m"] or beyond(x + 1, y) in ["t", "m"] or beyond(x, y - 1) in ["t", "m"] or beyond(x, y + 1) in ["t", "m", "p"]
+			for i in (9 if hem else 2):
+				var lp := Vector3(x + rng.randf(), 0, y + rng.randf())
+				lp.y = height(lp.x, lp.z) + 0.02
+				var ls := rng.randf_range(0.75, 1.2)
+				lilies.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ls, ls, ls)), lp), Color(1.0, 0.86, 0.86).lerp(Color(1.0, 0.62, 0.72), rng.randf())])
+	_scatter(_tuft_mesh(lily, Vector2(0.44, 0.44)), lilies, false)
 	_scatter(_tuft_mesh(tall, Vector2(0.44, 0.30)), tufts, false)
 	_scatter(_tuft_mesh(tall, Vector2(0.34, 0.30)), reeds, false)
 	_scatter(_tuft_mesh(bloom, Vector2(0.17, 0.17)), flowers, false)
@@ -532,20 +548,18 @@ func _landmarks() -> void:
 	b.commit(self)
 
 func _gate_arch(b: Kit3D.Builder, p: Vector3) -> void:
-	var post := solid("bark", Color(0.86, 0.74, 0.62))
-	for sx in [-0.62, 0.62]:
-		b.box(post, p + Vector3(sx, 0.75, 0), Vector3(0.14, 1.6, 0.14))
-	b.box(post, p + Vector3(0, 1.55, 0), Vector3(1.6, 0.14, 0.18))
-	b.box(solid("wood", Color(0.95, 0.80, 0.60)), p + Vector3(0, 1.32, 0.04), Vector3(0.86, 0.26, 0.05))
+	Shrine.torii(b, solid, p, 1.0, 1.7)
 
-## Fachwerkhaus: Vorderkante bei z, Breite, Tiefe, Wandhöhe, Dachfarbe.
+## Altes Landhaus mit geschwungenem Ziegeldach: Vorderkante bei z, Breite, Tiefe, Wandhöhe, Dachfarbe.
 func _house(b: Kit3D.Builder, x0: float, z: float, wide: float, deep: float, tall: float,
 		roof_tint: Color, smoke := true, doors := []) -> void:
 	var plaster := solid("plaster", Color(1.0, 0.94, 0.84))
 	var beam := solid("wood", Color(0.46, 0.34, 0.27))
 	var base := solid("flagstone", Color(0.80, 0.78, 0.76))
 	var roof := solid("slate", roof_tint)
-	var glass := Kit3D.plain(Color(1.0, 0.74, 0.36), 1.5)
+	var glass := Kit3D.ember(Color(1.0, 0.74, 0.36))
+	var paper := Kit3D.ember(Color(0.80, 0.58, 0.32))
+	var cloth := Color(0.10, 0.16, 0.34) if roof_tint.b > roof_tint.r else Color(0.50, 0.08, 0.08)
 	var k := clampf(tall / 1.75, 0.55, 1.0)   # Maßstab der Einzelteile
 	var cx := x0 + wide * 0.5
 	var back := z - deep
@@ -564,55 +578,39 @@ func _house(b: Kit3D.Builder, x0: float, z: float, wide: float, deep: float, tal
 		b.beam(beam, Vector3(ex, 0.4 * k, z + 0.02), Vector3(inner, tall - 0.15, z + 0.02), t * 0.75)
 		for zz in [back, z - deep * 0.5, z]:
 			b.box(beam, Vector3(ex, tall * 0.5 + 0.1, zz), Vector3(0.08, tall - 0.2, t))
-	# Satteldach mit First längs, Überstand und Giebeln
-	var rise := deep * 0.62
-	var over := 0.24 * k
-	var ridge := Vector3(0, tall + rise, z - deep * 0.5)
-	for side in [1.0, -1.0]:
-		var ez: float = ridge.z + side * (deep * 0.5 + over)
-		var ey := tall - rise * over / (deep * 0.5)
-		var l := x0 - over
-		var r := x0 + wide + over
-		var up := Vector3(0, 0.12 * k, 0)
-		if side > 0.0:
-			b.face(roof, Vector3(l, ey, ez) + up, Vector3(r, ey, ez) + up, Vector3(r, ridge.y, ridge.z) + up, Vector3(l, ridge.y, ridge.z) + up)
-			b.face(beam, Vector3(l, ey, ez) - up * 0.3, Vector3(r, ey, ez) - up * 0.3, Vector3(r, ey, ez) + up, Vector3(l, ey, ez) + up)
-		else:
-			b.face(roof, Vector3(r, ey, ez) + up, Vector3(l, ey, ez) + up, Vector3(l, ridge.y, ridge.z) + up, Vector3(r, ridge.y, ridge.z) + up)
-		for ex: float in [l, r]:
-			b.beam(beam, Vector3(ex, ey + 0.02, ez), Vector3(ex, ridge.y + 0.06, ridge.z), 0.12 * k)
-	for ex: float in [x0, x0 + wide]:
-		var o := 1.0 if ex > x0 else -1.0
-		var g := [Vector3(ex, tall, z), Vector3(ex, tall, back), Vector3(ex, tall + rise, ridge.z)]
-		if o < 0.0:
-			g = [g[1], g[0], g[2]]
-		b.face(plaster, g[0], g[1], g[2], g[2])
-	b.box(roof, Vector3(cx, ridge.y + 0.10 * k, ridge.z), Vector3(wide + over * 2.0, 0.12 * k, 0.20 * k))
+	var rise := deep * 0.66
+	var over := 0.34 * k
+	var ridge := Vector3(cx, tall + rise, z - deep * 0.5)
+	Shrine.roof(b, solid, Vector3(cx, tall - 0.04, ridge.z), wide + over * 2.0, deep + over * 2.0, rise,
+		roof_tint, 0.26 * k, clampf(deep / wide * 0.75, 0.2, 0.5))
 	# Türen und Fenster
 	var bay := wide / bays
 	for i in bays:
 		var mx := x0 + bay * (i + 0.5)
 		if doors.has(i) or (doors.is_empty() and i == bays / 2):
 			b.box(beam, Vector3(mx, 0.62 * k, z + 0.02), Vector3(0.74 * k, 1.30 * k, 0.10))
-			b.box(solid("wood", Color(0.62, 0.36, 0.24)), Vector3(mx, 0.60 * k, z + 0.05), Vector3(0.58 * k, 1.16 * k, 0.08))
-			b.box(Kit3D.plain(Color(0.85, 0.65, 0.30), 0.0, 0.4, 0.8), Vector3(mx + 0.19 * k, 0.60 * k, z + 0.11), Vector3(0.05, 0.05, 0.05))
+			# Schiebetür aus Papier, davor der geteilte Türvorhang
+			_lit.box(paper, Vector3(mx, 0.56 * k, z + 0.05), Vector3(0.60 * k, 1.08 * k, 0.07))
+			for u in 4:
+				b.box(beam, Vector3(mx + (-0.30 + u * 0.20) * k, 0.56 * k, z + 0.095), Vector3(0.025, 1.08 * k, 0.02))
+			for u in 4:
+				b.box(beam, Vector3(mx, (0.14 + u * 0.27) * k, z + 0.095), Vector3(0.60 * k, 0.025, 0.02))
+			for sx in [-0.165, 0.165]:
+				b.box(Kit3D.plain(cloth, 0.0, 0.9), Vector3(mx + sx * k, 1.02 * k, z + 0.17), Vector3(0.30 * k, 0.40 * k, 0.02), Basis(Vector3.RIGHT, 0.10))
+				_signs.append([Vector3(mx + sx * k, 1.01 * k, z + 0.20), 0.24 * k, i * 2 + (1 if sx > 0.0 else 0), Color(1.0, 0.95, 0.85), false])
 			b.box(base, Vector3(mx, 0.03, z + 0.22 * k), Vector3(0.80 * k, 0.12, 0.34 * k))
 		elif bay > 0.6:
 			var wy := tall * 0.56
 			b.box(beam, Vector3(mx, wy, z + 0.02), Vector3(0.60 * k, 0.62 * k, 0.09))
-			b.box(glass, Vector3(mx, wy, z + 0.045), Vector3(0.46 * k, 0.48 * k, 0.07))
-			b.box(beam, Vector3(mx, wy, z + 0.07), Vector3(0.045, 0.48 * k, 0.05))
-			b.box(beam, Vector3(mx, wy, z + 0.07), Vector3(0.46 * k, 0.045, 0.05))
-			for sx in [-1.0, 1.0]:
-				b.box(solid("wood", Color(0.50, 0.58, 0.46)), Vector3(mx + sx * 0.39 * k, wy, z + 0.05), Vector3(0.17 * k, 0.60 * k, 0.05))
-			if k > 0.9:
-				# Blumenkasten
-				b.box(solid("wood", Color(0.60, 0.44, 0.34)), Vector3(mx, wy - 0.38, z + 0.13), Vector3(0.62, 0.12, 0.18))
+			# Papierfenster mit feinem Gitter
+			_lit.box(glass, Vector3(mx, wy, z + 0.045), Vector3(0.52 * k, 0.52 * k, 0.07))
+			for u in 3:
+				b.box(beam, Vector3(mx + (u - 1) * 0.13 * k, wy, z + 0.085), Vector3(0.022, 0.52 * k, 0.02))
+				b.box(beam, Vector3(mx, wy + (u - 1) * 0.13 * k, z + 0.085), Vector3(0.52 * k, 0.022, 0.02))
 	if smoke:
-		var ch := Vector3(x0 + wide * 0.78, tall + rise * 0.62, ridge.z - deep * 0.14)
-		b.box(solid("redbrick", Color(0.90, 0.80, 0.76)), ch + Vector3(0, 0.45 * k, 0), Vector3(0.34 * k, 1.3 * k, 0.34 * k))
-		b.box(base, ch + Vector3(0, 1.10 * k, 0), Vector3(0.44 * k, 0.10 * k, 0.44 * k))
-		Kit3D.smoke(self, ch + Vector3(0, 1.2 * k, 0), Color(0.50, 0.56, 0.72, 0.30), 0.62 * k, 9)
+		# Rauchabzug im First
+		Kit3D.smoke(self, ridge + Vector3(wide * 0.18, 0.2, 0), Color(0.50, 0.56, 0.72, 0.26), 0.62 * k, 9)
+
 
 func _fence(b: Kit3D.Builder, pts: Array) -> void:
 	var post := solid("bark", Color(0.92, 0.80, 0.68))
@@ -697,17 +695,16 @@ func _fortress_front(b: Kit3D.Builder) -> void:
 	var dark := solid("brick", Color(0.46, 0.38, 0.40))
 	var p := Vector3(4.5, 0, 12.98)
 	b.box(dark, p + Vector3(0, 0.70, -0.95), Vector3(2.0, 1.9, 1.7))
-	for i in 5:
-		b.box(stone, p + Vector3(-0.8 + i * 0.4, 1.76, -0.16), Vector3(0.22, 0.24, 0.18))
-	b.box(stone, p + Vector3(0, 1.60, -0.95), Vector3(2.1, 0.10, 1.8))
+	Shrine.roof(b, solid, p + Vector3(0, 1.62, -0.75), 2.3, 1.9, 0.62, Color(0.42, 0.40, 0.46), 0.16, 0.35)
+	Shrine.lampions(_lit, p + Vector3(-0.62, 1.52, 0.30), p + Vector3(0.62, 1.52, 0.30), 3, 0.05, 0.10, _glows, 0)
 	for sx in [-1.16, 1.16]:
 		var c := p + Vector3(sx, -0.2, -0.45)
 		b.lathe(stone, c, [Vector2(0.58, 0), Vector2(0.48, 0.5), Vector2(0.46, 2.1), Vector2(0.58, 2.25), Vector2(0.58, 2.55), Vector2(0, 2.55)], 14)
-		for i in 7:
-			var a := TAU * i / 7.0
-			b.box(stone, c + Vector3(cos(a) * 0.48, 2.65, sin(a) * 0.48), Vector3(0.18, 0.22, 0.18), Basis(Vector3.UP, -a))
-		_banner(p + Vector3(sx, 1.55, 0.12), Vector2(0.44, 1.0), Color(0.72, 0.06, 0.06))
-		Kit3D.fire(self, c + Vector3(0, 2.62, 0), Color(1.0, 0.45, 0.16), 0.55, 2.8, 1.3)
+		Shrine.roof(b, solid, c + Vector3(0, 2.30, 0), 1.55, 1.40, 0.42, Color(0.46, 0.44, 0.50), 0.22, 0.5)
+		b.box(solid("plaster", Color(0.80, 0.74, 0.70)), c + Vector3(0, 2.85, 0), Vector3(0.62, 0.46, 0.56))
+		b.box(Kit3D.plain(Color(1.0, 0.42, 0.16), 1.6), c + Vector3(0, 2.86, 0.285), Vector3(0.30, 0.20, 0.02))
+		Shrine.roof(b, solid, c + Vector3(0, 3.06, 0), 1.10, 1.00, 0.46, Color(0.46, 0.44, 0.50), 0.18, 0.55)
+		_banner(p + Vector3(sx, 1.55, 0.12), Vector2(0.44, 1.0), Color(0.72, 0.06, 0.06), 0 if sx < 0.0 else 7)
 		var bowl := p + Vector3(sx * 0.66, 0, 0.34)
 		b.lathe(dark, bowl, [Vector2(0.10, -0.1), Vector2(0.05, 0.45), Vector2(0.19, 0.62), Vector2(0.15, 0.62), Vector2(0, 0.55)], 9)
 		Kit3D.fire(self, bowl + Vector3(0, 0.66, 0), Color(1.0, 0.42, 0.14), 0.42, 2.6, 1.2)
@@ -716,7 +713,7 @@ func _fortress_front(b: Kit3D.Builder) -> void:
 		b.box(solid("plate", Color(0.30, 0.26, 0.26)), p + Vector3(-0.36 + i * 0.18, 0.82, -0.05), Vector3(0.04, 0.82, 0.04))
 	b.box(stone, p + Vector3(0, 1.28, -0.02), Vector3(1.16, 0.18, 0.22))
 
-func _banner(top: Vector3, size: Vector2, tint: Color) -> void:
+func _banner(top: Vector3, size: Vector2, tint: Color, sign_ := 0) -> void:
 	var pm := PlaneMesh.new()
 	pm.orientation = PlaneMesh.FACE_Z
 	pm.size = size
@@ -725,7 +722,8 @@ func _banner(top: Vector3, size: Vector2, tint: Color) -> void:
 	pm.center_offset = Vector3(0, -size.y * 0.5, 0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
-	mi.material_override = Fx.cloth_material(tint)
+	mi.material_override = Fx.cloth_material(tint, sign_)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = top
 	add_child(mi)
 
@@ -794,7 +792,18 @@ func _village() -> void:
 	for i in 6:
 		b.boulder(Kit3D.plain([Color(0.85, 0.28, 0.16), Color(0.92, 0.70, 0.22), Color(0.45, 0.66, 0.26)][i % 3], 0.0, 0.6),
 			stall + Vector3(-0.42 + i * 0.17, 0.46, 0.04 + (i % 2) * 0.12), Vector3(0.15, 0.15, 0.15), 700 + i, 4)
+	# Torii am Südausgang, Lampions zwischen den Häusern, Jizo am Waldrand
+	# (im Titelbild steht es hinter dem Lagerfeuer, sonst verdeckte es die Gruppe)
+	var gate := Vector3(13.9, height(13.9, 6.2), 6.2) if staged else Vector3(10.5, height(10.5, 13.3), 13.35)
+	Shrine.torii(b, solid, gate, 1.75, 2.35, Shrine.VERMILION, -0.25 if staged else 0.0)
+	Shrine.rope(b, solid, gate + Vector3(-0.7, 1.78, 0.07), gate + Vector3(0.7, 1.78, 0.07), 0.12, 0.10)
+	Shrine.lampions(_lit, Vector3(7.2, 2.15, 4.15), Vector3(11.8, 2.15, 4.15), 6, 0.30, 0.13, _glows)
+	Shrine.lampions(_lit, Vector3(1.7, 1.95, 4.32), Vector3(7.2, 1.95, 4.32), 5, 0.10, 0.11, _glows, 0)
+	Shrine.lampions(_lit, Vector3(11.8, 1.95, 4.32), Vector3(17.2, 1.95, 4.32), 5, 0.10, 0.11, _glows, 2)
+	for i in 5:
+		Shrine.jizo(b, solid, Vector3(7.55 + i * 0.30, height(7.5 + i * 0.3, 1.9), 1.92 + (i % 2) * 0.06), 0.62 + (i * 7 % 3) * 0.06, i)
 	b.commit(self)
+	Kit3D.lamp(self, Vector3(9.5, 1.9, 5.0), Color(1.0, 0.42, 0.24), 4.2, 0.9)
 	# Mondstrahlen zwischen den Bäumen, Bodennebel
 	for i in 4:
 		Kit3D.shaft(self, Vector3(3.0 + i * 4.6, 7.0, 0.4 + (i % 2) * 1.2), 8.5, 1.7, Color(0.50, 0.68, 1.0, 0.16), -24.0)
@@ -802,14 +811,10 @@ func _village() -> void:
 	Cards.mist(self, Vector3(w * 0.5, 0.35, 12.4), 24.0, Color(0.42, 0.54, 0.84, 0.13), 5, 1.8)
 
 func _lantern(b: Kit3D.Builder, p: Vector3) -> void:
-	var iron := Kit3D.plain(Color(0.10, 0.10, 0.12), 0.0, 0.5, 0.4)
 	p.y = height(p.x, p.z)
-	b.lathe(iron, p, [Vector2(0.10, -0.1), Vector2(0.09, 0.10), Vector2(0.035, 0.18), Vector2(0.03, 1.42)], 8)
-	b.box(Kit3D.plain(Color(1.0, 0.78, 0.40), 2.2), p + Vector3(0, 1.55, 0), Vector3(0.15, 0.22, 0.15))
-	b.box(iron, p + Vector3(0, 1.69, 0), Vector3(0.24, 0.05, 0.24))
-	b.box(iron, p + Vector3(0, 1.42, 0), Vector3(0.20, 0.04, 0.20))
-	_glows.append([p + Vector3(0, 1.55, 0.1), Color(1.0, 0.70, 0.34, 0.42), 1.5])
-	Kit3D.lamp(self, p + Vector3(0, 1.45, 0.25), Color(1.0, 0.72, 0.40), 3.4, 1.0)
+	var f := Shrine.toro(b, solid, p, 0.92, Color(1.0, 0.70, 0.36), int(p.x + p.z * 3.0))
+	_glows.append([f + Vector3(0, 0, 0.15), Color(1.0, 0.66, 0.32, 0.42), 1.5])
+	Kit3D.lamp(self, f + Vector3(0, 0.25, 0.35), Color(1.0, 0.70, 0.40), 3.4, 1.0)
 
 ## Die alte Linde auf dem Dorfplatz, nach der Lindenhain heißt.
 func _linden(b: Kit3D.Builder, p: Vector3) -> void:
@@ -819,6 +824,10 @@ func _linden(b: Kit3D.Builder, p: Vector3) -> void:
 		var a := TAU * i / 5.0 + 0.3
 		b.beam(bark, p + Vector3(cos(a) * 0.30, 0.10, sin(a) * 0.30), p + Vector3(cos(a) * 0.95, -0.12, sin(a) * 0.75), 0.20)
 		b.beam(bark, p + Vector3(0, 1.45 + i * 0.1, 0), p + Vector3(cos(a) * 1.25, 2.55 + (i % 2) * 0.3, sin(a) * 1.0), 0.15)
+	# Götterseil um den Stamm, Zauberzettel an den Ästen
+	Shrine.rope_ring(b, solid, p + Vector3(0, 1.22, 0), 0.36)
+	Shrine.ofuda(self, [[p + Vector3(-0.95, 2.05, 0.75), 0.42, 0.05], [p + Vector3(-0.45, 2.15, 0.95), 0.36, -0.06], [p + Vector3(0.62, 2.12, 0.92), 0.40, 0.04],
+		[p + Vector3(1.15, 2.02, 0.80), 0.36, -0.04], [p + Vector3(1.55, 2.16, 0.5), 0.34, 0.08], [p + Vector3(-1.35, 2.18, 0.5), 0.34, -0.09]])
 	# Rundbank
 	var wood := solid("wood", Color(0.86, 0.70, 0.54))
 	for i in 10:
@@ -837,7 +846,7 @@ func _linden(b: Kit3D.Builder, p: Vector3) -> void:
 	_scatter(st.commit(), [[Transform3D(Basis.IDENTITY, p), Color(0.40, 0.92, 0.88)]])
 	# Ein alter Bannzauber schläft im Stamm: Runen, Leuchtblüten, Schein.
 	for i in 4:
-		_signs.append([p + Vector3(-0.10 + (i % 2) * 0.17, 0.55 + i * 0.27, 0.36 - i * 0.022), 0.20, i, Color(0.62, 1.0, 0.80), false])
+		_signs.append([p + Vector3(-0.10 + (i % 2) * 0.17, 0.38 + i * 0.17, 0.40 - i * 0.022), 0.17, i, Color(0.62, 1.0, 0.80), false])
 	Kit3D.pulse(Kit3D.lamp(self, p + Vector3(0, 1.8, 1.5), Color(0.66, 1.0, 0.76), 5.6, 1.5), 3.6)
 	Kit3D.halo(self, p + Vector3(0, 3.0, 0.2), Color(0.50, 0.95, 0.66, 0.20), 6.0)
 	var f := Kit3D.motes(self, p + Vector3(0, 2.4, 0.3), Vector3(1.7, 0.4, 1.1), Color(0.85, 1.0, 0.62, 1.0), 26, 0.10, Vector3(0.10, -0.34, 0.04))
@@ -861,7 +870,10 @@ func _mystic() -> void:
 		b.box(stone, p + Vector3(0, tall * 0.5 - 0.1, 0), Vector3(0.40, tall, 0.24), Basis(Vector3.BACK, (noise2(i, 2) - 0.5) * 0.24))
 		b.boulder(stone, p + Vector3(0.16, 0, 0.12), Vector3(0.36, 0.26, 0.30), 1300 + i, 5)
 		for k in 2:
-			_signs.append([p + Vector3(0, tall * (0.42 + k * 0.32), 0.15), 0.30, i * 3 + k, tint, false])
+			_signs.append([p + Vector3(0, tall * (0.30 + k * 0.42), 0.15), 0.28, i * 3 + k, tint, false])
+		Shrine.rope(b, solid, p + Vector3(-0.22, tall * 0.56, 0.14), p + Vector3(0.22, tall * 0.56, 0.14), 0.07, 0.02)
+		if i % 2 == 1:
+			Shrine.jizo(b, solid, p + Vector3(-0.42, 0, 0.12), 0.55, i)
 		if i < 5:
 			Kit3D.pulse(Kit3D.lamp(self, p + Vector3(0, 0.7, 0.5), tint, 2.6, 1.0), 3.0)
 	# Leuchtpilze: kleine Gruppen am Waldsaum und Felsfuß
@@ -884,6 +896,7 @@ func _mystic() -> void:
 			var c := Vector3(x + 0.4, height(x + 0.4, y + 0.3) + 0.2, y + 0.35)
 			_glows.append([c, Color(tint, 0.26), 1.3])
 	b.commit(self)
+	_lit.commit(self, false)
 	Kit3D.halos(self, _glows)
 	Cards.runes(self, _signs)
 	# Irrlichter und Glühwürmchen

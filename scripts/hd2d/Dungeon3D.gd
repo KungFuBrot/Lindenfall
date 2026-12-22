@@ -40,6 +40,36 @@ static func build(v: Land3D) -> void:
 	_blocks(v, look)
 	_seals(v, look)
 	_exit(v)
+	_haunt(v)
+
+## Spuk je Schauplatz: Zettel an der Rückwand, Lampions, Jizo, Netze. Alles
+## liegt an der Rückwand oder auf den Blöcken, nie auf begehbarem Boden.
+static func _haunt(v: Land3D) -> void:
+	var b := Kit3D.Builder.new()
+	var charms := []
+	for i in range(1, 7):
+		var x := i * 3 + 1.0
+		if x > v.w - 1.5:
+			break
+		match v.map_id:
+			"dungeon", "dungeon3":
+				# Zettel in Trauben auf den Pfeilern
+				for k in 3 + i % 3:
+					charms.append([Vector3(x + (v.noise2(i, k) - 0.5) * 0.34, 1.15 + v.noise2(k, i) * 1.3, 1.22 + k * 0.012), 0.36 + v.noise2(i + k, 3) * 0.12, (v.noise2(k + 4, i) - 0.5) * 0.4])
+				if i % 2 == 0 and v.map_id == "dungeon":
+					Shrine.lampions(v._lit, Vector3(x - 1.2, 2.95, 1.30), Vector3(x + 1.2, 2.95, 1.30), 3, 0.14, 0.13, v._glows)
+			"dungeon2":
+				Shrine.lampions(v._lit, Vector3(x - 0.2, 2.95, 1.42), Vector3(x + 3.2, 2.95, 1.42), 4, 0.20, 0.13, v._glows, 2)
+	if v.map_id == "dungeon4":
+		var silk := Color(0.80, 0.86, 1.0, 0.40)
+		Shrine.torii(b, v.solid, Vector3(11.0, -0.7, 0.2), 2.6, 3.6, Color(0.66, 0.22, 0.22), 0.06, -0.06)
+		Shrine.torii(b, v.solid, Vector3(5.6, -1.6, -2.4), 2.4, 3.8, Color(0.50, 0.20, 0.24), -0.25, 0.15)
+		Shrine.torii(b, v.solid, Vector3(16.6, -1.9, -2.8), 2.6, 4.2, Color(0.50, 0.20, 0.24), 0.30, -0.12)
+		Shrine.webs(v, [[Vector3(11.0, 1.6, 0.36), 2.3, Vector3(0, 0.06, 0.3), silk], [Vector3(5.6, 1.0, -2.2), 2.2, Vector3(0, -0.25, 0.9), silk], [Vector3(16.6, 1.0, -2.6), 2.4, Vector3(0, 0.3, 0.1), silk]])
+	b.commit(v)
+	Shrine.ofuda(v, charms)
+	v._lit.commit(v, false)
+	Kit3D.halos(v, v._glows)
 
 ## Bannkreise im Boden: ein großer um den Thron, kleinere im Raum; Runen an
 ## den Rändern glimmen in der Farbe des Schauplatzes.
@@ -165,7 +195,7 @@ static func _wall_dressing(v: Land3D) -> void:
 					Kit3D.lamp(v, s + Vector3(0, 0, 0.5), Color(1.0, 0.82, 0.50), 4.4, 1.5)
 			"dungeon3":
 				if i % 2:
-					v._banner(p + Vector3(0, 2.85, 0.10), Vector2(1.0, 2.1), Color(0.74, 0.06, 0.06))
+					v._banner(p + Vector3(0, 2.85, 0.10), Vector2(1.0, 2.1), Color(0.74, 0.06, 0.06) if i % 4 == 1 else Color(0.12, 0.08, 0.12), i + 5)
 				else:
 					_brazier(v, b, p + Vector3(0, 0, 0.42), Color(1.0, 0.50, 0.20))
 	b.commit(v)
@@ -259,16 +289,14 @@ static func _block(v: Land3D, look: Dictionary, r: Rect2, k: int) -> void:
 			# Mauerstück mit Zinnen, Banner und Spießen
 			b.box(wall, c + Vector3(0, 0.62, 0), Vector3(size.x, 1.24, size.z))
 			b.box(trim, c + Vector3(0, 0.10, 0), Vector3(size.x + 0.12, 0.22, size.z + 0.12))
-			b.box(trim, c + Vector3(0, 1.26, 0), Vector3(size.x + 0.10, 0.10, size.z + 0.10))
-			var n := int(r.size.x * 2.0)
-			for i in n:
-				for sz in [-1.0, 1.0]:
-					b.box(trim, Vector3(r.position.x + (i + 0.5) * r.size.x / n, 1.42, c.z + sz * (size.z * 0.5 - 0.08)), Vector3(0.26, 0.24, 0.20))
+			b.box(trim, c + Vector3(0, 1.22, 0), Vector3(size.x + 0.06, 0.12, size.z + 0.06))
+			Shrine.roof(b, v.solid, c + Vector3(0, 1.30, 0), size.x + 0.42, size.z + 0.42, 0.20 + size.z * 0.10, Color(0.50, 0.47, 0.56), 0.14, 0.12, Basis.IDENTITY, trim)
 			if k % 2 == 0:
-				v._banner(front + Vector3(0, 1.16, 0.06), Vector2(0.62, 0.95), Color(0.74, 0.06, 0.06))
+				v._banner(front + Vector3(0, 1.16, 0.06), Vector2(0.62, 0.95), Color(0.74, 0.06, 0.06), k % 8)
 				Kit3D.lamp(v, front + Vector3(0, 0.9, 0.9), Color(1.0, 0.46, 0.22), 2.8, 0.9)
 			else:
-				_brazier(v, b, Vector3(c.x, 1.28, c.z), Color(1.0, 0.48, 0.18))
+				Shrine.lampions(v._lit, front + Vector3(-size.x * 0.42, 1.24, 0.16), front + Vector3(size.x * 0.42, 1.24, 0.16), int(r.size.x) + 1, 0.05, 0.12, v._glows, 0)
+				Kit3D.flicker(Kit3D.lamp(v, front + Vector3(0, 1.0, 0.8), Color(1.0, 0.44, 0.20), 3.4, 1.3))
 		_:
 			# Leere: geborstene Monolithen mit fahlen Kristallen
 			b.boulder(wall, c + Vector3(0, 0.55, 0), Vector3(0.95, 2.3, 0.85), 600 + k, 8)
@@ -336,9 +364,9 @@ static func _exit(v: Land3D) -> void:
 	var b := Kit3D.Builder.new()
 	var stone := v.solid("flagstone", Color(0.90, 0.88, 0.86))
 	var p := Vector3(1.55, 0, 1.06)
-	for sx in [-0.56, 0.56]:
-		b.box(stone, p + Vector3(sx, 0.85, 0), Vector3(0.22, 1.7, 0.30))
-	b.box(stone, p + Vector3(0, 1.74, 0), Vector3(1.40, 0.24, 0.34))
+	b.box(stone, p + Vector3(0, 0.03, 0.10), Vector3(1.5, 0.08, 0.5))
+	Shrine.torii(b, v.solid, p + Vector3(0, 0, 0.14), 1.24, 2.05)
+	Shrine.rope(b, v.solid, p + Vector3(-0.5, 1.36, 0.24), p + Vector3(0.5, 1.36, 0.24), 0.10, 0.06)
 	b.box(Kit3D.plain(Color(0.34, 0.50, 0.78), 0.8), p + Vector3(0, 0.82, -0.02), Vector3(0.92, 1.64, 0.10))
 	b.commit(v)
 	Kit3D.halo(v, p + Vector3(0, 0.9, 0.2), Color(0.46, 0.66, 1.0, 0.30), 2.6)

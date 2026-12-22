@@ -1,4 +1,4 @@
-﻿class_name BattleBase
+class_name BattleBase
 extends Node2D
 ## Rundenbasierter Kampf im Seitenformat (Helden rechts, Gegner links).
 ## Moderner Look: Partikel-Effekte, Hit-Stop, Geister-Trails, Kamerabeben,
@@ -9,9 +9,6 @@ signal finished(victory: bool)
 signal _choice_made
 
 const BAR_W := 170
-const WEAPON_REST := -0.35  # Ruhewinkel der Waffe (leicht zum Gegner geneigt)
-# Griffposition (Faust) und Ruhewinkel pro Held — Schwert kampfbereit
-# geneigt, Stab aufrecht neben dem Körper aufgesetzt.
 
 # Kampf-Aufstellung (Zickzack in der Tiefe): Serena vordere Reihe oben,
 # Milo hintere Reihe Mitte (weiter rechts + kleiner → Tiefe), Rax vordere

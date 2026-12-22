@@ -67,15 +67,20 @@ function levHead(b, d) {
   b.g().ell(M.sea, [0, 2, -26], [22, 25, 30]).ell(M.sea, [0, 8, 2], [20, 19, 25], { k: 8 }).ell(M.sea, [0, 6, 32], [13, 10, 26], { k: 8 }); const J = v => V.add([0, -4, -2], g(v)); b.g().ell(M.sea, J([0, -7, 24]), [11.5, 5.5, 30], { ax: [[1, 0, 0], g([0, 1, 0]), g([0, 0, 1])] }).ell(M.foam, J([0, -11, 20]), [9, 4, 25], { ax: [[1, 0, 0], g([0, 1, 0]), g([0, 0, 1])], k: 2 });
   b.g().ell(M.abyss, [0, -4, 14], [8, 4 + j * 3, 14]); b.light([0, -6, 34], '#40d0ff', 40, 0.9);
   b.g(); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z = 14 + i * 7; b.cap(M.bone, [s * (12 - i * 1.4), -1, z], [s * (12 - i * 1.4), -10 + i * 0.4, z + 2], 2, 0.4).cap(M.bone, J([s * (10 - i), -3, z]), J([s * (10 - i), 4.5, z + 1]), 1.8, 0.4); }
-  for (const s of [-1, 1]) { b.g().ell(M.abyss, [s * 16.5, 15, 15], [4, 4, 6.4]).cap(M.sea, [s * 14, 20, 25], [s * 20, 23, 3], 3.6, 3); horn(b.g(), M.foam, [[s * 12, 24, 0], [s * 18, 38, -22], [s * 21, 41, -48]], 6.4);
-    for (let i = 0; i < 5; i++) { const a = 0.95 - i * 0.48, w = sin(d.t * TAU + i) * 3; b.g().blade(M.fin, [s * 21, 2, -14], [s * 33, 2 + sin(a) * 44 + w, -26 - cos(a) * 34], [0, cos(a), sin(a)], 9, 1.4, { tip: 1.6 }).cap(M.foam, [s * 22, 2, -14], [s * 33.5, 2 + sin(a) * 44 + w, -26 - cos(a) * 34], 1.8, 0.7); }
-    b.g().chain(M.foam, [[s * 9, 4, 52], [s * 16, -8 + sin(d.t * TAU) * 4, 48], [s * 19, -22, 28 + cos(d.t * TAU) * 5]], 2.2, 0.7); }
-  b.g(); for (let i = 0; i < 5; i++) b.blade(M.fin, [0, 20, 10 - i * 11], [0, 45 + (i % 2) * 5 - i, -8 - i * 13], [0, 0, 1], 8, 1.6, { tip: 1.6 });
+  for (const s of [-1, 1]) { b.g().ell(M.abyss, [s * 16.5, 15, 15], [4, 4, 6.4]).cap(M.sea, [s * 14, 20, 25], [s * 20, 23, 3], 3.6, 3); // Geweih mit Sprossen, wie beim Hirsch
+    const an = [[s * 9, 23, 2], [s * 14, 38, -10], [s * 17, 50, -28], [s * 15, 60, -48]]; b.g().chain(M.bone, an, 4.2, 1.6); b.cap(M.bone, an[1], [s * 17, 54, 0], 2.8, 0.7).cap(M.bone, an[2], [s * 22, 66, -20], 2.4, 0.6).cap(M.bone, an[2], [s * 26, 50, -44], 2.2, 0.6);
+    // Mähne: Strähnen, die nach hinten wehen
+    for (let i = 0; i < 7; i++) { const a = 1.25 - i * 0.42, w = sin(d.t * TAU + i * 0.9) * 4; b.g().chain(i % 2 ? M.foam : M.fin, [[s * (13 + (i % 3) * 3), 5 + sin(a) * 15, -8], [s * (21 + (i % 2) * 4), 5 + sin(a) * 28 + w * 0.5, -30], [s * (19 + (i % 3) * 3), 4 + sin(a) * 34 + w, -50 - (i % 3) * 8]], 6.4, 0.7); }
+    // Augenbrauen und lange Barteln
+    b.g().chain(M.foam, [[s * 13, 21, 28], [s * 21, 28, 14], [s * 25, 32, -4]], 3.6, 0.7);
+    b.g().chain(M.abyss, [[s * 9, 5, 54], [s * 19, 12 + sin(d.t * TAU) * 4, 66], [s * 26, -4 + sin(d.t * TAU + 1) * 5, 62], [s * 29, -26 + cos(d.t * TAU) * 5, 40], [s * 27, -36 + sin(d.t * TAU) * 6, 14]], 1.9, 0.6);
+    b.g().chain(M.foam, [J([s * 5, -8, 40]), J([s * 7, -20, 38]), J([s * 5, -30, 26 + sin(d.t * TAU) * 4])], 2.8, 0.6); }
+  b.g(); for (let i = 0; i < 6; i++) b.chain(i % 2 ? M.foam : M.fin, [[0, 20, 10 - i * 9], [sin(i) * 3, 36 + (i % 2) * 5, -6 - i * 10], [sin(i * 2) * 4, 38 + (i % 2) * 6 + sin(d.t * TAU + i) * 3, -26 - i * 9]], 6, 0.7);
 }
 function levSeg(b, d) {
   const w = sin(d.t * TAU); b.g().cap(M.sea, [0, 0, -30], [0, 0, 30], 24, 25); b.g(); for (let i = 0; i < 4; i++) b.ell(M.foam, [0, -14, -24 + i * 16], [17, 11, 9.4]);
   for (const s of [-1, 1]) { b.g(); for (let i = 0; i < 2; i++) b.ell(i ? M.abyss : M.abyss, [s * 24.4, 3, -14 + i * 26], [2, 3.4, 6]); b.g().blade(M.fin, [s * 21, -8, 6], [s * 34, -31 + w * 4, -24], [0, 0, 1], 10, 1.5, { tip: 1.6 }); }
-  b.g(); for (let i = 0; i < 2; i++) b.blade(M.fin, [0, 18, 16 - i * 28], [0, 43 + w * 2, -8 - i * 26], [0, 0, 1], 12, 1.6, { tip: 1.5 }); b.light([0, 4, 40], '#40d0ff', 20, 0.3);
+  for (let i = 0; i < 4; i++) b.g().chain(i % 2 ? M.foam : M.fin, [[0, 17, 24 - i * 15], [2 - i, 36 + w * 2, 10 - i * 15], [i - 2, 41 + w * 3, -10 - i * 14]], 6.4, 0.7); b.light([0, 4, 40], '#40d0ff', 20, 0.3);
 }
 function levTail(b, d) {
   const w = sin(d.t * TAU) * 7; b.g().chain(M.sea, [[0, 0, 34], [0, w * 0.2, 8], [0, w * 0.6, -18], [0, w, -40]], 23, 6, { k: 3 });
@@ -84,7 +89,7 @@ function levTail(b, d) {
 }
 const CAST = {
   ifrit: { idle: [ifrit, 8, 256, 256], attack: [ifrit, 9, 256, 256] }, bahamut: { idle: [bahamut, 8, 472, 336], attack: [bahamut, 8, 472, 336] },
-  leviathan: { head: [levHead, 4, 176, 128], seg: [levSeg, 4, 96, 112], tail: [levTail, 4, 136, 112] },
+  leviathan: { head: [levHead, 4, 224, 184], seg: [levSeg, 4, 112, 128], tail: [levTail, 4, 136, 112] },
 };
 export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(CAST[id]).map(anim => ({ id, anim, n: CAST[id][anim][1], w: CAST[id][anim][2], h: CAST[id][anim][3], rows: 1 })));
 export function frame(id, anim, i) {

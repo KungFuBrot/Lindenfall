@@ -43,217 +43,114 @@ func _menu_showcase() -> void:
 		_snap(dir, "menu_up_%d" % i)
 	get_tree().quit()
 
-## Debug: spielt AoE + Ultimate des aktuellen Bosses ab und macht Screenshots
-## (env BOSSSHOT=Zielordner). Nur zum visuellen Prüfen, kein Spielinhalt.
-func _boss_showcase() -> void:
-	var dir := OS.get_environment("BOSSSHOT")
-	var suffix: String = boss_def.get("theme", "x")
-	for u in heroes + enemies:
-		(u["sprite"] as Sprite2D).position = u["home"]
-	for i in heroes.size():
-		heroes[i]["bob"] = _idle_bob(heroes[i]["sprite"], 2.0)
-	_start_idle_animations()
-	for h in heroes:
-		h["data"]["hp"] = 999
-		h["data"]["max_hp"] = 999
-	var e: Dictionary = enemies[0]
-	await get_tree().create_timer(0.8).timeout
-	_snap(dir, "boss_idle_" + suffix)
-	# Leerlauf-Gesten prüfen: Boss schnaubt, ein Held reckt/wirbelt.
-	_boss_snort(e)
-	_hero_antic(heroes[0])
-	_hero_antic(heroes[2])
-	await get_tree().create_timer(0.35).timeout
-	_snap(dir, "boss_antic_" + suffix)
-	await get_tree().create_timer(1.0).timeout
-	# Boss-Mechanik prüfen: Signaturzug (Status in der Party-Leiste), dann
-	# Aufladen mit Aura und Hinweis unter der Boss-Leiste.
-	if boss_bar_holder != null:
-		boss_bar_holder.modulate.a = 1.0
-	round_no = 1
-	await _boss_signature(e, heroes)
-	_snap(dir, "boss_sig_" + suffix)
-	await _boss_charge(e, "aoe")
-	_snap(dir, "boss_charge_" + suffix)
-	e["charge"] = ""
-	_end_charge_fx(e)
-	_refresh_boss_note(e)
-	await _boss_aoe(e, heroes)
-	_snap(dir, "boss_aoe_" + suffix)
-	await get_tree().create_timer(0.5).timeout
-	e["hp"] = int(e["max_hp"] * 0.3)
-	await _boss_enrage(e)
-	await _boss_ultimate(e, heroes, 0)
-	_snap(dir, "boss_ult_" + suffix)
-	await get_tree().create_timer(1.0).timeout
-	await _boss_ultimate(e, heroes, 1)
-	_snap(dir, "boss_ult2_" + suffix)
-	await get_tree().create_timer(1.0).timeout
-	get_tree().quit()
+## Debug: filmt Angriffe als Bildstreifen (alle FILM_STEP Sekunden ein Bild),
+## damit sich Bewegungsabläufe beurteilen lassen. env SPELLSHOT=Zielordner für
+## Helden und Monster, BOSSSHOT für den Boss; SPELLONLY=attack,gun wählt aus.
+const FILM_STEP := 0.11
+var _filming := false
 
-## Debug: löst jeden Zauber-/Spezialeffekt aus und macht Screenshots am Höhepunkt
-## (env SPELLSHOT=Zielordner). Nur zum visuellen Prüfen, kein Spielinhalt.
-func _spell_showcase() -> void:
-	var dir := OS.get_environment("SPELLSHOT")
+func _film(dir: String, shot: String) -> void:
+	_filming = true
+	var pics: Array[Image] = []
+	while _filming and pics.size() < 80:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if img != null:
+			img.convert(Image.FORMAT_RGB8)
+			img.resize(384, 216, Image.INTERPOLATE_BILINEAR)
+			pics.append(img)
+		await get_tree().create_timer(FILM_STEP, true, false, true).timeout
+	if pics.is_empty() or not DirAccess.dir_exists_absolute(dir):
+		return
+	var cols := 5
+	var sheet := Image.create(384 * cols, 216 * ceili(pics.size() / float(cols)), false, Image.FORMAT_RGB8)
+	for k in pics.size():
+		sheet.blit_rect(pics[k], Rect2i(0, 0, 384, 216), Vector2i((k % cols) * 384, (k / cols) * 216))
+	sheet.save_png(dir + "/" + shot + ".png")
+
+func _run_showcase(dir: String, acts: Dictionary) -> void:
 	for u in heroes + enemies:
 		(u["sprite"] as Sprite2D).position = u["home"]
 		(u["sprite"] as Sprite2D).modulate.a = 1.0
-	for e in enemies:
-		e["hp"] = 99999  # unsterblich, damit alle Effekte auf volle Ziele treffen
-	for i in heroes.size():
-		heroes[i]["bob"] = _idle_bob(heroes[i]["sprite"], 2.0)
-	for e in enemies:
-		_idle_bob(e["sprite"], 1.6)
 	_start_idle_animations()
 	for h in heroes:
-		h["data"]["mp"] = 60
-	await get_tree().create_timer(1.0).timeout
-	_snap(dir, "show_idle")
-	_highlight_hero(heroes[2], true)
+		h["data"]["mp"] = 99
 	await get_tree().create_timer(0.6).timeout
-	_snap(dir, "show_turnarrow")
-	# Kampfbereitschaft (Vortreten + Waffe in Anschlag) einfangen
-	_ready_pose(heroes[0], true)
-	await get_tree().create_timer(0.35).timeout
-	_snap(dir, "show_ready")
-	_ready_pose(heroes[0], false)
-	_highlight_hero(heroes[2], false)
-	# Serena Normalangriff (Ausholen + Waffenschwung einfangen)
-	_hero_attack(heroes[0], enemies[2])
-	await get_tree().create_timer(0.42).timeout
-	_snap(dir, "show_attack")
-	await get_tree().create_timer(1.2).timeout
-	# Serena Sturmschnitt (einzelner Iaido-Durchzug)
-	_storm_cut(heroes[0], heroes[0]["data"]["abilities"][1], enemies[1])
-	await get_tree().create_timer(0.55).timeout
-	_snap(dir, "show_stormcut")
-	await get_tree().create_timer(1.1).timeout
-	# Serena Fokusstoß (Durchstöße + Kreuzschnitt)
-	_pierce(heroes[0], heroes[0]["data"]["abilities"][2], enemies[1])
-	await get_tree().create_timer(1.25).timeout
-	_snap(dir, "show_pierce_1")
-	await get_tree().create_timer(0.5).timeout
-	_snap(dir, "show_pierce_2")
-	await get_tree().create_timer(1.3).timeout
-	# Serena Klingentanz (Sternschritte + Fallstreich)
-	_blade_dance(heroes[0], heroes[0]["data"]["abilities"][3], enemies[1])
-	await get_tree().create_timer(1.6).timeout
-	_snap(dir, "show_dance_1")
-	await get_tree().create_timer(1.15).timeout
-	_snap(dir, "show_dance_2")
-	await get_tree().create_timer(1.0).timeout
-	# Serena Klingensturm (wandernder Klingen-Tornado über allen Gegnern)
-	_blade_storm(heroes[0], heroes[0]["data"]["abilities"][4])
-	await get_tree().create_timer(0.9).timeout
-	_snap(dir, "show_bladestorm")
-	await get_tree().create_timer(1.6).timeout
-	# Milo Feuerball (Explosion einfangen)
-	_fireball(heroes[1], heroes[1]["data"]["abilities"][0], enemies[0])
-	await get_tree().create_timer(1.85).timeout
-	_snap(dir, "show_fireball")
-	await get_tree().create_timer(1.2).timeout
-	# Rax Standardangriff: Maschinengewehrfeuer auf einen Gegner
-	_rax_gun(heroes[2], enemies[1])
-	await get_tree().create_timer(0.9).timeout
-	_snap(dir, "show_mgun")
-	await get_tree().create_timer(1.6).timeout
-	# Rax Reparatur (Naniten + Tech-Ring, heilt Milo)
-	_repair_ally(heroes[2], heroes[2]["data"]["abilities"][1], heroes[1])
-	await get_tree().create_timer(0.85).timeout
-	_snap(dir, "show_repair")
-	await get_tree().create_timer(1.2).timeout
-	# Rax Laser
-	_laser(heroes[2], heroes[2]["data"]["abilities"][0], enemies[1])
-	await get_tree().create_timer(0.55).timeout
-	_snap(dir, "show_laser")
-	await get_tree().create_timer(1.2).timeout
-	# Rax Plasmalanze (fliegender Plasmaspeer)
-	_plasma_lance(heroes[2], heroes[2]["data"]["abilities"][4], enemies[1])
-	await get_tree().create_timer(0.65).timeout
-	_snap(dir, "show_lance")
-	await get_tree().create_timer(1.2).timeout
-	# Rax Raketensalve
-	_rocket_all(heroes[2], heroes[2]["data"]["abilities"][2])
-	await get_tree().create_timer(1.55).timeout
-	_snap(dir, "show_rockets")
-	await get_tree().create_timer(2.0).timeout
-	# Rax Ultimate: Orbitallaser (Fadenkreuze -> liegende 8 mit Bodenflammen)
-	_ultimate_rax(heroes[2])
-	await get_tree().create_timer(1.8).timeout
-	_snap(dir, "show_orbit_cross")
-	await get_tree().create_timer(1.9).timeout
-	_snap(dir, "show_orbit_beam")
-	await get_tree().create_timer(2.4).timeout
-	# Milos Beschwörungen (Level freischalten, MP auffüllen)
-	heroes[1]["data"]["level"] = 5
-	heroes[1]["data"]["mp"] = 99
-	var summons: Array = heroes[1]["data"]["summons"]
-	_summon_ifrit(heroes[1], summons[0])
-	await get_tree().create_timer(2.2).timeout
-	_snap(dir, "show_ifrit_1")
-	await get_tree().create_timer(0.6).timeout
-	_snap(dir, "show_ifrit_2")
-	await get_tree().create_timer(3.0).timeout
-	heroes[1]["data"]["mp"] = 99
-	_summon_leviathan(heroes[1], summons[1])
-	await get_tree().create_timer(3.0).timeout
-	_snap(dir, "show_leviathan_1")
-	await get_tree().create_timer(1.35).timeout
-	_snap(dir, "show_leviathan_2")
-	await get_tree().create_timer(1.0).timeout
-	_snap(dir, "show_leviathan_3")
-	await get_tree().create_timer(2.5).timeout
-	# Milo Bahamut (Drachenkönig + Megaflare)
-	heroes[1]["data"]["mp"] = 99
-	_summon_bahamut(heroes[1], summons[2])
-	await get_tree().create_timer(3.4).timeout
-	_snap(dir, "show_bahamut_1")
-	await get_tree().create_timer(1.2).timeout
-	_snap(dir, "show_bahamut_2")
-	await get_tree().create_timer(2.5).timeout
-	# Milo Meteorregen (Gesteinsbrocken über dem ganzen Feld)
-	_meteor_rain(heroes[1], heroes[1]["data"]["abilities"][2])
-	await get_tree().create_timer(2.1).timeout
-	_snap(dir, "show_meteor_1")
-	await get_tree().create_timer(0.6).timeout
-	_snap(dir, "show_meteor_2")
-	await get_tree().create_timer(2.4).timeout
-	# Übungsgegner wiederbeleben, damit die Nuke Ziele hat
-	for e in enemies:
-		e["alive"] = true
-		e["hp"] = 999
-		var esp: Sprite2D = e["sprite"]
-		esp.visible = true
-		esp.material = null
-		esp.modulate = Color.WHITE
-	# Rax Nuke zuletzt — sie reißt vermutlich alle Übungsgegner um.
-	_nuke(heroes[2], heroes[2]["data"]["abilities"][3])
-	await get_tree().create_timer(1.3).timeout
-	_snap(dir, "show_nuke_1")
-	await get_tree().create_timer(0.75).timeout
-	_snap(dir, "show_nuke_2")
-	await get_tree().create_timer(1.8).timeout
-	# Monster-Spezialattacken: alle 4 Arten am wiederbelebten Übungsgegner prüfen.
-	for h in heroes:
-		h["data"]["hp"] = 999
-		h["data"]["max_hp"] = 999
-	var se: Dictionary = enemies[0]
-	se["alive"] = true
-	se["hp"] = 999
-	se["max_hp"] = 999
-	var ses: Sprite2D = se["sprite"]
-	ses.visible = true
-	ses.material = null
-	ses.modulate = se.get("tint", Color.WHITE)
-	ses.position = se["home"]
-	var kinds := [["Sludge Flood", "barrage"], ["Blind Fury", "frenzy"],
-		["Scrap Avalanche", "slam"], ["Soul Siphon", "drain"]]
-	for i in kinds.size():
-		se["special"] = {"name": kinds[i][0], "kind": kinds[i][1]}
-		await _enemy_special(se, heroes)
-		_snap(dir, "show_special_%s" % kinds[i][1])
-		await get_tree().create_timer(0.4).timeout
+	var only := OS.get_environment("SPELLONLY")
+	for key: String in acts:
+		if only != "" and not key in only.split(","):
+			continue
+		for u in heroes:
+			u["data"]["hp"] = 999
+			u["data"]["max_hp"] = 999
+			u["status"] = {}
+		for e in enemies:
+			e["hp"] = 99999
+			e["max_hp"] = 99999
+		_film(dir, key)
+		await (acts[key] as Callable).call()
+		await get_tree().create_timer(0.25).timeout
+		_filming = false
+		await get_tree().create_timer(0.35).timeout
 	get_tree().quit()
+
+func _boss_showcase() -> void:
+	var e: Dictionary = enemies[0]
+	if boss_bar_holder != null:
+		boss_bar_holder.modulate.a = 1.0
+	round_no = 1
+	boss_def = boss_def.duplicate()
+	boss_def["intro"] = []   # der Wortwechsel gehört nicht in den Film
+	_run_showcase(OS.get_environment("BOSSSHOT"), {
+		"boss_entrance": func(): await _boss_entrance(),
+		"boss_attack": func(): await _boss_attack(e, heroes[0]); _rest(e),
+		"boss_attack2": func(): await _boss_attack(e, heroes[2]); _rest(e),
+		"boss_sig": func(): await _boss_signature(e, heroes); _rest(e),
+		"boss_sig2": func(): await _boss_signature(e, heroes); _rest(e),
+		"boss_charge": func(): await _boss_charge(e, "aoe"); e["charge"] = ""; _end_charge_fx(e); _refresh_boss_note(e),
+		"boss_aoe": func(): await _boss_aoe(e, heroes); _rest(e),
+		"boss_ult": func(): await _boss_ultimate(e, heroes, 0); _rest(e),
+		"boss_ult2": func(): await _boss_ultimate(e, heroes, 1); _rest(e),
+		"boss_rage": func(): await _boss_enrage(e),
+		"boss_death": func(): await _boss_death(e),
+	})
+
+func _spell_showcase() -> void:
+	var ab := func(i: int, k: int) -> Dictionary: return heroes[i]["data"]["abilities"][k]
+	var sm := func(k: int) -> Dictionary: return heroes[1]["data"]["summons"][k]
+	var acts := {
+		"attack": func(): await _hero_attack(heroes[0], enemies[2]),
+		"whirl": func(): await _whirl_all(heroes[0], ab.call(0, 0)),
+		"stormcut": func(): await _storm_cut(heroes[0], ab.call(0, 1), enemies[1]),
+		"pierce": func(): await _pierce(heroes[0], ab.call(0, 2), enemies[1]),
+		"dance": func(): await _blade_dance(heroes[0], ab.call(0, 3), enemies[1]),
+		"bladestorm": func(): await _blade_storm(heroes[0], ab.call(0, 4)),
+		"starblade": func(): await _ultimate_serena(heroes[0]),
+		"staff": func(): await _hero_attack(heroes[1], enemies[2]),
+		"fireball": func(): await _fireball(heroes[1], ab.call(1, 0), enemies[0]),
+		"heal": func(): await _heal_ally(heroes[1], ab.call(1, 1), heroes[0]),
+		"meteor": func(): await _meteor_rain(heroes[1], ab.call(1, 2)),
+		"ifrit": func(): await _summon_ifrit(heroes[1], sm.call(0)),
+		"leviathan": func(): await _summon_leviathan(heroes[1], sm.call(1)),
+		"bahamut": func(): await _summon_bahamut(heroes[1], sm.call(2)),
+		"gun": func(): await _rax_gun(heroes[2], enemies[1]),
+		"laser": func(): await _laser(heroes[2], ab.call(2, 0), enemies[1]),
+		"repair": func(): await _repair_ally(heroes[2], ab.call(2, 1), heroes[1]),
+		"rockets": func(): await _rocket_all(heroes[2], ab.call(2, 2)),
+		"nuke": func(): await _nuke(heroes[2], ab.call(2, 3)),
+		"lance": func(): await _plasma_lance(heroes[2], ab.call(2, 4), enemies[1]),
+		"orbital": func(): await _ultimate_rax(heroes[2]),
+	}
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		acts["foe%d" % i] = func():
+			if e["proj"] != "":
+				await _enemy_ranged(e, heroes[i % 3])
+			else:
+				await _enemy_melee(e, heroes[i % 3])
+			_rest(e)
+		acts["foe%d_special" % i] = func(): await _enemy_special(e, heroes); _rest(e)
+	_run_showcase(OS.get_environment("SPELLSHOT"), acts)
 
 func _snap(dir: String, shot_name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
@@ -633,14 +530,6 @@ func _victory() -> void:
 				.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 			tw.parallel().tween_property(s, "scale", base, 0.24) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		var wp: Sprite2D = h.get("weapon")
-		if wp != null and is_instance_valid(wp):
-			var rest: float = wp.get_meta("rest", WEAPON_REST)
-			var wt := wp.create_tween()
-			wt.tween_property(wp, "rotation", rest - 1.4, 0.2) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			wt.tween_interval(0.7)
-			wt.tween_property(wp, "rotation", rest, 0.3).set_trans(Tween.TRANS_SINE)
 	await get_tree().create_timer(2.0).timeout
 	# Stufenaufstiege feiern (heilt voll, LP/MP-Leisten aktualisieren).
 	if not level_ups.is_empty():

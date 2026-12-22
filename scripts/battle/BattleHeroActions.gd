@@ -1,985 +1,689 @@
 class_name BattleHeroActions
 extends BattleDamage
-## Aktionen von Helen (Klingen-Skills) und Janosch (Feuer, Heilung, Meteor)
-## samt zugehoeriger Spezial-Effekte.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## Angriffe von Helen (Katana) und Janosch (Bannzauber).
+## Jede Aktion folgt derselben Logik: ansetzen, ausholen, zuschlagen, nachhallen,
+## zurückkehren. Die Bildphasen stehen in tools/figures/people.mjs.
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
+const HERO_FOOT := 73.0                   # Fußlinie der Helden unter der Bildmitte
+const STEEL := Color(0.45, 0.80, 1.0)      # Helens Klingenlicht
+const FOX := Color(1.0, 0.52, 0.16)        # Fuchsfeuer
+const SPELL := Color(0.74, 0.50, 1.0)      # Janoschs Bannlicht
+
+func _alive_enemies() -> Array:
+	return enemies.filter(func(e: Dictionary) -> bool: return e["alive"])
+
+## Mitte des Körpers (nicht des Bildes) eines Gegners.
+func _core(e: Dictionary) -> Vector2:
+	return _feet(e) - Vector2(0, 140.0 if e.get("is_boss", false) else 66.0)
+
+## Standplatz vor einem Gegner, Füße auf gleicher Höhe.
+func _front_of(h: Dictionary, e: Dictionary, gap := 0.0) -> Vector2:
+	var s: Sprite2D = h["sprite"]
+	return Vector2((e["sprite"] as Sprite2D).position.x + _strike_offset(e) + gap, _feet(e).y - Figures.foot(s.texture) + 2.0)
+
+## Heimweg: Rücksprung mit weicher Landung statt Gleiten.
+func _hop_home(h: Dictionary) -> void:
+	var s: Sprite2D = h["sprite"]
+	s.flip_h = true
+	_clip(h, "leap", 2, 6, 0.16)
+	AudioManager.play_sfx("step")
+	await _move(h, h["home"], 0.34, 62.0)
+	_step_dust(_feet(h))
+	await _clip(h, "land", 6, 9, 0.16)
+	_rest(h)
+	s.z_index = 0
+
+# ---------- Helen ----------
+
+## Angriff: Anlauf, Kesa-giri von oben, Rückhand aus der Tiefe, Rücksprung.
 func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 	var s: Sprite2D = h["sprite"]
-	var es: Sprite2D = e["sprite"]
-	var wp: Sprite2D = h["weapon"]
 	_say("%s attacks!" % h["data"]["name"])
-	var base: Vector2 = s.get_meta("base_scale", s.scale)
-	# 1) Ausholen: zurücklehnen, Waffe über die Schulter reißen (Anticipation),
-	# dazu ein kurzer Glanzblitz auf der Klinge.
-	_weapon_glint(wp)
-	_pose(h, "aim", 0.16)
-	var wind := create_tween()
-	wind.tween_property(s, "rotation", 0.16, 0.13) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	wind.parallel().tween_property(s, "scale", base * Vector2(0.94, 1.07), 0.13)
-	if wp != null:
-		wind.parallel().tween_property(wp, "rotation", 2.0, 0.13) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await wind.finished
-	# 2) Sprint zum Gegner: nach vorn lehnen, Lauf-Frames, Geistertrail.
-	var strike_pos: Vector2 = es.position + Vector2(_strike_offset(e), 0)
-	var lean := create_tween()
-	lean.tween_property(s, "rotation", -0.10, 0.16)
-	lean.parallel().tween_property(s, "scale", base, 0.16)
-	await _sprint(h, strike_pos, 0.16)
-	_pose(h, "attack", 0.55)
-	# 3) Kombo, Schlag 1: Waffe schwingt in einem Ruck durch den Gegner (mit
-	# Nachbildern), der Körper macht einen Ausfallschritt hinterher.
-	if wp != null:
-		_weapon_trail(wp, 0.12)
-		var swing := create_tween()
-		swing.tween_property(wp, "rotation", -1.9, 0.08) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	var lunge := create_tween()
-	lunge.tween_property(s, "position:x", strike_pos.x - 12.0, 0.08) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	lunge.parallel().tween_property(s, "rotation", -0.22, 0.08)
-	AudioManager.play_sfx("slash")
-	_slash_arc(es.position)
-	_burst(es.position, Color(1.0, 0.9, 0.5), 10, 120)
-	# Gesamtschaden wird auf beide Schläge verteilt; die Wucht (und die
-	# Crit-Chance) trägt der zweite Treffer.
-	var total: int = maxi(int(h["data"]["atk"] * randf_range(0.9, 1.2)) - e["def"], 2)
-	await _hitstop(0.05)
-	await _damage_enemy(e, maxi(int(total * 0.45), 1))
-	# Schlag 2: Rückhand — sofern der Gegner noch steht. Kurzer Rücksprung,
-	# dann reißt die Klinge in der Gegenrichtung durch.
-	if e["alive"]:
-		# Rückhand aus der Gegenrichtung. Wer drei Schwünge hat (Helen), wechselt
-		# zufällig — sonst sieht jeder zweite Schlag gleich aus.
-		_pose(h, "attack2" if randf() < 0.5 else "attack3", 0.55)
-		var hop := create_tween()
-		hop.tween_property(s, "position:x", strike_pos.x + 26.0, 0.10) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		hop.parallel().tween_property(s, "rotation", 0.14, 0.10)
-		if wp != null:
-			_weapon_trail(wp, 0.10)
-			var back_swing := create_tween()
-			back_swing.tween_property(wp, "rotation", 1.6, 0.09) \
-				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		await hop.finished
-		AudioManager.play_sfx("slash")
-		_slash_arc(es.position + Vector2(6, -8))
-		_burst(es.position, Color(1.0, 0.95, 0.7), 12, 150)
-		_impact_ring(es.position, Color(1, 1, 1, 0.7))
-		var crit := randf() < 0.12
-		_shake_camera(1.2)
-		_punch_zoom(0.05, es.position)
-		await _hitstop(0.12 if crit else 0.07)
-		if crit:
-			_crit_fx(es.position)
-		await _damage_enemy(e, maxi(int(total * 0.55 * (2.0 if crit else 1.0)), 1))
-	# 4) Rückzug: aufrichten, Waffe zurück in Ruhehaltung, heimsprinten.
-	var settle := create_tween()
-	settle.tween_property(s, "rotation", 0.0, 0.18) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	if wp != null:
-		settle.parallel().tween_property(wp, "rotation", wp.get_meta("rest", WEAPON_REST), 0.18)
-	await _sprint(h, h["home"], 0.22)
-	s.rotation = 0.0
-	s.scale = base
-
-## Vorbereitungspose vor einer Fähigkeit (wie beim Roboterlaser): der Held
-## tritt vor und sammelt sichtbar Kraft — Zauberkreis, aufglühende Aura,
-## einlaufende Funken, Wirk-Pose, Sammelton. Erst danach folgt die Wirkung.
-## Janoschs Zauberritual. Er schließt die Augen und murmelt, ein Lichtschacht
-## fällt auf ihn, er hebt langsam ab, ein Lichtkreis legt sich um ihn und
-## Engelsflügel entfalten sich. Erst danach sammelt der Aufrufer die Energie und
-## löst den Zauber aus; `_cast_ritual_end` lässt alles wieder verklingen.
-## Rückgabe: die erzeugten Knoten, damit der Aufrufer sie zurückgeben kann.
-func _cast_ritual(h: Dictionary, color: Color) -> Dictionary:
-	var s: Sprite2D = h["sprite"]
-	var nodes := {"start_y": s.position.y}
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	# 1) Augen zu, Lippen bewegen sich — die Formel läuft.
-	# Arme einmal heben und OBEN halten — die laufende Zauberfolge liess ihn
-	# die Haende immer wieder senken.
-	_pose(h, "cast_hold", 6.0)
-	_spirit(h, color, 1.7)
-	_chant(s, 2.0)
-	AudioManager.play_sfx("summon")
-	# 2) Lichtschacht von oben: ein schmaler Kegel, der sich über ihm öffnet.
-	var shaft := Polygon2D.new()
-	shaft.polygon = PackedVector2Array([Vector2(-16, -300), Vector2(16, -300),
-		Vector2(34, 30), Vector2(-34, 30)])
-	shaft.color = Color(color.r, color.g, color.b, 0.0)
-	shaft.material = add
-	shaft.position = s.position
-	shaft.z_index = -1
-	add_child(shaft)
-	nodes["shaft"] = shaft
-	var st := create_tween()
-	st.tween_property(shaft, "color:a", 0.22, 0.55).set_trans(Tween.TRANS_SINE)
-	# 3) Lichtkreis um ihn herum, flach auf dem Boden.
-	var ring := Sprite2D.new()
-	ring.texture = SpriteFactory.particle("circle_05")
-	ring.material = add
-	ring.modulate = Color(color, 0.0)
-	ring.position = s.position + Vector2(0, 42)
-	ring.scale = Vector2(0.05, 0.02)
-	add_child(ring)
-	nodes["ring"] = ring
-	var rt := create_tween()
-	rt.tween_property(ring, "scale", Vector2(0.85, 0.30), 0.7) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	rt.parallel().tween_property(ring, "modulate:a", 0.75, 0.7)
-	# 4) Engelsflügel: je Seite drei Schwingen, die sich entfalten.
-	# Die Schwingen hängen an SEINEN Schultern: Kind der Figur, damit sie beim
-	# Schweben mitgehen und immer am Rücken sitzen. Frei in der Szene platziert
-	# trieben sie neben ihm her.
-	var wings := Node2D.new()
-	wings.position = Vector2(0, -4)
-	wings.z_index = -1
-	wings.scale = Vector2(0.1, 0.1)
-	wings.modulate = Color(1, 1, 1, 0.0)
-	s.add_child(wings)
-	nodes["wings"] = wings
-	# Echte Schwingen statt Zacken: geschlossene Silhouette mit gewölbter
-	# Vorderkante und gezackter Hinterkante, davor eine hellere Deckfeder-Lage —
-	# so liest es sich wie ein großer Vogelflügel.
-	for seite in [-1.0, 1.0]:
-		for lage in 2:
-			var f := Polygon2D.new()
-			var L := (58.0 if lage == 0 else 34.0)      # Spannweite
-			var Hb := (30.0 if lage == 0 else 18.0)     # Höhe des Bogens
-			var pts := PackedVector2Array()
-			# Vorderkante: ein voller, runder Bogen bis zur abgerundeten Spitze
-			for i in 14:
-				var t := i / 13.0
-				pts.append(Vector2(seite * L * sin(t * PI * 0.5),
-					-Hb * sin(t * PI * 0.9) + 2.0 * t))
-			# Hinterkante zurück: weiche Wölbung, nur angedeutete Federkanten
-			for i in range(11, -1, -1):
-				var t2 := i / 11.0
-				var p := Vector2(seite * L * sin(t2 * PI * 0.5) * 0.88,
-					6.0 + 18.0 * sin(t2 * PI * 0.55))
-				if i % 3 == 1:
-					p.y += 2.5            # nur leicht angedeutete Federkante
-				pts.append(p)
-			f.polygon = pts
-			f.color = (Color(1.0, 0.99, 0.93, 0.34) if lage == 0
-				else Color(1.0, 1.0, 0.97, 0.30))
-			f.material = add
-			f.position = Vector2(seite * 6.0, -4.0 + lage * 3.0)
-			wings.add_child(f)
-	var wt := create_tween()
-	wt.tween_property(wings, "modulate:a", 1.0, 0.5)
-	wt.parallel().tween_property(wings, "scale", Vector2(1.0, 1.0), 0.6) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# 5) Er hebt deutlich ab; Lichtkreis und Flügel steigen mit.
-	var lift := create_tween()
-	lift.tween_property(s, "position:y", nodes["start_y"] - 46.0, 1.0) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await lift.finished
-	# Ruhiger Flügelschlag — erst jetzt, sonst kämpft er gegen das Entfalten.
-	var flap := wings.create_tween().set_loops()
-	flap.tween_property(wings, "scale:y", 0.86, 0.95) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	flap.tween_property(wings, "scale:y", 1.0, 0.95) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	return nodes
-
-## Ende des Rituals: Augen auf, Licht und Flügel verklingen, er sinkt zurück.
-func _cast_ritual_end(h: Dictionary, nodes: Dictionary) -> void:
-	var s: Sprite2D = h["sprite"]
-	_pose(h, "idle", 0.1)
-	for key in ["shaft", "ring", "wings"]:
-		var n: Variant = nodes.get(key)
-		if n == null or not is_instance_valid(n):
-			continue
-		var t := (n as Node2D).create_tween()
-		if key == "shaft":
-			t.tween_property(n, "color:a", 0.0, 0.55)
-		else:
-			t.tween_property(n, "modulate:a", 0.0, 0.55)
-		t.parallel().tween_property(n, "scale", (n as Node2D).scale * 1.18, 0.55)
-		t.tween_callback((n as Node2D).queue_free)
-	var sink := create_tween()
-	sink.tween_property(s, "position:y", nodes.get("start_y", s.position.y), 0.7) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await sink.finished
-
-## Signaturgeste je Fähigkeit — läuft NACH dem gemeinsamen Kraftsammeln, damit
-## jede Fähigkeit ihren eigenen Auftakt hat statt nur denselben Windup.
-func _signature(h: Dictionary, gesture: String, color: Color) -> void:
-	if gesture == "" or h.is_empty() or not is_instance_valid(h["sprite"]):
+	if h["data"]["id"] != "serena":
+		await _staff_attack(h, e)
 		return
-	var s: Sprite2D = h["sprite"]
-	var base: Vector2 = s.get_meta("base_scale", s.scale)
-	var start := s.position
-	match gesture:
-		"whirl":
-			# Vorzeichnen des Wirbels: zwei enge Kreise mit Nachbildern.
-			_ghost_trail(s, 0.5)
-			var tw := create_tween()
-			for i in 2:
-				tw.tween_property(s, "position", start + Vector2(-18, -10), 0.12) \
-					.set_trans(Tween.TRANS_SINE)
-				tw.tween_property(s, "position", start + Vector2(18, 6), 0.12) \
-					.set_trans(Tween.TRANS_SINE)
-			tw.tween_property(s, "position", start, 0.10)
-			_weapon_glint(h.get("weapon"))
-		"pierce":
-			# Zielen: tief in die Knie, Klinge waagerecht ausrichten.
-			var tw := create_tween()
-			tw.tween_property(s, "scale", base * Vector2(1.14, 0.86), 0.16) \
-				.set_trans(Tween.TRANS_QUAD)
-			tw.tween_property(s, "position:x", start.x + 14.0, 0.14) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-			tw.parallel().tween_property(s, "scale", base, 0.14)
-			_beam(s.position + Vector2(-30, -4), s.position + Vector2(-260, -4),
-				Color(color, 0.35), 2.0, 0.22)
-		"dance":
-			# Pentagramm in die Luft treten: fünf kurze Versätze.
-			var tw := create_tween()
-			for i in 5:
-				var a := TAU * (i * 2) / 5.0 - PI * 0.5
-				tw.tween_property(s, "position", start + Vector2(cos(a), sin(a)) * 16.0, 0.07) \
-					.set_trans(Tween.TRANS_SINE)
-			tw.tween_property(s, "position", start, 0.08)
-			_sparkle(start, color)
-		"storm":
-			# Klinge über den Kopf reißen, Wind zieht an.
-			var tw := create_tween()
-			tw.tween_property(s, "position:y", start.y - 22.0, 0.20) \
-				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			tw.parallel().tween_property(s, "rotation", -0.22, 0.20)
-			tw.tween_property(s, "position:y", start.y, 0.14) \
-				.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			tw.parallel().tween_property(s, "rotation", 0.0, 0.14)
-			for i in 3:
-				_burst(start + Vector2(randf_range(-40, 40), randf_range(-30, 20)),
-					color, 6, 120)
-		"sky":
-			# Zum Himmel zeigen — von dort kommt der Einschlag.
-			var tw := create_tween()
-			tw.tween_property(s, "rotation", -0.16, 0.18).set_trans(Tween.TRANS_SINE)
-			tw.tween_property(s, "rotation", 0.0, 0.22).set_trans(Tween.TRANS_SINE)
-			_spell_light(start + Vector2(0, -70), color, 190.0, 0.7, 0.9)
-			_beam(start + Vector2(-6, -30), start + Vector2(-30, -300),
-				Color(color, 0.30), 6.0, 0.35)
-		"call":
-			# Beschwörungsformel: die Figur hebt ab, Ringe laufen nach außen.
-			var tw := create_tween()
-			tw.tween_property(s, "position:y", start.y - 16.0, 0.30) \
-				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-			tw.tween_property(s, "position:y", start.y, 0.22) \
-				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-			for i in 3:
-				_impact_ring(start + Vector2(0, 34), Color(color, 0.5))
-				await get_tree().create_timer(0.09).timeout
-		"tech":
-			# Systemprüfung: Abtastlinie, dann rastet die Haltung ein.
-			var scan := Sprite2D.new()
-			scan.texture = SpriteFactory.circle(4, color)
-			scan.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			var mt := CanvasItemMaterial.new()
-			mt.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-			scan.material = mt
-			scan.scale = Vector2(9.0, 0.5)
-			scan.position = start + Vector2(0, -46)
-			add_child(scan)
-			var st := create_tween()
-			st.tween_property(scan, "position:y", start.y + 40.0, 0.34)
-			st.parallel().tween_property(scan, "modulate:a", 0.0, 0.34)
-			st.tween_callback(scan.queue_free)
-			var tw := create_tween()
-			tw.tween_property(s, "scale", base * Vector2(0.94, 1.08), 0.12)
-			tw.tween_property(s, "scale", base, 0.12) \
-				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await get_tree().create_timer(0.30).timeout
-
-func _stance(h: Dictionary, color: Color, sfx := "charge", gesture := "") -> void:
-	var s: Sprite2D = h["sprite"]
-	await _sprint(h, h["home"] + Vector2(-56, 4), 0.18)
-	_cast_circle(s.position + Vector2(0, 40), color)
-	# Wirkpose: Stab nach vorn, Stein glüht auf — hält über die ganze
-	# Sammelphase, die je nach Zauber gut eine Sekunde dauert.
-	_pose(h, "cast", 1.6)
-	_spirit(h, color)
-	_anim_cast(s)
-	if sfx == "summon":
-		_chant(s, 1.1)  # der Zauberer murmelt die Beschwörungsformel
-	AudioManager.play_sfx(sfx)
-	_spell_light(s.position, color, 150.0, 0.8, 1.0)
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	# Aura glüht hinter der Figur auf und verlischt wieder
-	var aura := Sprite2D.new()
-	aura.texture = SpriteFactory.particle("light_01")
-	aura.material = mat
-	aura.modulate = Color(color, 0.0)
-	aura.position = s.position
-	aura.scale = Vector2(0.4, 0.4)
-	add_child(aura)
-	var at := create_tween()
-	at.tween_property(aura, "modulate:a", 0.75, 0.28)
-	at.parallel().tween_property(aura, "scale", Vector2(1.0, 1.0), 0.5) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	at.tween_property(aura, "modulate:a", 0.0, 0.25)
-	at.tween_callback(aura.queue_free)
-	# Funken laufen von außen in die Figur
-	for i in 6:
-		var spark := Sprite2D.new()
-		spark.texture = SpriteFactory.circle(3, Color(1, 1, 1))
-		spark.material = mat
-		spark.modulate = color.lightened(0.4)
-		spark.position = s.position + Vector2(randf_range(-52, 52), randf_range(-46, 46))
-		add_child(spark)
-		var st := spark.create_tween()
-		st.tween_interval(i * 0.04)
-		st.tween_property(spark, "position", s.position, 0.24) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		st.parallel().tween_property(spark, "scale", Vector2(0.3, 0.3), 0.24)
-		st.tween_callback(spark.queue_free)
-	# Wucht: die Figur stemmt sich hoch, der Boden gibt einen Ring ab, die
-	# Kamera zieht an und hält kurz die Luft an. Ohne das wirkte selbst die
-	# Ultimate wie ein gewöhnlicher Schlag.
-	var base: Vector2 = s.get_meta("base_scale", s.scale)
-	var rise := create_tween()
-	rise.tween_property(s, "position:y", s.position.y - 16.0, 0.30) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	rise.parallel().tween_property(s, "scale", base * Vector2(0.92, 1.12), 0.30) \
-		.set_trans(Tween.TRANS_SINE)
-	rise.tween_property(s, "position:y", s.position.y, 0.16) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	rise.parallel().tween_property(s, "scale", base, 0.16)
-	var ring := Sprite2D.new()
-	ring.texture = SpriteFactory.particle("circle_05")
-	ring.material = mat
-	ring.modulate = Color(color, 0.85)
-	ring.position = s.position + Vector2(0, 40)
-	ring.scale = Vector2(0.05, 0.02)
-	add_child(ring)
-	var rt := create_tween()
-	rt.tween_property(ring, "scale", Vector2(0.9, 0.34), 0.45) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	rt.parallel().tween_property(ring, "modulate:a", 0.0, 0.45)
-	rt.tween_callback(ring.queue_free)
-	_shake_camera(1.6)
-	_punch_zoom(0.08, s.position)
-	await get_tree().create_timer(0.55).timeout
+	_cam_to((_core(e) + _front_of(h, e)) * 0.5, 1.30, 0.40)
+	await _sprint(h, _front_of(h, e, 44.0), 0.24)
+	s.z_index = 2
+	await _clip(h, "attack", 1, 5, 0.17)
+	await _wait(0.05)
+	# Ausfallschritt und Schnitt fallen in dieselben zwei Bilder.
+	var total: int = maxi(int(h["data"]["atk"] * randf_range(0.9, 1.2)) - e["def"], 2)
+	_clip(h, "attack", 6, 9, 0.10)
+	await _move(h, _front_of(h, e), 0.06)
+	AudioManager.play_sfx("slash")
+	_cut_line(_core(e) + Vector2(56, -62), _core(e) + Vector2(-52, 48), STEEL)
+	_spark_fan(_core(e), Vector2(-0.7, 0.7), Color(0.75, 0.92, 1.0))
+	_shake_camera(0.8)
 	await _hitstop(0.06)
-	await _signature(h, gesture, color)
+	await _damage_enemy(e, maxi(int(total * 0.45), 1))
+	if e["alive"]:
+		await _clip(h, "attack2", 0, 3, 0.13)
+		_clip(h, "attack2", 4, 7, 0.10)
+		await _wait(0.04)
+		var crit := randf() < 0.12
+		AudioManager.play_sfx("slash")
+		_cut_line(_core(e) + Vector2(-58, 44), _core(e) + Vector2(54, -66), STEEL, 13.0)
+		_crescent(_core(e) + Vector2(10, -4), 96.0, PI + 0.5, STEEL, 0.28, true)
+		_spark_fan(_core(e), Vector2(-0.4, -1.0), Color(0.85, 0.95, 1.0), 18)
+		_shake_camera(1.3)
+		if crit:
+			await _impact_frame(Color(0.85, 0.95, 1.0))
+			_crit_fx(_core(e))
+		await _hitstop(0.12 if crit else 0.07)
+		await _damage_enemy(e, maxi(int(total * 0.55 * (2.0 if crit else 1.0)), 1))
+		await _clip(h, "attack2", 8, 10, 0.12)
+	_cam_home()
+	await _hop_home(h)
 
+## Klingenwirbel: tief ansetzen, dann dreht sie sich als Kreisel durch die Reihe.
 func _whirl_all(h: Dictionary, ab: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	_say("%s unleashes %s!" % [d["name"], ab["name"]])
 	var s: Sprite2D = h["sprite"]
-	# Konzentration: vortreten, Kraft sammeln, dann erst der Wirbel.
-	await _stance(h, Color(1.0, 0.95, 0.5), "charge", "whirl")
-	var tw := create_tween()
-	tw.tween_property(s, "position", Vector2(430, 260), 0.25).set_trans(Tween.TRANS_QUAD)
-	_ghost_trail(s, 0.25)
-	await tw.finished
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.95, 0.5))
+	await _sprint(h, h["home"] + Vector2(-46, 4), 0.16)
+	_loop(h, "focus", 10.0)
+	AudioManager.play_sfx("charge")
+	_aura(h, STEEL, 0.45)
+	await _wait(0.45)
+	await _clip(h, "attack", 1, 4, 0.12)
+	_loop(h, "spin", 34.0)
 	AudioManager.play_sfx("whirl")
-	var spin := create_tween()
-	spin.tween_property(s, "rotation", TAU * 2, 0.5)
-	spin.tween_callback(func(): s.rotation = 0.0)
-	for e in enemies:
+	s.z_index = 2
+	var alive := _alive_enemies()
+	alive.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["home"].x > b["home"].x)
+	_echo(h, 0.9, STEEL, 12)
+	for e: Dictionary in alive:
+		var at := Vector2((e["sprite"] as Sprite2D).position.x + 26.0, _feet(e).y - HERO_FOOT + 2.0)
+		await _move(h, at, 0.17, 0.0, Tween.TRANS_SINE)
+		AudioManager.play_sfx("slash")
+		_crescent(s.position + Vector2(0, 12), 128.0, 0.0, STEEL, 0.30, false, 0.42)
+		_crescent(s.position + Vector2(0, 12), 128.0, PI, STEEL, 0.30, false, 0.42)
+		_spark_fan(_core(e), Vector2(-1, -0.3), Color(0.8, 0.95, 1.0), 14)
+		_shake(e["sprite"], -1.0)
+		_shake_camera(0.8)
+		await _hitstop(0.04)
+	# Auslaufen: aus der Drehung in den Stand rutschen.
+	_clip(h, "attack", 8, 10, 0.16)
+	_step_dust(_feet(h))
+	await _move(h, s.position + Vector2(-34, 6), 0.18, 0.0, Tween.TRANS_QUAD, Tween.EASE_OUT)
+	_punch_zoom(0.06, Vector2(260, 240))
+	for e: Dictionary in alive:
 		if e["alive"]:
-			_slash_arc(e["sprite"].position)
-			_burst(e["sprite"].position, Color(0.9, 0.95, 1.0), 8, 100)
-	await spin.finished
-	for e in enemies:
-		if e["alive"]:
+			_cut_line(_core(e) + Vector2(62, -6), _core(e) + Vector2(-62, 8), STEEL)
 			var dmg: int = int((ab["power"] + d["atk"] * 0.6) * randf_range(0.9, 1.1)) - e["def"]
 			await _damage_enemy(e, maxi(dmg, 1))
-	await _sprint(h, h["home"], 0.25)
+	await _hop_home(h)
 
-func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
+## Sturmschnitt: Iaido. Geduckt, Klinge in der Scheide — Stille — ein Wimpern-
+## schlag, sie steht hinter dem Gegner. Erst wenn das Schwert einrastet, klafft
+## der Schnitt auf.
+func _storm_cut(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var d: Dictionary = h["data"]
-	_say("%s casts %s!" % [d["name"], ab["name"]])
 	var s: Sprite2D = h["sprite"]
-	# Vortreten, dann das volle Zauberritual: Augen zu, Formel murmeln,
-	# Lichtschacht, Schweben, Lichtkreis, Engelsflügel.
-	await _sprint(h, h["home"] + Vector2(-56, 4), 0.2)
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.82, 0.35))
-	var ritual := await _cast_ritual(h, Color(1.0, 0.78, 0.42))
-	# --- Aufladung: die Kugel wächst am Kristall seines Stabes (siehe
-	# _hero_tip) und pulsiert ---
-	var hand := _hero_tip(h)
-	var ball := Sprite2D.new()
-	ball.texture = SpriteFactory.particle("fire_01")
-	ball.position = hand
-	ball.scale = Vector2(0.04, 0.04)
-	var bmat := CanvasItemMaterial.new()
-	bmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	ball.material = bmat
-	ball.modulate = Color(1.0, 0.62, 0.2)
-	var core := Sprite2D.new()
-	core.texture = SpriteFactory.particle("flare_01")
-	core.scale = Vector2(0.45, 0.45)
-	core.modulate = Color(1.0, 0.95, 0.7)
-	ball.add_child(core)
-	# Wabern: das Feuer dreht langsam, damit es lebt
-	var churn := ball.create_tween().set_loops()
-	churn.tween_property(core, "rotation", TAU, 1.2)
-	var trail := CPUParticles2D.new()
-	trail.amount = 20
-	trail.lifetime = 0.4
-	trail.direction = Vector2(1, 0)
-	trail.spread = 30.0
-	trail.gravity = Vector2.ZERO
-	trail.initial_velocity_min = 40.0
-	trail.initial_velocity_max = 95.0
-	trail.scale_amount_min = 0.25
-	trail.scale_amount_max = 0.45
-	trail.color = Color(1.0, 0.5, 0.1, 0.8)
-	trail.texture = SpriteFactory.particle("flame_02")
-	ball.add_child(trail)
-	add_child(ball)
+	_say("%s draws %s!" % [d["name"], ab["name"]])
+	await _sprint(h, _front_of(h, e, 150.0), 0.20)
+	s.z_index = 2
+	await _clip(h, "iai_set", 0, 6, 0.30)
+	var lines := _focus_lines(_core(e), Color(0.55, 0.80, 1.0, 0.8), 1)
+	_cam_to((s.position + _core(e)) * 0.5, 1.34, 0.35)
 	AudioManager.play_sfx("charge")
-	var charge := create_tween()
-	charge.tween_property(ball, "scale", Vector2(0.30, 0.30), 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	charge.tween_property(ball, "scale", Vector2(0.26, 0.26), 0.12).set_trans(Tween.TRANS_SINE)
-	await charge.finished
-	# --- Abschuss: der große Feuerball rast zum Ziel und wächst dabei ---
-	AudioManager.play_sfx("fire")
-	# Er öffnet die Augen und verstummt — im selben Moment löst sich der Zauber.
-	_pose(h, "aim", 0.5)
-	var fly := create_tween()
-	fly.tween_property(ball, "position", e["sprite"].position, 0.34) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fly.parallel().tween_property(ball, "scale", Vector2(0.7, 0.7), 0.34)
-	fly.parallel().tween_property(ball, "rotation", TAU, 0.34)
-	await fly.finished
-	ball.queue_free()
-	# --- Einschlag: große Explosion, Blitz, Beben, Zeitlupe ---
-	_explosion(e["sprite"].position, 1.9)
-	_flash_screen(Color(1.0, 0.62, 0.25, 0.34))
+	await _wait(0.32)
+	_glint(_anchor(h))
+	await _wait(0.10)
+	AudioManager.play_sfx("slash")
+	var from := s.position
+	var to := Vector2((e["sprite"] as Sprite2D).position.x - _strike_offset(e) - 18.0, from.y)
+	_clip(h, "iai_cut", 1, 4, 0.07)
+	_echo(h, 0.08, STEEL, 5)
+	await _move(h, to, 0.08, 0.0, Tween.TRANS_LINEAR)
+	var cut := _cut_line(_core(e) + Vector2(118, 26), _core(e) + Vector2(-118, -30), STEEL, 10.0, 1.0)
+	_step_dust(_feet(h))
+	await _clip(h, "iai_cut", 4, 8, 0.18)
+	await _clip(h, "noto", 1, 9, 0.44)
+	# Klick.
+	AudioManager.play_sfx("menu")
+	_clip(h, "noto", 9, 11, 0.12)
+	await _wait(0.07)
+	_fade_out(cut, 0.08)
+	_fade_out(lines, 0.15)
+	await _impact_frame(Color(0.80, 0.93, 1.0), 0.045)
+	_cut_line(_core(e) + Vector2(140, 30), _core(e) + Vector2(-140, -36), Color.WHITE, 26.0)
+	_spark_fan(_core(e), Vector2(-1, -0.25), Color(0.8, 0.95, 1.0), 26, 460.0)
 	AudioManager.play_sfx("bigboom")
-	_shake_camera(2.1)
-	await _hitstop(0.11)
-	# Der Stabkristall glimmt zum Abschluss noch einmal auf.
-	_spell_light(_hero_tip(h), Color(1.0, 0.6, 0.35), 90.0, 0.35)
-	# Licht und Flügel verklingen, er sinkt zurück auf den Boden.
-	await _cast_ritual_end(h, ritual)
-	var dmg: int = int((ab["power"] + d["mag"]) * randf_range(0.9, 1.15)) - e["def"] / 2
+	_shake_camera(1.6)
+	_cam_home()
+	var dmg: int = int((ab["power"] + d["atk"] * 0.5) * randf_range(0.9, 1.1)) - e["def"]
 	await _damage_enemy(e, maxi(dmg, 1))
-	await _sprint(h, h["home"], 0.2)
+	await _hop_home(h)
 
-## Fokusstoß: Konzentration, drei blitzschnelle Durchstöße quer durch den
-## Gegner (mit Körper- und Waffen-Nachbildern, Seiten im Wechsel), kurze
-## Stille — dann reißt der Kreuzschnitt auf. Ignoriert die Verteidigung.
+## Kurzer Stern auf einer Klinge oder Mündung.
+func _glint(pos: Vector2, color := Color(1, 1, 1)) -> void:
+	var g := Sprite2D.new()
+	g.texture = SpriteFactory.particle("star_07")
+	g.material = _additive()
+	g.modulate = color
+	g.position = pos
+	g.scale = Vector2(0.02, 0.02)
+	g.z_index = 8
+	add_child(g)
+	var tw := g.create_tween()
+	tw.tween_property(g, "scale", Vector2(0.42, 0.42), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(g, "rotation", 0.8, 0.20)
+	tw.tween_property(g, "scale", Vector2.ZERO, 0.14)
+	tw.tween_callback(g.queue_free)
+
+## Fokusstoß: drei gerade Stiche im Wechsel der Seiten, der letzte durchbohrt.
 func _pierce(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var d: Dictionary = h["data"]
-	_say("%s uses %s!" % [d["name"], ab["name"]])
 	var s: Sprite2D = h["sprite"]
-	var es: Sprite2D = e["sprite"]
-	var wp: Sprite2D = h["weapon"]
-	await _stance(h, Color(1.0, 0.95, 0.5), "charge", "pierce")
-	var center: Vector2 = es.position
-	var grip_x: float = wp.get_meta("grip_x", -7.0) if wp != null else -7.0
-	var passes := [
-		[center + Vector2(96, -10), center + Vector2(-98, 8)],
-		[center + Vector2(-98, 16), center + Vector2(96, -14)],
-		[center + Vector2(98, 12), center + Vector2(-96, -10)],
-	]
-	for p: Array in passes:
-		var from: Vector2 = p[0]
-		var to: Vector2 = p[1]
-		var dir_right: bool = to.x > from.x
-		# Blitz-Reposition zur Startseite, Klinge nach vorn gerichtet.
-		s.position = from
-		s.flip_h = not dir_right
-		if wp != null:
-			wp.position.x = -grip_x if dir_right else grip_x
-			wp.rotation = 1.35 if dir_right else -1.35
-		_burst(from, Color(1.0, 0.98, 0.8, 0.7), 5, 60)
-		var dash := create_tween()
-		dash.tween_property(s, "position", to, 0.11) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_ghost_trail(s, 0.11)
-		if wp != null:
-			_weapon_trail(wp, 0.11)
+	_say("%s uses %s!" % [d["name"], ab["name"]])
+	await _sprint(h, _front_of(h, e, 120.0), 0.20)
+	s.z_index = 2
+	var core := _core(e)
+	var y := s.position.y
+	await _clip(h, "attack3", 1, 4, 0.20)
+	_loop(h, "attack3", 0.01)
+	_show(h, "attack3", 4)
+	AudioManager.play_sfx("charge")
+	_gather(_anchor(h), Color(1.0, 0.92, 0.55), 0.35, 12, 60.0)
+	var lines := _focus_lines(core, Color(1.0, 0.90, 0.55, 0.75), 1)
+	_cam_to(core, 1.28, 0.35)
+	await _wait(0.42)
+	var reach := _strike_offset(e) + 62.0
+	for i in 3:
+		var left := i % 2 == 0
+		var lift := [0.0, -16.0, 8.0][i] as float
+		_loop(h, "lunge", 16.0)
+		s.flip_h = left
+		var to := Vector2(core.x + (-reach if left else reach), y + lift)
+		_echo(h, 0.10, Color(1.0, 0.85, 0.45), 5)
 		AudioManager.play_sfx("slash")
-		_slash_arc(center + Vector2(randf_range(-12, 12), randf_range(-12, 12)))
-		_burst(center, Color(1.0, 0.95, 0.6), 7, 110)
-		await dash.finished
-		await get_tree().create_timer(0.05).timeout
-	# Landen, Waffe senken, ein Atemzug Stille ...
-	s.flip_h = true
-	if wp != null:
-		wp.position.x = grip_x
-		wp.rotation = wp.get_meta("rest", WEAPON_REST)
-	s.position = center + Vector2(-96, 0)
-	await get_tree().create_timer(0.26).timeout
-	# ... dann reißt der Kreuzschnitt auf.
-	_cross_slash(center)
-	AudioManager.play_sfx("bigboom")
-	_impact_ring(es.position, Color(1.0, 0.95, 0.5, 0.8))
-	_shake_camera(1.8)
+		_cut_line(core + Vector2(110 if left else -110, lift), core + Vector2(-110 if left else 110, lift + 6), Color(1.0, 0.88, 0.50), 11.0)
+		await _move(h, to, 0.09, 0.0, Tween.TRANS_LINEAR)
+		_spark_fan(core, Vector2(-1 if left else 1, -0.2), Color(1.0, 0.9, 0.6), 12, 380.0)
+		_shake(e["sprite"], 0.0)
+		# Abfangen, Ferse eindrehen, Klinge neu ansetzen.
+		_step_dust(_feet(h))
+		s.flip_h = not left
+		await _clip(h, "attack3", 3, 4, 0.12)
+	# Letzter Stich: gesammelte Wucht, sie bleibt in der Klinge stehen.
+	_glint(_anchor(h), Color(1.0, 0.95, 0.7))
+	await _wait(0.16)
+	s.flip_h = false
+	_clip(h, "attack3", 5, 7, 0.07)
+	await _move(h, Vector2(core.x - _strike_offset(e) * 0.55, y), 0.06)
 	var crit := randf() < 0.12
+	await _impact_frame(Color(1.0, 0.92, 0.6))
+	_stamp("貫", core + Vector2(0, -20), Color(1.0, 0.85, 0.35), 130)
+	AudioManager.play_sfx("bigboom")
+	_crescent(core + Vector2(40, 0), 120.0, 0.0, Color(1.0, 0.85, 0.45), 0.3)
+	_cut_line(core + Vector2(-90, 4), core + Vector2(230, -4), Color(1.0, 0.95, 0.75), 24.0)
+	_spark_fan(core, Vector2(1, -0.1), Color(1.0, 0.92, 0.6), 30, 520.0)
+	_shake_camera(1.9)
 	await _hitstop(0.12 if crit else 0.08)
+	_fade_out(lines)
 	var dmg: int = int((ab["power"] + d["atk"]) * randf_range(0.95, 1.15) * (1.6 if crit else 1.0))
 	if crit:
-		_crit_fx(es.position)
+		_crit_fx(core)
 	await _damage_enemy(e, maxi(dmg, 1), true)
-	await _sprint(h, h["home"], 0.22)
+	await _clip(h, "attack3", 8, 10, 0.16)
+	_cam_home()
+	await _hop_home(h)
 
-## Serenas Klingentanz: fünf Blitzschritte im Pentagramm um das Ziel,
-## dann steigt sie auf und fährt mit dem Fallstreich nieder.
+## Klingentanz: fünf Schnitte zeichnen einen Stern, sie springt hoch über das
+## Ziel und stürzt mit der Klinge voran in seine Mitte.
 func _blade_dance(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var d: Dictionary = h["data"]
-	_say("%s dances the %s!" % [d["name"], ab["name"]])
 	var s: Sprite2D = h["sprite"]
-	var es: Sprite2D = e["sprite"]
-	var wp: Sprite2D = h["weapon"]
-	await _stance(h, Color(0.75, 0.60, 1.0), "charge", "dance")
-	var center: Vector2 = es.position
-	var grip_x: float = wp.get_meta("grip_x", -7.0) if wp != null else -7.0
-	# Fünf Schnitte: Startpunkte in Pentagramm-Reihenfolge um das Ziel,
-	# jeder Schritt schneidet durchs Zentrum.
+	var violet := Color(0.70, 0.55, 1.0)
+	_say("%s dances the %s!" % [d["name"], ab["name"]])
+	await _cut_in("serena", ab["name"], "舞", violet)
+	await _sprint(h, _front_of(h, e, 60.0), 0.18)
+	s.z_index = 2
+	var core := _core(e)
+	var lines := _focus_lines(core, Color(0.62, 0.50, 1.0, 0.7), 0)
+	_cam_to(core, 1.26, 0.3)
+	var star: Array[Polygon2D] = []
+	var pose: Array = [["attack", 6, 8], ["attack2", 3, 6], ["spin", 1, 6], ["attack3", 5, 7], ["iai_cut", 1, 4]]
 	for i in 5:
 		if not e["alive"]:
 			break
-		var ang := -PI / 2.0 + i * (TAU * 2.0 / 5.0)
-		var from := center + Vector2(cos(ang), sin(ang) * 0.7) * 120.0
-		var to := center - (from - center) * 0.9
-		var dir_right: bool = to.x > from.x
-		s.position = from
-		s.flip_h = not dir_right
-		if wp != null:
-			wp.position.x = -grip_x if dir_right else grip_x
-			wp.rotation = 1.35 if dir_right else -1.35
-		_burst(from, Color(0.80, 0.65, 1.0, 0.7), 5, 60)
-		var dash := create_tween()
-		dash.tween_property(s, "position", to, 0.10) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_ghost_trail(s, 0.10)
-		if wp != null:
-			_weapon_trail(wp, 0.10)
+		var a0 := -PI / 2.0 + i * (TAU * 2.0 / 5.0)
+		var a1 := a0 + TAU * 2.0 / 5.0
+		var from := core + Vector2(cos(a0) * 128.0, sin(a0) * 96.0)
+		var to := core + Vector2(cos(a1) * 128.0, sin(a1) * 96.0)
+		s.flip_h = to.x < from.x
+		_clip(h, pose[i][0], pose[i][1], pose[i][2], 0.10)
+		_echo(h, 0.10, violet, 4)
+		if s.position.distance_to(from) > 90.0:
+			s.position = from
 		AudioManager.play_sfx("slash")
-		_slash_arc(center + Vector2(randf_range(-10, 10), randf_range(-10, 10)))
-		_star_sparks(center)
-		await dash.finished
-		var pass_dmg := maxi(int((ab["power"] + d["atk"] * 0.35) * randf_range(0.9, 1.1)), 1)
-		await _damage_enemy(e, pass_dmg)
-	# Waffe in Ruheposition, Blick wieder nach links
-	s.flip_h = true
-	if wp != null:
-		wp.position.x = grip_x
-		wp.rotation = wp.get_meta("rest", WEAPON_REST)
-	if not e["alive"]:
-		# Das Ziel fiel schon im Tanz — elegant zurückgleiten.
-		await _sprint(h, h["home"], 0.22)
-		return
-	# Finisher: hoch über das Ziel steigen, ein Atemzug ...
-	AudioManager.play_sfx("whirl")
-	var leap := create_tween()
-	leap.tween_property(s, "position", center + Vector2(10, -240), 0.28) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_ghost_trail(s, 0.28)
-	await leap.finished
-	await get_tree().create_timer(0.18).timeout
-	# ... dann der Fallstreich
-	if wp != null:
-		wp.rotation = 2.4
-		_weapon_trail(wp, 0.14)
-	var slam := create_tween()
-	slam.tween_property(s, "position", center + Vector2(6, -6), 0.13) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_ghost_trail(s, 0.13)
-	await slam.finished
-	AudioManager.play_sfx("bigboom")
-	_flash_screen(Color(0.85, 0.75, 1.0, 0.35))
-	_impact_ring(es.position, Color(0.80, 0.65, 1.0, 0.8))
-	_cross_slash(center)
-	_shake_camera(2.0)
-	var crit := randf() < 0.18
-	await _hitstop(0.14 if crit else 0.09)
-	if crit:
-		_crit_fx(es.position)
-	var dmg: int = int((ab["power"] * 2.5 + d["atk"]) * randf_range(0.95, 1.15) * (1.6 if crit else 1.0))
-	await _damage_enemy(e, maxi(dmg, 1))
-	await _sprint(h, h["home"], 0.24)
+		star.append(_cut_line(from, to, violet, 9.0, 1.0))
+		await _move(h, to, 0.10, 0.0, Tween.TRANS_LINEAR)
+		_spark_fan(core, (to - from).normalized(), Color(0.85, 0.75, 1.0), 10)
+		await _damage_enemy(e, maxi(int((ab["power"] + d["atk"] * 0.35) * randf_range(0.9, 1.1)), 1))
+	if e["alive"]:
+		# Absprung vom Boden, Scheitelpunkt, Sturz.
+		s.flip_h = true
+		s.position = Vector2(core.x + 60.0, _feet(e).y - HERO_FOOT)
+		await _clip(h, "leap", 0, 2, 0.13)
+		_step_dust(_feet(h))
+		AudioManager.play_sfx("whirl")
+		_clip(h, "leap", 3, 7, 0.26)
+		await _move(h, core + Vector2(8, -300), 0.30, 0.0, Tween.TRANS_QUAD, Tween.EASE_OUT)
+		_loop(h, "dive", 14.0)
+		_glint(_anchor(h), violet.lightened(0.5))
+		await _wait(0.20)
+		_echo(h, 0.13, violet, 6)
+		await _move(h, Vector2(core.x + 4.0, _feet(e).y - HERO_FOOT - 4.0), 0.12, 0.0, Tween.TRANS_QUAD, Tween.EASE_IN)
+		_clip(h, "land", 0, 2, 0.10)
+		var crit := randf() < 0.18
+		await _impact_frame(Color(0.88, 0.80, 1.0))
+		AudioManager.play_sfx("bigboom")
+		for l in star:
+			_fade_out(l, 0.2)
+		_stamp("斬", core + Vector2(0, -30), violet.lightened(0.2), 170)
+		for i in 5:
+			var a := -PI / 2.0 + i * TAU / 5.0
+			_cut_line(core, core + Vector2(cos(a), sin(a) * 0.75) * 230.0, violet.lightened(0.3), 20.0)
+		_ground_crack(_feet(e), 150.0, violet)
+		_shockwave(core)
+		_shake_camera(2.2)
+		await _hitstop(0.14 if crit else 0.09)
+		if crit:
+			_crit_fx(core)
+		var dmg: int = int((ab["power"] * 2.5 + d["atk"]) * randf_range(0.95, 1.15) * (1.6 if crit else 1.0))
+		await _damage_enemy(e, maxi(dmg, 1))
+		await _clip(h, "land", 2, 9, 0.30)
+	else:
+		for l in star:
+			_fade_out(l, 0.2)
+	_fade_out(lines)
+	_cam_home()
+	await _hop_home(h)
 
-## Serenas Ultimative „Sternenklinge“: Blitz-Dashes durch alle Gegner,
-## dann ein gewaltiger Kreuzschnitt mit weißem Blitz.
+## Klingensturm: aus der Drehung lösen sich Sichelklingen und jagen als
+## Wirbelsturm durch die Reihe.
+func _blade_storm(h: Dictionary, ab: Dictionary) -> void:
+	var d: Dictionary = h["data"]
+	var s: Sprite2D = h["sprite"]
+	var wind := Color(0.62, 0.95, 0.95)
+	_say("%s unleashes %s!" % [d["name"], ab["name"]])
+	await _sprint(h, h["home"] + Vector2(-90, 10), 0.18)
+	s.z_index = 2
+	_loop(h, "focus", 10.0)
+	_aura(h, wind, 0.4)
+	AudioManager.play_sfx("ult_charge")
+	await _cut_in("serena", ab["name"], "嵐", wind)
+	var lines := _focus_lines(Vector2(250, 240), Color(0.6, 0.95, 1.0, 0.65), 1)
+	var alive := _alive_enemies()
+	_loop(h, "spin", 40.0)
+	AudioManager.play_sfx("whirl")
+	for i in 9:
+		var e: Dictionary = alive[i % alive.size()]
+		var c := _crescent(s.position + Vector2(-20, randf_range(-26, 26)), 84.0, PI + randf_range(-0.3, 0.3), wind, 0.42, i % 2 == 0)
+		c.create_tween().tween_property(c, "position", _core(e) + Vector2(-30, randf_range(-24, 24)), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if i % 2 == 0:
+			AudioManager.play_sfx("slash")
+		await _wait(0.075)
+	for i in alive.size():
+		_blade_tornado(_feet(alive[i]), i * 0.07, wind)
+	await _wait(0.45)
+	# Zum Abschluss reißt ein Aufwärtsschnitt den Sturm auseinander.
+	await _clip(h, "attack2", 1, 3, 0.10)
+	_clip(h, "attack2", 4, 8, 0.14)
+	_crescent(Vector2(300, 230), 330.0, PI, wind, 0.40, true)
+	_impact_frame(Color(0.85, 1.0, 1.0))
+	AudioManager.play_sfx("bigboom")
+	_shake_camera(2.2)
+	_petals(Vector2(250, 220), Color(0.8, 1.0, 1.0), 40)
+	await _hitstop(0.10)
+	_fade_out(lines)
+	for e: Dictionary in alive:
+		if e["alive"]:
+			_cut_line(_core(e) + Vector2(70, 40), _core(e) + Vector2(-70, -46), wind, 14.0)
+			var dmg: int = int((ab["power"] + d["atk"] * 0.6) * randf_range(0.9, 1.1)) - e["def"]
+			await _damage_enemy(e, maxi(dmg, 1))
+	await _clip(h, "attack2", 8, 10, 0.12)
+	await _hop_home(h)
+
+## Wirbel aus übereinander kreisenden Sicheln, Fußpunkt am Boden.
+func _blade_tornado(ground: Vector2, delay: float, color: Color) -> void:
+	await _wait(delay + 0.001)
+	for k in 14:
+		var up := (k % 7) / 6.0
+		_crescent(ground + Vector2(sin(k * 1.9) * 10.0, -8.0 - up * 150.0), 34.0 + up * 62.0, PI * k, color, 0.24, false, 0.34)
+		if k % 4 == 0:
+			_spark_fan(ground + Vector2(0, -60), Vector2(randf_range(-1, 1), -1), color, 6)
+		await _wait(0.035)
+
+## Sternenklinge: sie verschwindet, das Feld füllt sich mit Schnitten, sie steckt
+## das Schwert weg — und erst dann zerbricht alles.
 func _ultimate_serena(h: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	var s: Sprite2D = h["sprite"]
 	_say("%s unleashes her ultimate power!" % d["name"])
-	if h.get("bob") != null:
-		(h["bob"] as Tween).kill()
-	var dim := _dim_world(0.55)
+	_pause_bob(h)
+	_loop(h, "focus", 12.0)
 	AudioManager.play_sfx("ult_charge")
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.92, 0.45))
-	s.modulate = Color(1.6, 1.5, 1.1)
-	_burst(s.position, Color(1.0, 0.95, 0.5), 14, 130)
-	await get_tree().create_timer(0.8).timeout
-	_ult_banner("★ STARBLADE ★", Color(1.0, 0.9, 0.35))
-	await get_tree().create_timer(0.5).timeout
-	var alive := []
-	for e in enemies:
-		if e["alive"]:
-			alive.append(e)
-	# Sieben Blitz-Durchgänge kreuz und quer durch die Gegnerreihen
-	var dash := create_tween()
-	for i in 7:
-		var target: Dictionary = alive[i % alive.size()]
-		var es: Sprite2D = target["sprite"]
-		var side := 1.0 if i % 2 == 0 else -1.0
-		var from := es.position + Vector2(side * randf_range(160, 240), randf_range(-70, 70))
-		var to := es.position + Vector2(-side * randf_range(160, 240), randf_range(-70, 70))
-		dash.tween_property(s, "position", from, 0.0)
-		# Blickrichtung und Klingenhaltung wechseln mit jedem Durchgang: sie
-		# schaut dorthin, wo sie hinstürmt, und führt das Schwert jedes Mal
-		# anders — vorher glitt immer dieselbe Pose seitwärts durchs Bild.
-		var pose: String = ["attack", "attack3", "attack2"][i % 3]
-		var nach_links := to.x < from.x
-		dash.tween_callback(func():
-			# Die Kampfszene spiegelt die Helden ohnehin (flip_h = true), also
-			# ist "nach links laufen" der ungespiegelte Normalfall.
-			s.flip_h = nach_links
-			_pose(h, pose, 0.16)
-			AudioManager.play_sfx("slash")
-			_slash_arc(es.position + Vector2(randf_range(-24, 24), randf_range(-24, 24)))
-			_burst(es.position, Color(1.0, 0.95, 0.6), 7, 130)
-			_ghost_trail(s, 0.09))
-		dash.tween_property(s, "position", to, 0.09)
-		dash.tween_interval(0.04)
-	await dash.finished
-	# Finale: riesiger Kreuzschnitt über dem Schlachtfeld — sie stellt sich
-	# dafür wieder normal (die Sturmläufe haben die Spiegelung verstellt).
+	var circle := _seal_circle(_feet(h), 190.0, STEEL)
+	_aura(h, STEEL, 0.9)
+	_cam_to(s.position, 1.35, 0.7)
+	await _wait(0.75)
+	await _cut_in("serena", "Starblade", "星", STEEL)
+	_cam_home(0.2)
+	_fade_out(circle)
+	var alive := _alive_enemies()
+	var mid := Vector2.ZERO
+	for e: Dictionary in alive:
+		mid += _core(e) / alive.size()
+	var lines := _focus_lines(mid, Color(0.55, 0.85, 1.0, 0.75), 0, Color(0.0, 0.01, 0.05, 0.94))
+	s.z_index = 3
+	await _clip(h, "iai_set", 2, 6, 0.16)
+	await _wait(0.12)
+	# Zehn Durchgänge, jeder schneller als der letzte.
+	var cuts: Array[Polygon2D] = []
+	var poses := [["iai_cut", 1, 3], ["attack", 6, 8], ["spin", 0, 5], ["attack2", 3, 6], ["attack3", 5, 6], ["spin", 5, 9]]
+	for i in 10:
+		var e: Dictionary = alive[i % alive.size()]
+		var a := i * 2.4 + 0.4
+		var dir := Vector2(cos(a), sin(a) * 0.72)
+		var from := _core(e) + dir * 250.0
+		var to := _core(e) - dir * 250.0
+		var p: Array = poses[i % poses.size()]
+		var t := lerpf(0.095, 0.045, i / 9.0)
+		s.position = from
+		s.flip_h = to.x < from.x
+		_clip(h, p[0], p[1], p[2], t)
+		_echo(h, t, STEEL, 4)
+		AudioManager.play_sfx("slash")
+		cuts.append(_cut_line(from, to, STEEL, 12.0, 2.0))
+		_spark_fan(_core(e), -dir, Color(0.8, 0.95, 1.0), 8, 420.0)
+		await _move(h, to, t, 0.0, Tween.TRANS_LINEAR)
+	# Stille: sie steht mit dem Rücken zum Feld und steckt die Klinge weg.
 	s.flip_h = true
-	_pose(h, "attack2", 0.7)
-	s.position = Vector2(300, 120)
-	for rot in [0.8, -0.8]:
-		var arc := Polygon2D.new()
-		arc.polygon = PackedVector2Array([Vector2(-220, -14), Vector2(220, -14), Vector2(240, 0), Vector2(220, 14), Vector2(-220, 14), Vector2(-240, 0)])
-		arc.color = Color(1, 1, 0.9, 0.9)
-		arc.position = Vector2(260, 240)
-		arc.rotation = rot
-		arc.scale = Vector2(0.1, 0.1)
-		add_child(arc)
-		var at := create_tween()
-		at.tween_property(arc, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		at.tween_property(arc, "modulate:a", 0.0, 0.35)
-		at.tween_callback(arc.queue_free)
-	_flash_screen(Color(1, 1, 1, 0.8))
-	AudioManager.play_sfx("bigboom")
-	_shake_camera(2.4)
-	_punch_zoom(0.12, Vector2(280, 250))
-	await _hitstop(0.16)
-	s.modulate = Color.WHITE
-	for e in alive:
+	s.position = Vector2(minf(mid.x - 150.0, 120.0), 352.0 - HERO_FOOT)
+	_clip(h, "iai_cut", 6, 8, 0.12)
+	_step_dust(_feet(h))
+	_cam_to(s.position + Vector2(60, -10), 1.25, 0.5)
+	await _wait(0.22)
+	await _clip(h, "noto", 1, 9, 0.78)
+	AudioManager.play_sfx("menu")
+	_clip(h, "noto", 9, 11, 0.1)
+	await _wait(0.16)
+	_cam_home(0.12)
+	await _impact_frame(Color(0.85, 0.96, 1.0), 0.07)
+	AudioManager.play_sfx("nuke")
+	for c in cuts:
+		_fade_out(c, 0.06)
+	_stamp("滅", mid + Vector2(0, -16), Color(0.75, 0.93, 1.0), 220, 0.5)
+	for i in 14:
+		var a := i * 2.4
+		var dir := Vector2(cos(a), sin(a) * 0.7)
+		_cut_line(mid + dir * 420.0, mid - dir * 420.0, STEEL.lightened(randf() * 0.5), randf_range(12.0, 30.0))
+	_flash_screen(Color(0.85, 0.96, 1.0, 0.7))
+	_shockwave(mid)
+	_shake_camera(3.0)
+	await _hitstop(0.18)
+	_fade_out(lines, 0.5)
+	for e: Dictionary in alive:
 		if e["alive"]:
-			var dmg := int((d["atk"] * 2.5 + 30) * randf_range(0.95, 1.1))
-			await _damage_enemy(e, dmg)
-	_undim(dim)
-	var back := create_tween()
-	back.tween_property(s, "position", h["home"], 0.3) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await back.finished
+			_crescent(_core(e), 130.0, randf() * TAU, STEEL, 0.35)
+			await _damage_enemy(e, int((d["atk"] * 2.5 + 30) * randf_range(0.95, 1.1)))
+	s.modulate = Color.WHITE
+	await _hop_home(h)
 	h["bob"] = _idle_bob(s, 2.0)
 
-## Ein Schritt eines fallenden Meteors: Kopf + die beiden Schweif-Emitter
-## (Feuer, Rauch) wandern gemeinsam entlang der Bahn — so bleibt die Spur hinter
-## dem Brocken stehen, statt als starres Sprite mitzukippen.
-func _meteor_step(t: float, meteor: Sprite2D, trail: CPUParticles2D, smoke: CPUParticles2D,
-		from: Vector2, to: Vector2) -> void:
-	if not is_instance_valid(meteor):
-		return
-	var p := from.lerp(to, t)
-	meteor.position = p
-	if is_instance_valid(trail):
-		trail.position = p
-	if is_instance_valid(smoke):
-		smoke.position = p
+# ---------- Janosch ----------
 
-## Meteorregen (Janoschs MP-Zauber): brennende Meteore stürzen auf alle Gegner.
-## Wird über die "all"-Fähigkeiten-Dispatch aufgerufen; das Bob-Wippen managt
-## dort der _pause_bob/_resume_bob-Rahmen (hier NICHT selbst anfassen).
+## Stabschlag: vortreten, weit ausholen, der Kristall trifft.
+func _staff_attack(h: Dictionary, e: Dictionary) -> void:
+	await _sprint(h, _front_of(h, e, 8.0), 0.30)
+	(h["sprite"] as Sprite2D).z_index = 2
+	await _clip(h, "attack", 0, 3, 0.20)
+	_clip(h, "attack", 4, 7, 0.14)
+	await _wait(0.07)
+	AudioManager.play_sfx("hit")
+	_spark_fan(_core(e), Vector2(-1, -0.2), SPELL.lightened(0.3), 16)
+	_impact_ring(_core(e), Color(SPELL, 0.8))
+	_shake_camera(0.9)
+	await _hitstop(0.06)
+	await _damage_enemy(e, maxi(int(h["data"]["atk"] * randf_range(0.9, 1.2)) - e["def"], 2))
+	await _clip(h, "attack", 7, 9, 0.14)
+	await _sprint(h, h["home"], 0.30)
+
+## Bannritual: vortreten, Fingerzeichen, er schwebt im Bannkreis, die
+## Talismane kreisen. Der Aufrufer löst den Zauber mit _unleash.
+func _cast_ritual(h: Dictionary, color: Color) -> Dictionary:
+	var s: Sprite2D = h["sprite"]
+	if s.position.distance_to(h["home"]) < 20.0:
+		await _sprint(h, h["home"] + Vector2(-60, 4), 0.20)
+	s.z_index = 2
+	var nodes := {"start_y": s.position.y}
+	nodes["floor"] = _seal_circle(_feet(h), 180.0, color)
+	AudioManager.play_sfx("summon")
+	await _clip(h, "sign", 0, 6, 0.36)
+	_loop(h, "float", 12.0)
+	# Zweiter Kreis hinter ihm, senkrecht wie ein Heiligenschein.
+	nodes["halo"] = _seal_circle(s.position + Vector2(8, -30), 170.0, color, 1.0, 1)
+	(nodes["halo"] as Node2D).z_index = -1
+	_aura(h, color, 0.8)
+	_spell_light(s.position, color, 240.0, 1.4, 1.2)
+	var lift := create_tween()
+	lift.tween_property(s, "position:y", nodes["start_y"] - 34.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	lift.parallel().tween_property(nodes["halo"], "position:y", s.position.y - 64.0, 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await lift.finished
+	return nodes
+
+## Der Arm schleudert den Bann nach vorn: Bild 4 ausgeholt, Bild 5 entladen.
+func _unleash(h: Dictionary) -> void:
+	await _clip(h, "release", 0, 4, 0.22)
+	_clip(h, "release", 5, 8, 0.16)
+	await _wait(0.02)
+
+## Ende des Rituals: Kreise verlöschen, er sinkt auf die Füße.
+func _cast_ritual_end(h: Dictionary, nodes: Dictionary) -> void:
+	for key in ["floor", "halo"]:
+		if nodes.has(key) and is_instance_valid(nodes[key]):
+			_fade_out(nodes[key], 0.4)
+	var s: Sprite2D = h["sprite"]
+	create_tween().tween_property(s, "position:y", nodes.get("start_y", s.position.y), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await _clip(h, "release", 8, 10, 0.28)
+	_rest(h)
+
+## Feuerball: Bannzettel fliegen voraus und heften sich ans Ziel, dann schlägt
+## das Fuchsfeuer ein und brennt als Säule aus dem Siegel.
+func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
+	var d: Dictionary = h["data"]
+	_say("%s casts %s!" % [d["name"], ab["name"]])
+	var ritual := await _cast_ritual(h, FOX)
+	var core := _core(e)
+	var hand := _anchor(h, "hand") + Vector2(-26, -6)
+	var ball := Sprite2D.new()
+	ball.texture = SpriteFactory.particle("fire_01")
+	ball.material = _additive()
+	ball.modulate = Color(1.0, 0.60, 0.22)
+	ball.position = hand
+	ball.scale = Vector2(0.03, 0.03)
+	ball.z_index = 6
+	add_child(ball)
+	var heart := Sprite2D.new()
+	heart.texture = SpriteFactory.particle("flare_01")
+	heart.material = _additive()
+	heart.scale = Vector2(0.5, 0.5)
+	ball.add_child(heart)
+	ball.create_tween().set_loops().tween_property(ball, "rotation", -TAU, 0.8).as_relative()
+	_gather(hand, FOX, 0.42, 14, 80.0)
+	AudioManager.play_sfx("charge")
+	ball.create_tween().tween_property(ball, "scale", Vector2(0.24, 0.24), 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	await _wait(0.50)
+	# Vier Talismane schwirren voraus und umstellen das Ziel.
+	var charms: Array[Sprite2D] = []
+	for i in 4:
+		var c := _prop("ofuda", (h["sprite"] as Sprite2D).position + Vector2(-10, -30 + i * 12), 16.0, 6)
+		charms.append(c)
+		var a := i * TAU / 4.0 + 0.78
+		_throw(c, core + Vector2(cos(a) * 62.0, sin(a) * 54.0), 0.22, 26.0 * (1.0 if i % 2 else -1.0))
+	await _wait(0.24)
+	AudioManager.play_sfx("menu")
+	var seal := _seal_circle(core, 190.0, FOX, 1.0, 5)
+	await _unleash(h)
+	AudioManager.play_sfx("fire")
+	var trail := _trail_of(ball, "flame_02", Color(1.0, 0.5, 0.15, 0.8), 0.5)
+	ball.create_tween().tween_property(ball, "scale", Vector2(0.52, 0.52), 0.22)
+	await _throw(ball, core, 0.24, 18.0)
+	trail.emitting = false
+	ball.queue_free()
+	await _impact_frame(Color(1.0, 0.82, 0.45))
+	_stamp("炎", core + Vector2(0, -36), Color(1.0, 0.62, 0.22), 150)
+	for c in charms:
+		_burst(c.position, Color(1.0, 0.7, 0.3), 6, 120)
+		c.queue_free()
+	_fade_out(seal, 0.3)
+	_flame_pillar(_feet(e), FOX, 250.0)
+	_explosion(core, 1.7)
+	AudioManager.play_sfx("bigboom")
+	_shake_camera(2.2)
+	await _hitstop(0.11)
+	_cast_ritual_end(h, ritual)
+	var dmg: int = int((ab["power"] + d["mag"]) * randf_range(0.9, 1.15)) - e["def"] / 2
+	await _damage_enemy(e, maxi(dmg, 1))
+	await _sprint(h, h["home"], 0.24)
+
+## Lodernde Säule aus dem Boden (Feuer, Gift, Leere): Flammenzungen im Takt.
+func _flame_pillar(ground: Vector2, color: Color, height: float, dur := 0.55) -> void:
+	var p := CPUParticles2D.new()
+	p.position = ground
+	p.amount = 60
+	p.lifetime = 0.42
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(24, 5)
+	p.direction = Vector2(0, -1)
+	p.spread = 5.0
+	p.gravity = Vector2.ZERO
+	p.initial_velocity_min = height * 1.4
+	p.initial_velocity_max = height * 2.4
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 0.80
+	p.scale_amount_curve = Kit3D._fade_curve()
+	p.color = color
+	p.texture = SpriteFactory.particle("flame_05")
+	p.material = _additive()
+	p.z_index = 5
+	add_child(p)
+	_spell_light(ground - Vector2(0, 60), color, 280.0, dur + 0.3, 1.5)
+	_ground_crack(ground, 90.0, color, dur)
+	await _wait(dur)
+	if is_instance_valid(p):
+		p.emitting = false
+		get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+
+## Meteorregen: Stab hoch, Stampfen, am Himmel öffnet sich ein Siegel und
+## spuckt brennende Brocken aus; der letzte ist gewaltig.
 func _meteor_rain(h: Dictionary, ab: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	var s: Sprite2D = h["sprite"]
 	_say("%s conjures a rain of meteors!" % d["name"])
-	var dim := _dim_world(0.55)
+	await _sprint(h, h["home"] + Vector2(-60, 4), 0.20)
 	AudioManager.play_sfx("ult_charge")
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.55, 0.15))
-	_cast_circle(s.position + Vector2(0, 40), Color(1.0, 0.8, 0.3))
-	# Dasselbe Ritual wie bei den übrigen Zaubern, in Glutfarben.
-	var ritual := await _cast_ritual(h, Color(1.0, 0.62, 0.28))
-	_ult_banner("★ METEOR RAIN ★", Color(1.0, 0.55, 0.2))
-	await get_tree().create_timer(0.5).timeout
-	var alive := []
-	for e in enemies:
-		if e["alive"]:
-			alive.append(e)
-	# Gesteinsbrocken prasseln NUR über dem Gegnerfeld nieder (nie auf der
-	# Heldenseite): jeder zweite gezielt auf einen Gegner, der Rest wahllos
-	# innerhalb der Gegner-Zone.
+	var floor_ := _seal_circle(_feet(h), 200.0, FOX)
+	await _clip(h, "summon", 0, 5, 0.36)
+	_aura(h, FOX, 0.6)
+	await _cut_in("milo", ab["name"], "隕", FOX)
+	var dim := _dim_world(0.62)
+	await _clip(h, "summon", 6, 9, 0.16)
+	AudioManager.play_sfx("stomp")
+	_shake_camera(1.4)
+	_impact_ring(_feet(h), Color(FOX, 0.8))
+	_loop(h, "chant", 10.0)
+	var gate := _seal_circle(Vector2(300, 66), 430.0, FOX, 0.30, 4)
+	await _wait(0.5)
+	var alive := _alive_enemies()
 	var fr: Dictionary = _enemy_field_rect(alive)
-	for i in 13:
-		var impact: Vector2
-		if i % 2 == 0 and alive.size() > 0:
-			var target: Dictionary = alive[(i / 2) % alive.size()]
-			impact = target["sprite"].position + Vector2(randf_range(-34, 34), randf_range(-22, 22))
-		else:
-			impact = Vector2(randf_range(fr["x0"], fr["x1"]), randf_range(fr["y0"], fr["y1"]))
-		impact.x = clampf(impact.x, fr["x0"], fr["x1"])
-		impact.y = clampf(impact.y, fr["y0"], fr["y1"])
-		var big := randf_range(2.2, 3.8)  # Brocken unterschiedlicher Größe
-		var meteor := Sprite2D.new()
-		meteor.texture = SpriteFactory.meteor_rock(i)
-		meteor.scale = Vector2(big, big)
-		meteor.rotation = randf_range(-0.4, 0.4)
-		# DYNAMISCHER Kometenschweif: zwei eigenständige Emitter (Feuer + Rauch)
-		# folgen dem Kopf und legen eine echte Spur entlang der Flugbahn ab — kein
-		# starres Flammensprite mehr, das beim Taumeln in die Flugrichtung kippt.
-		var fmat := CanvasItemMaterial.new()
-		fmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		var trail := CPUParticles2D.new()
-		trail.amount = 30
-		trail.lifetime = 0.55
-		trail.direction = Vector2(0, -1)
-		trail.spread = 42.0
-		trail.gravity = Vector2(0, -30)
-		trail.initial_velocity_min = 8.0
-		trail.initial_velocity_max = 42.0
-		trail.scale_amount_min = 0.10
-		trail.scale_amount_max = 0.24
-		trail.color = Color(1.0, 0.55, 0.15, 0.9)
-		trail.texture = SpriteFactory.particle("fire_01")
-		trail.material = fmat
-		trail.z_index = -1
-		var smoke := CPUParticles2D.new()
-		smoke.amount = 16
-		smoke.lifetime = 0.75
-		smoke.direction = Vector2(0, -1)
-		smoke.spread = 46.0
-		smoke.gravity = Vector2(0, -12)
-		smoke.initial_velocity_min = 5.0
-		smoke.initial_velocity_max = 24.0
-		smoke.scale_amount_min = 0.10
-		smoke.scale_amount_max = 0.24
-		smoke.color = Color(0.5, 0.28, 0.16, 0.5)
-		smoke.texture = SpriteFactory.particle("smoke_07")
-		smoke.z_index = -2
-		var start: Vector2 = impact + Vector2(randf_range(150, 320), -460)
-		meteor.position = start
-		trail.position = start
-		smoke.position = start
-		add_child(smoke)
-		add_child(trail)
-		add_child(meteor)
+	for i in 12:
+		var hit: Vector2
 		if i % 2 == 0:
-			AudioManager.play_sfx("meteor")
-		var dur := randf_range(0.36, 0.5)
-		var mimpact := impact
-		var mbig := big
-		var fall := create_tween()
-		fall.tween_method(_meteor_step.bind(meteor, trail, smoke, start, impact), 0.0, 1.0, dur) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		# Brocken taumelt jetzt frei (der Schweif ist unabhängig, dreht nicht mit).
-		fall.parallel().tween_property(meteor, "rotation", meteor.rotation + randf_range(0.6, 1.4), dur)
-		fall.tween_callback(func():
-			meteor.queue_free()
-			trail.emitting = false
-			smoke.emitting = false
-			get_tree().create_timer(0.7).timeout.connect(func():
-				if is_instance_valid(trail):
-					trail.queue_free()
-				if is_instance_valid(smoke):
-					smoke.queue_free())
-			_explosion(mimpact, 0.9 + mbig * 0.16)
-			AudioManager.play_sfx("boom")
-			_shake_camera(1.5))
-		await get_tree().create_timer(0.11).timeout
-	await get_tree().create_timer(0.5).timeout
-	_flash_screen(Color(1.0, 0.6, 0.2, 0.55))
-	AudioManager.play_sfx("bigboom")
-	_shake_camera(2.4)
-	_punch_zoom(0.12, Vector2(280, 250))
-	await _hitstop(0.14)
-	s.modulate = Color.WHITE
-	for e in alive:
+			hit = _feet(alive[(i / 2) % alive.size()]) + Vector2(randf_range(-26, 26), randf_range(-14, 6))
+		else:
+			hit = Vector2(randf_range(fr["x0"], fr["x1"]), randf_range(fr["y0"] + 60.0, fr["y1"] + 40.0))
+		_meteor(Vector2(300.0 + randf_range(-90, 150), 60.0), hit, randf_range(0.55, 0.95), 0.42)
+		await _wait(0.10)
+	await _wait(0.35)
+	# Der Große: Schatten am Boden, er schiebt sich durch das Tor.
+	var mid := Vector2(fr["cx"], fr["cy"] + 60.0)
+	AudioManager.play_sfx("whistle")
+	await _meteor(Vector2(390, 20), mid, 2.6, 0.62)
+	await _impact_frame(Color(1.0, 0.85, 0.5), 0.07)
+	_stamp("隕", mid + Vector2(0, -90), Color(1.0, 0.65, 0.25), 190)
+	_flash_screen(Color(1.0, 0.65, 0.25, 0.55))
+	AudioManager.play_sfx("nuke")
+	_shockwave(mid)
+	_ground_crack(mid, 240.0, FOX, 1.2)
+	_shake_camera(3.0)
+	await _hitstop(0.16)
+	for e: Dictionary in alive:
 		if e["alive"]:
 			var dmg: int = int((d["mag"] * 1.4 + ab["power"]) * randf_range(0.95, 1.1)) - e["def"] / 2
 			await _damage_enemy(e, maxi(dmg, 1))
+	_fade_out(gate, 0.4)
+	_fade_out(floor_, 0.4)
 	_undim(dim)
-	await _cast_ritual_end(h, ritual)
-	var back := create_tween()
-	back.tween_property(s, "position", h["home"], 0.3) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await back.finished
+	await _clip(h, "summon", 11, 12, 0.12)
+	_rest(h)
+	s.modulate = Color.WHITE
+	await _sprint(h, h["home"], 0.24)
 
-## Heillicht: grüner Lichtring + Funken, heilt einen Verbündeten.
+func _meteor(from: Vector2, to: Vector2, size: float, dur: float) -> void:
+	var m := _prop("meteor", from, 14.0, 6)
+	m.scale = Vector2.ZERO
+	var trail := _trail_of(m, "fire_01", Color(1.0, 0.52, 0.15, 0.9), 0.34, 0.5)
+	var smoke := _trail_of(m, "smoke_07", Color(0.35, 0.20, 0.16, 0.55), 0.34, 0.8, false)
+	m.create_tween().tween_property(m, "scale", Vector2(size, size), dur * 0.7)
+	AudioManager.play_sfx("meteor")
+	await _throw(m, to, dur)
+	_explosion(to, 0.7 + size * 0.75)
+	AudioManager.play_sfx("boom")
+	_shake_camera(0.8 + size * 0.5)
+	trail.emitting = false
+	smoke.emitting = false
+	m.self_modulate.a = 0.0
+	get_tree().create_timer(0.9).timeout.connect(m.queue_free)
+
+## Heillicht: die Talismane umkreisen den Verbündeten, Kirschblüten fallen.
 func _heal_ally(h: Dictionary, ab: Dictionary, target: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	var td: Dictionary = target["data"]
+	var green := Color(0.55, 1.0, 0.66)
 	_say("%s casts %s on %s!" % [d["name"], ab["name"], td["name"]])
-	var s: Sprite2D = h["sprite"]
-	# Volles Zauberritual, in Grün.
-	await _sprint(h, h["home"] + Vector2(-56, 4), 0.2)
-	var ritual := await _cast_ritual(h, Color(0.55, 1.0, 0.65))
+	var ritual := await _cast_ritual(h, green)
+	var ts: Sprite2D = target["sprite"]
+	var charms: Array[Sprite2D] = []
+	for i in 5:
+		var c := _prop("ofuda", (h["sprite"] as Sprite2D).position, 14.0, 5)
+		c.scale = Vector2(0.8, 0.8)
+		charms.append(c)
+		var a0 := i / 5.0 * TAU
+		c.create_tween().tween_method(func(t: float):
+			var a := a0 + t * TAU * 1.5
+			var goal := ts.position + Vector2(cos(a) * 46.0, -10.0 + sin(a) * 18.0 - t * 34.0)
+			c.position = c.position.lerp(goal, minf(t * 1.6, 1.0))
+			c.z_index = 5 if sin(a) > 0.0 else -1, 0.0, 1.0, 1.0)
+	await _unleash(h)
+	var ring := _seal_circle(_feet(target), 170.0, green)
 	AudioManager.play_sfx("heal")
-	var ring := Sprite2D.new()
-	ring.texture = SpriteFactory.circle(30, Color(0.45, 1.0, 0.55, 0.7))
-	ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	ring.position = target["sprite"].position
-	ring.scale = Vector2(0.2, 0.2)
-	add_child(ring)
-	var rt := create_tween()
-	rt.tween_property(ring, "scale", Vector2(2.2, 2.2), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	rt.parallel().tween_property(ring, "modulate:a", 0.0, 0.5)
-	rt.tween_callback(ring.queue_free)
-	_sparkle(target["sprite"].position, Color(0.5, 1.0, 0.6))
+	_petals(ts.position, Color(1.0, 0.74, 0.84), 34)
+	_aura(target, green, 0.7)
+	await _wait(0.5)
+	for c in charms:
+		_burst(c.position, green, 5, 80)
+		c.queue_free()
 	var amount := int(ab["power"] + d["mag"] * 0.5)
 	td["hp"] = mini(td["hp"] + amount, td["max_hp"])
-	_float_text(target["sprite"].position, "+%d" % amount, Color(0.5, 1.0, 0.6))
+	_float_text(ts.position, "+%d" % amount, Color(0.5, 1.0, 0.6))
 	_refresh_party()
-	await get_tree().create_timer(0.7).timeout
+	_fade_out(ring, 0.6)
+	await _wait(0.5)
 	await _cast_ritual_end(h, ritual)
 	await _sprint(h, h["home"], 0.2)
-
-## Sturmschnitt (Serena, Basis-Einzelziel): EIN einziger blitzschneller
-## Iaido-Durchzug mit einem waagerechten Schnittstrahl — bewusst anders als der
-## dreifache Durchstoß + Kreuzschnitt des Fokusstoßes.
-func _storm_cut(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
-	var d: Dictionary = h["data"]
-	var s: Sprite2D = h["sprite"]
-	var wp: Sprite2D = h.get("weapon")
-	var es: Sprite2D = e["sprite"]
-	_say("%s draws %s!" % [d["name"], ab["name"]])
-	var center: Vector2 = es.position
-	var grip_x: float = wp.get_meta("grip_x", -7.0) if wp != null else -7.0
-	# Blitz auf die rechte Seite, Klinge in Ausgangsstellung.
-	s.position = center + Vector2(122, -6)
-	s.flip_h = false
-	if wp != null:
-		wp.position.x = -grip_x
-		wp.rotation = 1.2
-	_burst(s.position, Color(0.9, 0.97, 1.0, 0.7), 6, 70)
-	await get_tree().create_timer(0.14).timeout
-	AudioManager.play_sfx("slash")
-	var dash := create_tween()
-	dash.tween_property(s, "position", center + Vector2(-122, 6), 0.13) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_ghost_trail(s, 0.13)
-	if wp != null:
-		_weapon_trail(wp, 0.13)
-	# Ein einzelner, breiter waagerechter Schnittstrahl quer durchs Ziel.
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	var blade := Polygon2D.new()
-	blade.polygon = PackedVector2Array([Vector2(-95, -3), Vector2(95, -3),
-		Vector2(95, 3), Vector2(-95, 3)])
-	blade.color = Color(1, 1, 1, 0.95)
-	blade.material = mat
-	blade.position = center
-	blade.scale = Vector2(0.1, 1.0)
-	blade.z_index = 4
-	add_child(blade)
-	var bt := blade.create_tween()
-	bt.tween_property(blade, "scale", Vector2(1.35, 1.0), 0.08) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	bt.tween_property(blade, "modulate:a", 0.0, 0.2)
-	bt.tween_callback(blade.queue_free)
-	await dash.finished
-	_burst(center, Color(0.9, 0.97, 1.0), 12, 150)
-	_shake_camera(1.2)
-	await _hitstop(0.07)
-	s.flip_h = true
-	if wp != null:
-		wp.position.x = grip_x
-		wp.rotation = wp.get_meta("rest", WEAPON_REST)
-	var dmg: int = int((ab["power"] + d["atk"] * 0.5) * randf_range(0.9, 1.1)) - e["def"]
-	await _damage_enemy(e, maxi(dmg, 1))
-	await _sprint(h, h["home"], 0.2)
-
-## Klingensturm (Serena, alle): kein Wirbel auf der Stelle wie Klingenwirbel,
-## sondern eine Windböe quer übers Feld, aus der über jedem Gegner nacheinander
-## ein kleiner rotierender Klingen-Tornado aufreißt.
-func _blade_storm(h: Dictionary, ab: Dictionary) -> void:
-	var d: Dictionary = h["data"]
-	var s: Sprite2D = h["sprite"]
-	var wp: Sprite2D = h.get("weapon")
-	_say("%s unleashes %s!" % [d["name"], ab["name"]])
-	await _stance(h, Color(0.75, 0.92, 1.0), "charge", "storm")
-	# Klinge senkrecht hochreißen — Startsignal des Sturms.
-	var raise := create_tween()
-	raise.tween_property(s, "position:y", s.position.y - 18.0, 0.18).set_trans(Tween.TRANS_SINE)
-	if wp != null and is_instance_valid(wp):
-		wp.create_tween().tween_property(wp, "rotation", -1.9, 0.18) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await raise.finished
-	AudioManager.play_sfx("whirl")
-	_flash_screen(Color(0.7, 0.9, 1.0, 0.18))
-	var alive := []
-	for e in enemies:
-		if e["alive"]:
-			alive.append(e)
-	# Windböe quer übers Gegnerfeld.
-	var wind := CPUParticles2D.new()
-	wind.position = Vector2(500, 235)
-	wind.amount = 40
-	wind.lifetime = 0.6
-	wind.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	wind.emission_rect_extents = Vector2(30, 130)
-	wind.direction = Vector2(-1, 0)
-	wind.spread = 12.0
-	wind.gravity = Vector2.ZERO
-	wind.initial_velocity_min = 260.0
-	wind.initial_velocity_max = 470.0
-	wind.scale_amount_min = 0.3
-	wind.scale_amount_max = 0.7
-	wind.color = Color(0.8, 0.92, 1.0, 0.6)
-	wind.texture = SpriteFactory.particle("spark_04")
-	wind.z_index = 5
-	add_child(wind)
-	get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(wind): wind.emitting = false)
-	get_tree().create_timer(1.7).timeout.connect(func(): if is_instance_valid(wind): wind.queue_free())
-	for i in alive.size():
-		_blade_tornado(alive[i]["sprite"].position, i * 0.12)
-	await get_tree().create_timer(0.12 * alive.size() + 0.5).timeout
-	_shake_camera(1.8)
-	for e in alive:
-		if e["alive"]:
-			var dmg: int = int((ab["power"] + d["atk"] * 0.6) * randf_range(0.9, 1.1)) - e["def"]
-			await _damage_enemy(e, maxi(dmg, 1))
-	await _sprint(h, h["home"], 0.22)
-
-## Kurzlebiger, rotierender Klingen-Tornado über einem Gegner (für Klingensturm).
-func _blade_tornado(pos: Vector2, delay: float) -> void:
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	var t := Node2D.new()
-	t.position = pos
-	t.scale = Vector2(0.2, 0.2)
-	t.modulate.a = 0.0
-	t.z_index = 4
-	for k in 3:
-		var blade := Polygon2D.new()
-		blade.polygon = PackedVector2Array([Vector2(-4, -46), Vector2(4, -46),
-			Vector2(2, 46), Vector2(-2, 46)])
-		blade.color = Color(0.85, 0.95, 1.0, 0.9)
-		blade.material = mat
-		blade.rotation = k * TAU / 3.0
-		t.add_child(blade)
-	add_child(t)
-	var tw := t.create_tween()
-	tw.tween_interval(delay)
-	tw.tween_property(t, "modulate:a", 1.0, 0.08)
-	tw.parallel().tween_property(t, "scale", Vector2(1.1, 1.45), 0.16) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(t, "rotation", TAU * 2.5, 0.42)
-	tw.tween_callback(_tornado_hit.bind(pos))
-	tw.tween_property(t, "modulate:a", 0.0, 0.18)
-	tw.tween_callback(t.queue_free)
-
-func _tornado_hit(pos: Vector2) -> void:
-	AudioManager.play_sfx("slash")
-	_burst(pos, Color(0.85, 0.95, 1.0), 12, 160)

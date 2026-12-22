@@ -1,411 +1,356 @@
-// Gegner und Bosse. Jede Zeichenfunktion bekommt den Antrieb d:
-//   br  Atem -1..1 | wind Ausholen 0..1 | str Schlag 0..1 | rec Rückstoß 0..1
-//   fall Zusammenbruch 0..1 | roar Aufbäumen 0..1 | t Zeit 0..1 (für Wellen)
-import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp } from './engine.mjs';
-import { REST, mixPose, skeleton, boot, cape, eyes } from './rig.mjs';
-import { M as H, arm, leg } from './people.mjs';
+// Gegner und Bosse als Yokai. Jede Zeichenfunktion bekommt den Antrieb d:
+//   br  Atem -1..1 | wind Ausholen | str Schlag | cast Sammeln | rel Entladen
+//   rec Rückstoß | fall Zusammenbruch | roar Aufbäumen (alle 0..1) | t Zeit 0..1
+import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
+import { REST, mixPose, skeleton, boot, cape, ribbon, spikes, face } from './rig.mjs';
+import { M as H, arm, leg, ofuda } from './people.mjs';
 
-const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
+const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max;
 const glow = r => mat(r, { glow: 1 });
 const M = { ...H,
-  ooze: mat('#0a1210 #14261a #244524 #3f6d2c #6ea03a #b4d860', { metal: 0.5 }),
-  tox: glow('#58c020 #a8f040 #f0ffb0'), toxD: glow('#3f9a24 #78d838'),
-  smog: mat('#0c0c18 #1a1a2a #2e2e40 #48495a #6c6e78', { bump: 0.9, freq: 0.42 }),
-  bone: mat('#1e1620 #46383c #7c6a5e #b4a084 #e6d8b4', { lift: 0.10 }),
-  iron: mat('#08080e #14151e #272a36 #434754 #6e7480 #a8b0b8', { metal: 0.45, bump: 0.18, freq: 0.8 }),
-  rust: mat('#12080a #2a1212 #4c2218 #7a3c20 #a8642e', { bump: 0.25, freq: 0.9 }),
-  brass: mat('#201008 #4a2a10 #84581c #bc8a34 #f0cc74', { metal: 0.6 }),
-  gilt: mat('#241006 #5a300c #a46a18 #e0a834 #ffe68c', { metal: 0.6, lift: 0.12 }),
-  coal: mat('#040408 #0b0a12 #15131f #242030 #3a3348'),
-  hide: mat('#0e080c #221218 #3e2024 #623430 #8c5444', { bump: 0.25, freq: 0.7 }),
-  fur: mat('#050508 #0e0d16 #1b1926 #2e2a3a #494254', { bump: 0.45, freq: 0.9 }),
-  paper: mat('#2a2028 #5c4a48 #94806a #ccb890 #f2e6c0'),
-  blood: mat('#0e0206 #26060e #4c0c18 #7e1a24 #b43434'),
-  rage: glow('#ff3018 #ff8c30 #ffe890'), rageD: glow('#c81c18 #ff4a28'),
-  goldG: glow('#ffa020 #ffd860 #fff6c8'), goldD: glow('#d88418 #ffc040'),
-  void: mat('#030208 #08061a #100c28 #1e173e #342860'),
-  shade: mat('#0c0e18 #1c2030 #343a4c #565e70 #8a94a4'),
-  stone: mat('#0c0c16 #1c1d2c #343648 #54576a #80859a', { bump: 0.35, freq: 0.6 }),
-  porcelain: mat('#2c2a42 #57557a #8c8bb0 #bcbcd6 #ececfa'),
-  hole: mat('#020106 #04020c #070414', { rim: 0 }),
-  vio: glow('#7a34e8 #b87cff #f0e0ff'), vioD: glow('#5a28b0 #8c54f0'),
-  pale: glow('#88a8d8 #cce4ff #ffffff'), flesh: mat('#1c0a14 #48182a #842c40 #bc5458 #e88c80'),
+  ooze: mat('#0c1c14 #1c4028 #34702c #64a834 #a8e04c #ecffa0', { metal: 0.5 }), tox: glow('#58c020 #a8f040 #f0ffb0'), toxD: glow('#3f9a24 #78d838'),
+  smog: mat('#12101e #26233c #423e60 #686488 #9c98b8', { bump: 0.7, freq: 0.42 }), kappa: mat('#10241c #1e4a34 #347a48 #5cac58 #a0dc80'),
+  bone: mat('#4a3440 #8c6c68 #ccb090 #f0e0b8 #fffbe8', { lift: 0.10 }), iron: mat('#0a0a14 #1c1d2e #343850 #565c78 #8890a8 #d0dae8', { metal: 0.45 }),
+  rust: mat('#1c0a0c #44181a #7a3020 #b45a30 #e0944c', { bump: 0.2, freq: 0.9 }), brass: mat('#341808 #704010 #b47c20 #e8b840 #fff0a0', { metal: 0.6 }), gilt: mat('#4a1c04 #94500c #dc9820 #ffd04c #fff8c0', { metal: 0.6, lift: 0.10 }),
+  coal: mat('#06050e #100e1e #1e1a32 #342e50 #585078'), fur: mat('#08070f #15132a #2a2648 #464070 #7068a0', { bump: 0.35, freq: 0.9 }), red: mat('#300410 #6e0c20 #b81c2c #ec4434 #ff9870'), redS: mat('#3a0818 #7c1424 #c4302c #f06048 #ffb088', { lift: 0.08 }),
+  blood: mat('#1a0410 #440a1c #841428 #c42c38 #f06858'), rage: glow('#ff3018 #ff8c30 #ffe890'), rageD: glow('#c81c18 #ff4a28'), goldG: glow('#ffa020 #ffd860 #fff6c8'), goldD: glow('#d88418 #ffc040'),
+  void: mat('#07051a #120e34 #221c58 #3c3488 #6c60bc'), stone: mat('#1a1a2c #34364e #585c78 #888ca4 #bcc0d0', { bump: 0.25, freq: 0.6 }), porcelain: mat('#5a567c #9490b8 #d0cce4 #f6f4ff #ffffff', { lift: 0.22, rim: 0.4 }),
+  ghost: mat('#3c4a6c #7084a8 #a8bcd4 #dce8f4 #ffffff', { lift: 0.16 }), corpse: mat('#2c4454 #547884 #88b0b0 #bcdcd0 #ecfff4', { lift: 0.26, rim: 0.4 }), tiger: mat('#4a2408 #a05c14 #e8a02c #ffd060 #fff0b0'),
+  flesh: mat('#4a0c20 #8c2038 #cc4858 #f48888'), hole: mat('#020208 #05040c #0a0814', { rim: 0 }), vio: glow('#8a40f0 #c088ff #f4e8ff'), vioD: glow('#5a24b0 #9458e8'), blueF: glow('#3070f0 #78c4ff #f0fbff'), blueD: glow('#2448b0 #4a88e8'),
+  straw: mat('#4a3018 #8c6630 #c89c50 #ecd08c #fff4c8'),
 };
-M.palH = H.pale;
 
+// ---------- Antrieb ----------
+const pulse = (t, a, b, c, e) => t <= a ? 0 : t < b ? smooth((t - a) / (b - a)) : t <= c ? 1 : t >= e ? 0 : 1 - smooth((t - c) / (e - c));
 function drive(anim, i, n) {
-  const d = { br: 0, wind: 0, str: 0, rec: 0, fall: 0, roar: 0, t: i / n }; const t = i / Math.max(n - 1, 1);
-  const pulse = (a, b, c, e) => t < a ? 0 : t < b ? smooth((t - a) / (b - a)) : t < c ? 1 : 1 - smooth((t - c) / (e - c));
+  const t = n > 1 ? i / (n - 1) : 0; const d = { br: 0, wind: 0, str: 0, cast: 0, rel: 0, rec: 0, fall: 0, roar: 0, t: i / n, anim, i };
   if (anim === 'idle') d.br = sin(i / n * TAU);
-  if (anim === 'attack') { d.wind = pulse(0, 0.36, 0.40, 0.52); d.str = pulse(0.42, 0.55, 0.72, 1.001); }
-  if (anim === 'hit') d.rec = [0.7, 1, 0.6, 0.2][i];
+  // Bild 4/5 voll ausgeholt, Bild 6 Treffer, 7/8 Nachschwung, dann zurück
+  if (anim === 'attack') { d.wind = [0, 0.35, 0.75, 1, 1.06, 1.1, 0, 0, 0, 0, 0, 0][i]; d.str = [0, 0, 0, 0, 0, 0, 1, 1.08, 1, 0.72, 0.32, 0][i]; }
+  // Bild 1-6 sammeln, Bild 7 entladen, dann zurück
+  if (anim === 'special') { d.cast = [0, 0.4, 0.8, 1, 1.04, 1, 1.06, 0, 0, 0, 0, 0][i]; d.rel = [0, 0, 0, 0, 0, 0, 0, 1, 1.06, 1, 0.6, 0][i]; d.br = sin(t * TAU * 2) * 0.4; }
+  if (anim === 'hit') d.rec = [0.75, 1, 0.8, 0.45, 0.1][i];
   if (anim === 'down') d.fall = Math.pow(t, 0.85);
-  if (anim === 'roar') { d.roar = pulse(0, 0.35, 0.72, 1.001); d.br = sin(t * TAU * 3) * d.roar * 0.6; }
-  return d;
+  if (anim === 'roar') { d.roar = pulse(t, 0, 0.35, 0.72, 1.001); d.br = sin(t * TAU * 3) * d.roar * 0.6; }
+  d.go = max(d.str, d.rel); d.up = max(d.wind, d.cast, d.roar); return d;
 }
-/** Menschliche Pose aus Grund-, Ausholer-, Schlag- und Brüllhaltung */
-function hum(d, base, W, S, R) {
-  let p = { ...REST, ...base };
-  const mv = (q, a) => { if (a > 0) p = mixPose(p, { ...REST, ...base, ...q }, a); };
+/** Menschliche Pose. o: base, W ausholen, S zuschlagen, C sammeln, X entladen, R brüllen */
+function hum(d, base, o) {
+  const B = { ...REST, ...base }; let p = B; const mv = (q, a) => { if (q && a > 0) p = mixPose(p, { ...B, ...q }, a); };
   p = mixPose(p, { ...p, hip: V.add(p.hip, [0, -1.6, 0]), lean: p.lean + 0.05, hR: V.add(p.hR, [-1, -2, 0]), hL: V.add(p.hL, [1, -2, 0]) }, d.br * 0.5 + 0.5);
-  mv(W, d.wind); mv(S, d.str); mv(R ?? W, d.roar);
-  mv({ lean: (base.lean ?? 0) - 0.40, headP: -0.3, hip: [0, -4, -6], hR: [-22, 44, 8], hL: [22, 46, 8] }, d.rec);
+  mv(o.W, d.wind); mv(o.S, d.str); mv(o.C ?? o.W, d.cast); mv(o.X ?? o.S, d.rel); mv(o.R ?? o.C ?? o.W, d.roar);
+  mv({ lean: (base.lean ?? 0) - 0.42, headP: -0.3, hip: V.add(B.hip, [0, -2, -8]), hR: [-22, 44, 8], hL: [22, 46, 8] }, d.rec);
   if (d.fall > 0) p = mixPose(p, { ...p, hip: [0, -24, -4], lean: 1.15, headP: 0.6, headR: 0.35, fR: [-8, 0, -16], fL: [9, 0, -6], toeR: 1, hR: [-17, 26, 20], hL: [16, 26, 22], wep: [-0.95, 0.05, 0.4] }, d.fall);
-  p.t = d.t; p.wind = (p.wind ?? 0) + d.br * 1.5 + d.str * 8; return p;
+  p.t = d.t; p.wind = (p.wind ?? 0) + d.br * 1.5 + d.go * 9; return p;
 }
-/** Herabhängende, wehende Fetzen im Kreis */
+// ---------- Bauteile ----------
 function rags(b, m, c, r, len, n, t, o = {}) {
-  for (let i = 0; i < n; i++) {
-    const a = i / n * TAU + (o.ph ?? 0); const L = len * (0.72 + 0.28 * sin(i * 2.4 + 1)); const pts = [];
-    for (let j = 0; j <= 4; j++) { const f = j / 4, w = sin(t * TAU - f * 3 + i * 1.3) * 2.4 * f; const rr = r * (1 + (o.flare ?? 0.2) * f) * (1 - (o.taper ?? 0) * f * f);
-      pts.push(V.add(c, [sin(a) * rr + w, -L * f, cos(a) * rr - (o.back ?? 0) * f * f + w * 0.5])); }
-    b.chain(m, pts, o.r0 ?? 4, o.r1 ?? 1, { k: o.k ?? 3, bands: o.bands });
-  }
+  for (let i = 0; i < n; i++) { const a = i / n * TAU + (o.ph ?? 0), L = len * (0.72 + 0.28 * sin(i * 2.4 + 1)), pts = [];
+    for (let j = 0; j <= 4; j++) { const f = j / 4, w = sin(t * TAU - f * 3 + i * 1.3) * 2.4 * f, rr = r * (1 + (o.flare ?? 0.2) * f) * (1 - (o.taper ?? 0) * f * f); pts.push(V.add(c, [sin(a) * rr + w, -L * f, cos(a) * rr - (o.back ?? 0) * f * f + w * 0.5])); }
+    b.chain(m, pts, o.r0 ?? 4, o.r1 ?? 1, { k: o.k ?? 3, bands: o.bands }); }
 }
-const horn = (b, m, pts, r, o) => b.chain(m, pts, r, 0.7, { k: 1.5, ...o });
-/** Krallenhand */
+const horn = (b, m, pts, r, o) => b.chain(m, pts, r, 0.6, { k: 1.5, ...o });
 function claw(b, m, h, dir, size, spread = 0.6) {
-  const d = V.norm(dir), s = V.norm(V.cross(d, [0, 0.4, 1])), u = V.cross(d, s);
-  b.ball(m, h, size, { k: 1.5 });
-  for (let i = -1; i <= 2; i++) { const a = (i - 0.5) * spread; const q = V.norm(V.add(d, V.mul(s, a))); const k = V.add(V.add(h, V.mul(q, size * 1.7)), V.mul(u, size * 0.5)); b.cap(m, h, k, size * 0.55, size * 0.4, { k: 1 }).cap(m, k, V.add(k, V.mul(V.norm(V.sub(q, V.mul(u, 0.7))), size * 1.8)), size * 0.4, 0.5, { k: 0.8 }); }
+  const d = V.norm(dir), s = V.norm(V.cross(d, [0, 0.4, 1])), u = V.cross(d, s); b.ball(m, h, size, { k: 1.5 });
+  for (let i = -1; i <= 2; i++) { const a = (i - 0.5) * spread, q = V.norm(V.add(d, V.mul(s, a))), k = V.add(V.add(h, V.mul(q, size * 1.7)), V.mul(u, size * 0.5)); b.cap(m, h, k, size * 0.55, size * 0.4, { k: 1 }).cap(m, k, V.add(k, V.mul(V.norm(V.sub(q, V.mul(u, 0.7))), size * 1.8)), size * 0.4, 0.4, { k: 0.8 }); }
 }
-function skull(b, m, c, r, f, eye, jaw = 0) { // f: Drehung des Kopfes (v -> v)
-  const at = (x, y, z) => V.add(c, f([x * r, y * r, z * r])); const ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])];
-  b.g().ell(m, at(0, 0.15, -0.05), [r * 0.88, r * 0.85, r * 0.95], { ax }).ell(m, at(0, -0.42, 0.42), [r * 0.56, r * 0.42, r * 0.5], { ax, k: r * 0.3 });
-  for (const s of [-1, 1]) b.ell(M.hole, at(s * 0.36, 0.04, 0.86), [r * 0.27, r * 0.27, r * 0.4], { ax, neg: 1, paint: 1 });
-  b.ell(M.hole, at(0, -0.26, 0.98), [r * 0.10, r * 0.15, r * 0.3], { ax, neg: 1, paint: 1 });
-  b.g().ell(m, at(0, -0.82 - jaw * 0.45, 0.38), [r * 0.46, r * 0.2, r * 0.44], { ax });
-  b.g(); for (let i = -2; i <= 2; i++) b.ell(m, at(i * 0.16, -0.68, 0.82 - Math.abs(i) * 0.05), [r * 0.06, r * 0.14, r * 0.08], { ax });
-  if (eye) { b.g(); for (const s of [-1, 1]) b.ball(eye, at(s * 0.36, 0.04, 0.74), r * 0.17); }
+function skull(b, m, c, r, f, eye, jaw = 0) {
+  const at = (x, y, z) => V.add(c, f([x * r, y * r, z * r])), ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])];
+  b.g().ell(m, at(0, 0.15, -0.05), [r * 0.88, r * 0.85, r * 0.95], { ax }).ell(m, at(0, -0.42, 0.42), [r * 0.56, r * 0.42, r * 0.5], { ax, k: r * 0.3 }); for (const s of [-1, 1]) b.ell(M.hole, at(s * 0.36, 0.04, 0.86), [r * 0.27, r * 0.27, r * 0.4], { ax, neg: 1, paint: 1 }); b.ell(M.hole, at(0, -0.26, 0.98), [r * 0.10, r * 0.15, r * 0.3], { ax, neg: 1, paint: 1 });
+  b.g().ell(m, at(0, -0.82 - jaw * 0.45, 0.38), [r * 0.46, r * 0.2, r * 0.44], { ax }); b.g(); for (let i = -2; i <= 2; i++) b.ell(m, at(i * 0.16, -0.68, 0.82 - abs(i) * 0.05), [r * 0.06, r * 0.14, r * 0.08], { ax }); if (eye) { b.g(); for (const s of [-1, 1]) b.ball(eye, at(s * 0.36, 0.04, 0.74), r * 0.17); }
 }
+/** Masken des Nô-Theaters: 'onna' lächelnde Frau, 'hannya' Dämonin, 'oni', 'kitsune'. a: Grad der Raserei 0..1 */
+function maskPaint(kind, a = 0, o = {}) {
+  const eye = o.eye ?? '#ffd040', skin2 = o.shade;
+  return (x, y, z, v) => {
+    if (z < 0.05) return null; const s = x < 0 ? -1 : 1, X = abs(x), d = (cx, cy, rx, ry) => ((X - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+    if (o.crack && abs(x - 0.18 - sin(y * 9) * 0.09) < 0.030 && y > -0.35) return o.crack;
+    if (kind === 'onna') {
+      if (y > 0.70 - X * 0.15) return '#0c0a16'; if (d(0.32, 0.52, 0.15, 0.075) < 1) return '#4a4460'; if (d(0.35, 0.10, 0.19, 0.055 + a * 0.10) < 1) return d(0.35, 0.09, 0.075, 0.055 + a * 0.08) < 1 ? (a > 0.3 ? '#ff3020' : '#06040c') : '#06040c';
+      if (y > 0.10 && d(0.35, 0.10, 0.23, 0.13) < 1) return '#1a1020'; const m = 0.075 + a * 0.20; if (((x) / (0.20 + a * 0.12)) ** 2 + ((y + 0.52) / m) ** 2 < 1) return ((x) / (0.13 + a * 0.10)) ** 2 + ((y + 0.52) / (m * 0.55)) ** 2 < 1 ? '#12060c' : '#c41c30'; if (d(0.52, -0.22, 0.15, 0.10) < 1) return '#f0b4b8'; if (X < 0.05 && abs(y + 0.20) < 0.03) return '#9490b8'; return null;
+    }
+    if (kind === 'kitsune') { if (abs(y - 0.12 - (X - 0.34) * 0.45) < 0.045 && abs(X - 0.34) < 0.20) return '#06040c'; if (abs(y - 0.03 - (X - 0.34) * 0.5) < 0.05 && abs(X - 0.36) < 0.22) return '#e02838'; if (X > 0.42 && (abs(y + 0.22 - X * 0.2) < 0.035 || abs(y + 0.36 - X * 0.2) < 0.035)) return '#e02838'; if (X < 0.09 && y > 0.36 && y < 0.72) return '#e02838'; return null; }
+    // Hannya und Oni: glühende Augen unter zornigen Wülsten, aufgerissenes Maul
+    const br = y - 0.33 + (0.34 - X) * 0.55; if (X > 0.06 && X < 0.62 && abs(br) < 0.075) return skin2 ?? '#2a0810'; if (d(0.33, 0.12, 0.17, 0.13) < 1) return d(0.31, 0.11, 0.055, 0.07) < 1 ? '#1a0408' : d(0.33, 0.12, 0.13, 0.095) < 1 ? eye : '#2a0408';
+    const w = 0.50, m = 0.14 + a * 0.22, c = (x / w) ** 2 + ((y + 0.50 - X * X * 0.35) / m) ** 2; if (c < 1) { const edge = abs((y + 0.50 - X * X * 0.35) / m); if (edge > 0.46 && c < 0.84) return Math.floor((x + 5) * 9) % 2 || edge > 0.62 ? '#fff4d0' : '#5a2018'; if (abs(X - 0.32) < 0.05 && edge > 0.1) return '#fffbe8'; return c > 0.84 ? '#c01828' : '#1a0408'; }
+    if (X < 0.13 && y < 0.02 && y > -0.16 && abs(y + 0.12) < 0.035) return '#2a0810'; if (X > 0.42 && abs(y + 0.16 + (X - 0.42) * 0.9) < 0.028) return skin2 ?? '#2a0810'; return null;
+  };
+}
+function mask(b, m, c, f, r, kind, a = 0, o = {}) {
+  const mm = { ...m }, ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])].map(V.norm), at = (x, y, z) => V.add(c, f([x * r, y * r, z * r])); const jaw = kind === 'onna' || kind === 'kitsune' ? 0 : a * 0.18;
+  b.g().ell(mm, at(0, 0.02, 0), [r * 0.80, r * 1.0, r * 0.62], { ax }).ell(mm, at(0, -0.46 - jaw, 0.10), [r * 0.52, r * 0.50, r * 0.50], { ax, k: r * 0.35 }); if (kind !== 'onna') { b.cap(mm, at(0, 0.14, 0.52), at(0, -0.12, 0.76), r * 0.09, r * 0.15, { k: r * 0.12 }); for (const s of [-1, 1]) if (kind !== 'kitsune') b.ell(mm, at(s * 0.32, 0.36, 0.42), [r * 0.26, r * 0.10, r * 0.2], { ax, k: r * 0.12 }); }
+  if (kind === 'kitsune') { b.cap(mm, at(0, -0.10, 0.5), at(0, -0.34, 0.98), r * 0.26, r * 0.12, { k: r * 0.2 }); for (const s of [-1, 1]) b.cap(mm, at(s * 0.52, 0.62, 0), at(s * 0.72, 1.42, -0.05), r * 0.26, r * 0.04, { k: r * 0.1 }); }
+  if (kind === 'hannya' || kind === 'oni') for (const s of [-1, 1]) horn(b.g(), o.horn ?? M.gilt, [at(s * 0.42, 0.72, 0.15), at(s * 0.72, 1.16, 0.10), at(s * 0.78, 1.72, 0.30)], r * 0.17);
+  b.paint(mm, c, ax, r, maskPaint(kind, a, o));
+}
+/** Langes, nasses Haar im Bogen um den Kopf. o: from/to Winkel, len, wave, back, front (Strähnen vors Gesicht) */
+function mane(b, m, c, f, r, t, o) {
+  for (let i = 0; i < o.n; i++) { const a = lerp(o.from ?? -2.2, o.to ?? 2.2, o.n > 1 ? i / (o.n - 1) : 0.5), pts = [], L = o.len * (0.86 + 0.14 * sin(i * 3.1)); for (let j = 0; j <= 6; j++) { const q = j / 6, w = sin(t * TAU - q * 3.4 + i * 1.1) * (o.wave ?? 2.4) * q; const k = j ? 1 : 0.30; pts.push(V.add(V.add(c, f([sin(a) * r * k, r * (j ? 0.72 - q * 0.6 * (1 - (o.up ?? 0)) : 0.98), -cos(a) * r * 0.86 * k])), [sin(a) * (o.flare ?? 6) * q + w, -L * q * (1 - (o.up ?? 0) * 1.6), -(o.back ?? 4) * q * q - w * 0.6])); } b.g().chain(m, pts, o.r0 ?? 3.6, o.r1 ?? 0.7, { k: 1.2 }); }
+}
+/** Irrlicht mit flackerndem Schweif */
+function hitodama(b, c, s, t, m = M.blueF, m2 = M.blueD) { const w = sin(t * TAU) * s * 0.5; b.g().cap(m2, c, V.add(c, [-w, s * 3.6, -s * 1.4]), s * 1.35, 0.3).cap(m2, V.add(c, [s * 0.5, s, 0]), V.add(c, [s + w, s * 2.6, -s]), s * 0.7, 0.3, { k: 1 }); b.g().ball(m, c, s); }
+/** Götterseil mit gezackten Papierstreifen */
+function shimenawa(b, c, ax, rx, rz, r, t, n = 4) {
+  const q = a => V.add(c, V.add(V.mul(ax[0], sin(a) * rx), V.add(V.mul(ax[2], cos(a) * rz), V.mul(ax[1], -abs(cos(a)) * 2)))); b.g(); for (let i = 0; i < 22; i++) b.cap(M.straw, q(i / 22 * TAU), q((i + 1) / 22 * TAU), r * (i % 2 ? 1 : 0.78), r * (i % 2 ? 0.78 : 1), { k: 0.4 });
+  for (let i = 0; i < n; i++) { const a = n === 2 ? (i ? 0.95 : -0.95) : (i - (n - 1) / 2) * 0.62, o = q(a), w = sin(t * TAU + i) * 0.08; for (let j = 0; j < 3; j++) b.g().box(H.paper, V.add(o, [(j % 2 ? 1 : -1) * r * 0.5 + w * j * 8, -r * 1.3 - j * r * 1.9, r * 0.5]), [r * 0.85, r * 1.05, 0.5], { rd: 0.3 }); }
+}
+const wings = (b, m, S, s, t, spread, n = 7, len = 42) => { for (let i = 0; i < n; i++) { const f = i / (n - 1), a = lerp(0.95, -1.25, f) + spread * 0.55 - sin(t * TAU) * 0.06, L = len * (1 - f * 0.42), e = V.add(S, [s * cos(a) * L, sin(a) * L + 6 * spread, -12 - f * 5]); b.g().blade(m, V.add(S, [s * 5, -f * 4, -8]), e, [0, -1, 0.1], 5.2, 1.3, { tip: 2.2 }); } };
 
 // ---------- Giftland ----------
+/** Sumpfgeist: Schlamm mit Maul, nassem Haar und versunkener Frauenmaske */
 function schleim(b, d) {
-  const sq = 1 + d.br * 0.06 - d.wind * 0.28 + d.str * 0.30 + d.rec * -0.18 - d.fall * 0.72, wd = 1 / Math.sqrt(Math.max(sq, 0.3));
-  const fw = d.str * 13 - d.wind * 6 - d.rec * 8; const h = 46 * sq;
-  b.g().ell(M.ooze, [0, 9 * sq, 0], [33 * wd, 11 * Math.max(sq, 0.5), 27 * wd]).ell(M.ooze, [0, h * 0.42, fw * 0.4], [25 * wd, h * 0.48, 21 * wd], { k: 9 }).ell(M.ooze, [0, h * 0.78, fw], [16 * wd, h * 0.34, 15 * wd], { k: 10 });
-  for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, w = sin(d.t * TAU + i * 1.9) * 2; b.ell(M.ooze, [sin(a) * 34 * wd, 4, cos(a) * 28 * wd + 2], [8 + w, 4.5, 7 + w], { k: 7 }); }
-  // Schlund mit Zähnen
-  const my = h * 0.66, mz = fw + 14 * wd, op = 6 + d.str * 7 + d.br * 0.8 + d.rec * 3;
-  if (d.fall < 0.6) {
-    b.ell(M.hole, [0, my, mz + 3], [12 * wd, op, 13], { neg: 1, paint: 1 });
-    b.g(); for (let i = -2; i <= 2; i++) { b.cap(M.bone, [i * 4 * wd, my + op * 0.9, mz - Math.abs(i)], [i * 4 * wd, my + op * 0.9 - 4, mz + 1 - Math.abs(i)], 1.4, 0.4); if (i < 2) b.cap(M.bone, [i * 4 * wd + 2, my - op * 0.9, mz + 1 - Math.abs(i)], [i * 4 * wd + 2, my - op * 0.9 + 3.4, mz + 2 - Math.abs(i)], 1.3, 0.4); }
-  }
-  const ey = h * 0.96;
-  b.g(); for (const [x, s] of [[-7, 2.6], [6, 3.3], [0, 1.8]]) b.ball(M.tox, [x * wd, ey + (x === 0 ? 5 : 0), fw + 11 * wd - Math.abs(x) * 0.2], s * (1 - d.fall * 0.7));
-  // verschluckter Schädel und Blasen
-  skull(b, M.bone, [14 * wd, 14 * sq + 3, 17 * wd], 7, rotZ(-0.5), null);
-  b.g(); for (let i = 0; i < 6; i++) { const f = (d.t + i / 6) % 1; b.ball(M.toxD, [sin(i * 2.3) * 23 * wd, 6 + f * h * 0.8, cos(i * 2.3) * 8 + 15 * wd - f * 7], 1.2 + (i % 3) * 0.6); }
-  b.light([0, h * 0.7, fw + 26], '#80e030', 32, 0.6).light([-20, 4, 26], '#58c020', 20, 0.5);
+  const sq = 1 + d.br * 0.06 - d.wind * 0.26 + d.str * 0.26 - d.cast * 0.20 + d.rel * 0.34 - d.rec * 0.18 - d.fall * 0.74, wd = 1 / Math.sqrt(max(sq, 0.3)), fw = d.str * 17 - d.wind * 8 - d.rec * 8, h = 50 * sq;
+  b.g().ell(M.ooze, [0, 8 * sq, 0], [31 * wd, 10 * max(sq, 0.5), 25 * wd]).ell(M.ooze, [0, h * 0.42, fw * 0.4], [23 * wd, h * 0.46, 19 * wd], { k: 9 }).ell(M.ooze, [0, h * 0.80, fw], [14 * wd, h * 0.30, 13 * wd], { k: 9 }); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU, w = sin(d.t * TAU + i * 1.9) * 2; b.ell(M.ooze, [sin(a) * 32 * wd, 3.6, cos(a) * 26 * wd + 2], [8 + w, 4.2, 7 + w], { k: 7 }); }
+  const my = h * 0.40, mz = fw * 0.4 + 18 * wd, op = 4 + d.go * 9 + d.cast * 3 + d.br * 0.8 + d.rec * 3; if (d.fall < 0.6) { b.ell(M.hole, [0, my, mz + 3], [13 * wd, op, 12], { neg: 1, paint: 1 }); b.g(); for (let i = -3; i <= 3; i++) { b.cap(M.bone, [i * 3.4 * wd, my + op * 0.92 - i * i * 0.3, mz - abs(i) * 0.8], [i * 3.4 * wd, my + op * 0.92 - 4.4, mz + 1.4 - abs(i)], 1.3, 0.3); if (i < 3) b.cap(M.bone, [i * 3.4 * wd + 1.7, my - op * 0.92 + i * i * 0.3, mz + 1 - abs(i)], [i * 3.4 * wd + 1.7, my - op * 0.92 + 3.8, mz + 2 - abs(i)], 1.2, 0.3); } }
+  const f = v => rotZ(0.20 + d.br * 0.04 - d.fall * 0.9)(rotX(-d.up * 0.35 + d.str * 0.2)(v)), hd = [1, h * 0.98 + 3, fw + 11 * wd]; mask(b, M.porcelain, hd, f, 11.5, 'onna', max(d.up, d.go * 0.8), { crack: '#58c020' }); mane(b, M.coal, V.add(hd, [0, 1, -5]), f, 10, d.t, { n: 8, len: 34 * max(sq, 0.4), flare: 13, back: 8, wave: 3 });
+  for (const s of [-1, 1]) { const a = V.mix(V.mix([s * 32 * wd, 18, 16], [s * 30, h * 0.9 + 16, 2], max(d.wind, d.cast)), [s * 12, 26, 46], d.go), e = [s * 28 * wd, h * 0.42 + d.up * 14, 5 + fw * 0.4]; if (d.fall < 0.7) { b.g().cap(M.ooze, [s * 17 * wd, h * 0.45, fw * 0.4], e, 6, 4.4).cap(M.ooze, e, a, 4.4, 3, { k: 3 }); claw(b.g(), M.ooze, a, [0, -0.4 + d.up * 1.3, 1], 3.2, 0.7); } }
+  b.g(); for (let i = 0; i < 7; i++) { const q = (d.t + i / 7) % 1; b.ball(M.toxD, [sin(i * 2.3) * 24 * wd, 6 + q * h * 0.85, cos(i * 2.3) * 8 + 14 * wd - q * 7], 1.2 + (i % 3) * 0.6); } b.light([0, my, mz + 14], '#80e030', 30, 0.7);
 }
+/** Enenra: Rauch, aus dem eine Frauenmaske und Hände wachsen */
 function qualm(b, d) {
-  const y = 20 + d.br * 2 - d.fall * 16, fw = d.str * 14 - d.wind * 7 - d.rec * 8, sz = 1 - d.fall * 0.5; const c = [0, y + 42 * sz, fw];
-  b.g(); for (let i = 0; i < 9; i++) { const f = i / 8, a = i * 2.1 + d.t * TAU; b.ball(M.smog, [sin(a) * 6 * (1 - f * 0.4) * sz, lerp(y + 26 * sz, y - 14, f), cos(a) * 5 + fw * (1 - f) - f * f * 16], lerp(16, 3.5, f) * sz, { k: 6 }); }
-  for (let i = 0; i < 6; i++) { const f = (d.t + i / 6) % 1; b.ball(M.smog, [sin(i * 2.6) * 17, c[1] + 4 + f * 32, -8 - f * 12 + fw], 7 * (1 - f) + 1.5, { k: 4 }); }
-  b.g().ell(M.smog, V.add(c, [0, 12, 0]), [15 * sz, 17 * sz, 14 * sz], {}).ell(M.hole, V.add(c, [0, 10, 15 * sz]), [11 * sz, 12 * sz, 13], { neg: 1, paint: 1 });
-  skull(b, M.shade, V.add(c, [0, 10, 5]), 9.5 * sz, rotX(-d.str * 0.2), M.ember, d.str + d.roar);
-  for (const s of [-1, 1]) {
-    const sh = V.add(c, [s * 13, -2, 0]); const h = V.add(c, V.mix(V.mix([s * 23, -14 + d.br * 2, 15], [s * 26, 20, -4], d.wind), [s * 12, -8, 33], d.str)); const e = V.add(V.mix(sh, h, 0.5), [s * 5, -5, -5]);
-    b.g().cap(M.smog, sh, e, 5 * sz, 3.6).cap(M.smog, e, h, 3.6, 2.6, { k: 3 }); claw(b.g(), M.coal, h, [0, -0.5 + d.wind, 1], 2.8);
-  }
-  b.g(); for (let i = 0; i < 5; i++) { const f = (d.t * 2 + i / 5) % 1; b.ball(M.ember, [sin(i * 2 + f * 3) * 19, c[1] - 26 + f * 58, 6 + fw], 0.9); }
-  b.light(V.add(c, [0, 6, 20]), '#ff7a28', 26, 0.8);
+  const y = 22 + d.br * 2 - d.fall * 18, fw = d.go * 14 - d.wind * 7 - d.rec * 8, z = 1 - d.fall * 0.5, c = [0, y + 40 * z, fw];
+  b.g(); for (let i = 0; i < 10; i++) { const f = i / 9, a = i * 2.1 + d.t * TAU; b.ball(M.smog, [sin(a) * 6 * (1 - f * 0.4) * z, lerp(y + 24 * z, y - 18, f), cos(a) * 5 + fw * (1 - f) - f * f * 18], lerp(15 + d.cast * 4, 2.6, f) * z, { k: 6 }); } b.ell(M.smog, V.add(c, [0, 2, -4]), [15 * z, 15 * z, 11 * z], { k: 7 }); for (let i = 0; i < 7; i++) { const f = (d.t + i / 7) % 1; b.ball(M.smog, [sin(i * 2.6) * 19, c[1] + f * 34, -10 - f * 12 + fw], 7.5 * (1 - f) + 1.2, { k: 4 }); }
+  const f = v => rotZ(-0.12 + d.br * 0.05)(rotX(-d.up * 0.3 + d.go * 0.2 + d.fall * 0.7)(v)), hd = V.add(c, [0, 17 * z, 8]); mask(b, M.porcelain, hd, f, 11 * z, 'onna', max(d.up, d.go)); mane(b, M.smog, V.add(hd, [0, 1, -5]), f, 10, d.t, { n: 9, len: 46 * z, flare: 11, back: 16, wave: 4, r0: 4, up: d.cast * 0.35 });
+  for (const s of [-1, 1]) { const sh = V.add(c, [s * 12, 2, 0]), h = V.add(c, V.mix(V.mix([s * 22, -14 + d.br * 2, 17], [s * 26, 26, 0], d.up), [s * 11, -2, 38], d.go)), e = V.add(V.mix(sh, h, 0.5), [s * 5, -6, -5]); b.g().cap(M.smog, sh, e, 5 * z, 3.4).cap(M.porcelain, e, h, 2.7, 2.0, { k: 2 }); claw(b.g(), M.porcelain, h, [0, -0.5 + d.up * 1.2, 1], 2.4, 0.7); }
+  b.g(); for (let i = 0; i < 7; i++) { const q = (d.t * 2 + i / 7) % 1; b.ball(M.ember, [sin(i * 2 + q * 3) * 20, c[1] - 30 + q * 62, 6 + fw], 0.9 + d.cast); } b.light(V.add(c, [0, -10, 16]), '#ff7a28', 32, 0.9 + d.cast * 0.5);
 }
+/** Kappa mit Schrottpanzer, Giftschale auf dem Kopf und Laternenkeule */
 function gnom(b, d) {
-  const p = hum(d, { hip: [0, -4, -2], lean: 0.42, headP: -0.1, fR: [-9, 0, -5], fL: [9, 0, 6], hR: [-20, 38, 12], hL: [18, 28, 14], wep: [-0.25, 0.9, 0.35] },
-    { twist: -0.5, lean: 0.05, hR: [-20, 74, -10], hL: [16, 40, 20], wep: [-0.2, 0.6, -0.9] }, { twist: 0.4, lean: 0.7, hip: [0, -9, 6], hR: [-4, 27, 30], hL: [18, 36, -4], wep: [0.1, -0.25, 1] });
-  const sk = skeleton(p, { leg: 17, torso: 24, sh: 13, head: 13, arm: 13, hipw: 7, neck: 0 });
-  leg(b, sk, 'R', M.leather, M.leather, M.rust, { r0: 6, r1: 5, r2: 5, size: 1.5 }); leg(b, sk, 'L', M.leather, M.leather, M.rust, { r0: 6, r1: 5, r2: 5, size: 1.5 });
-  b.g().ell(M.moss, sk.up([0, 9, 1]), [13, 13, 11], { ax: sk.tx }).ell(M.moss, sk.up([0, 19, 0]), [13, 8, 9], { ax: sk.tx, k: 4 });
-  b.g().ring(M.leather, sk.up([0, 5, 1]), sk.tx[1], 12.4, 1.8).ball(M.brass, sk.up([0, 5, 13]), 2.6);
-  // Schrottberg auf dem Rücken
-  const B = v => sk.up(v);
-  b.g().ell(M.rust, B([0, 16, -14]), [14, 15, 9], { ax: sk.tx }); b.g().cap(M.iron, B([-8, 20, -14]), B([-13, 44, -18]), 3.6).ring(M.brass, B([-13, 44, -18]), sk.tilt([-0.2, 1, -0.1]), 3.6, 1.4);
-  b.g().ring(M.iron, B([7, 32, -15]), sk.tilt([0.3, 0.2, 1]), 7, 2).box(M.rust, B([4, 25, -20]), [6, 5, 3], { ax: sk.tx }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; b.ball(M.iron, B([7 + cos(a) * 9, 32 + sin(a) * 9, -15 - cos(a) * 2.6]), 1.9); }
-  b.g().cap(M.brass, B([-1, 26, -16]), B([1, 38, -14]), 4.4, 3.4).ball(M.tox, B([1, 41, -14]), 3.4); b.light(B([1, 44, -10]), '#80e030', 24, 0.7);
-  arm(b, sk, 'L', M.moss, M.leather, M.leather, { r0: 5, r1: 4.6, r2: 5, hand: 5 }); arm(b, sk, 'R', M.moss, M.leather, M.leather, { r0: 5, r1: 4.6, r2: 5, hand: 5 });
-  // Gasmaske, spitze Kapuze
-  const F = v => V.add(sk.head, sk.hf(v));
-  b.g().ell(M.moss, F([0, 2, -2]), [13, 13, 12], { ax: sk.ax }).chain(M.moss, [F([0, 10, -4]), F([0, 20, -9]), F([sin(d.t * TAU) * 2, 24, -18])], 8, 1.6, { k: 4 });
-  b.g().ell(M.leather, F([0, -2, 5]), [9.4, 9.4, 8.6], { ax: sk.ax }); b.g().cap(M.iron, F([0, -6, 11]), F([0, -8, 18]), 4.2, 4.8).ring(M.brass, F([0, -8, 18]), sk.hf([0, -0.3, 1]), 4, 1.1);
-  for (const s of [-1, 1]) { b.g().ring(M.brass, F([s * 4.6, 0.6, 12]), sk.hf([s * 0.35, 0, 1]), 3.4, 1.2); b.ball(M.tox, F([s * 4.5, 0.6, 11]), 3); b.g().cap(M.skin, F([s * 11, 1, 0]), F([s * 21, 5, -4]), 3.4, 0.8); }
-  b.light(F([0, 0, 18]), '#80e030', 14, 0.6);
-  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)), sd = V.norm(V.cross(w, [0.2, 0.1, 1]));
-  b.g().cap(M.wood, at(-10), at(24), 2, 2.2); b.g().box(M.iron, at(26), [10, 6.4, 6], { ax: [sd, w, V.cross(sd, w)], rd: 1.6 }).box(M.rust, at(26), [6, 7.4, 7], { ax: [sd, w, V.cross(sd, w)] }); b.g().ball(M.toxD, V.add(at(26), V.mul(V.cross(sd, w), 7)), 1.8);
+  const base = { hip: [0, -4, -2], lean: 0.40, headP: -0.12, fR: [-9, 0, -6], fL: [9, 0, 7], hR: [-20, 40, 10], hL: [18, 28, 14], wep: [-0.25, 0.9, -0.2] };
+  const p = hum(d, base, { W: { twist: -0.7, lean: 0.0, hip: [0, -5, -7], hR: [-16, 80, -10], hL: [-6, 74, -8], wep: [-0.1, 0.5, -0.9] }, S: { twist: 0.4, lean: 0.86, hip: [0, -11, 9], fL: [9, 0, 18], hR: [-4, 32, 34], hL: [5, 35, 30], wep: [0.05, -0.36, 1] }, C: { lean: -0.20, headP: -0.3, hip: [0, -9, 0], hR: [-24, 66, 4], hL: [24, 66, 4], wep: [-0.4, 1, 0] }, X: { lean: 0.7, hip: [0, -12, 4], hR: [-12, 16, 26], hL: [12, 16, 26], wep: [-0.9, -0.1, 0.5] } });
+  const sk = skeleton(p, { leg: 18, torso: 24, sh: 12, head: 12.5, arm: 13.5, hipw: 7, neck: 1 }), B = v => sk.up(v), F = v => V.add(sk.head, sk.hf(v)), sz = { r0: 5.6, r1: 4.6, r2: 4.4, size: 1.6 }; leg(b, sk, 'R', M.kappa, M.kappa, M.kappa, sz); leg(b, sk, 'L', M.kappa, M.kappa, M.kappa, sz);
+  b.g().ell(M.kappa, B([0, 9, 1]), [12, 12.5, 10], { ax: sk.tx }).ell(M.kappa, B([0, 19, 0]), [12, 8, 8.6], { ax: sk.tx, k: 4 }); b.g().ell(M.straw, B([0, 11, 5]), [8.6, 11, 7], { ax: sk.tx, bands: [[0.30, 0.36, M.rust], [0.52, 0.58, M.rust], [0.74, 0.80, M.rust]] }); b.g().cone(M.straw, B([0, 3, 0]), B([0, -7, 0]), 11, 14, { n: 12, amp: 0.10 });
+  // Rückenpanzer aus Blech, Zahnrad, Rohr
+  b.g().ell(M.rust, B([0, 14, -11]), [15, 17, 8], { ax: sk.tx }); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; b.g().ell(M.iron, B([sin(a) * 8.6, 14 + cos(a) * 9.6, -16]), [4.6, 5, 3], { ax: sk.tx }); } b.g().ell(M.brass, B([0, 14, -18]), [4.6, 5, 2.4], { ax: sk.tx }); b.g().cap(M.iron, B([-9, 26, -13]), B([-13, 44, -17]), 3.2).ring(M.brass, B([-13, 44, -17]), sk.tilt([-0.2, 1, -0.1]), 3.2, 1.3); for (let i = 0; i < 3; i++) { const q = (d.t + i / 3) % 1; b.g().ball(M.smog, V.add(B([-13, 46, -17]), [sin(q * 5) * 2 - q * 5, q * 20, -q * 5]), 2 + 3 * sin(q * Math.PI)); }
+  const ao = { r0: 4.6, r1: 3.8, r2: 3.8, hand: 3.4 }; for (const s of ['L', 'R']) { const h = arm(b, sk, s, M.kappa, M.kappa, M.kappa, ao); claw(b.g(), M.kappa, h, [0, -0.3, 1], 3); }
+  // Kopf: Schnabel, Haarkranz, Schale mit glühendem Wasser
+  const skin = { ...M.kappa }; b.g().ell(skin, F([0, 0, 0]), [12, 11.6, 11.6], { ax: sk.ax }); b.paint(skin, sk.head, sk.ax, 12.5, face({ iris: ['#8a5a08', '#f0b820', '#fff080'], slant: 0.20, ex: 0.42, ew: 0.23, eh: 0.24, ey: 0.06, eye: 1 - d.rec * 0.7, white: '#fffbd0', my: -9, nose: '#347a48', nopupil: 0 })); const op = d.go * 3 + d.cast * 2;
+  b.g().cap(M.brass, F([0, -3, 9]), F([0, -5.4, 18.6]), 4.6, 1.6, { k: 2 }); b.g().cap(M.brass, F([0, -6 - op * 0.6, 8]), F([0, -8.4 - op, 15.6]), 3.4, 1.2); b.g(); for (let i = 0; i < 11; i++) { const a = i / 11 * TAU + 0.2, w = sin(d.t * TAU + i) * 0.6; b.cap(M.coal, F([sin(a) * 9.6, 7.4, cos(a) * 9.4]), F([sin(a) * 14.6 + w, 1.4 + (i % 2) * 1.6, cos(a) * 14]), 2.8, 0.4, { k: 1 }); }
+  b.g().cone(M.bone, F([0, 9, 0]), F([0, 11.6, 0]), 7.4, 9.6); b.g().ell(M.tox, F([0, 11.6, 0]), [8.2, 1.3, 8.2], { ax: sk.ax }); if (d.go > 0.3) for (let i = 0; i < 4; i++) b.g().ball(M.tox, F([sin(i * 2) * 9, 14 + i * 2, cos(i * 2) * 8]), 1.3); b.light(F([0, 16, 2]), '#80e030', 26, 0.8);
+  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)); b.g().cap(M.wood, at(-12), at(22), 1.8, 2.0); b.g().cap(M.iron, at(22), at(39), 6.4, 7.0).ring(M.brass, at(23), w, 6.8, 1.2).ring(M.brass, at(38), w, 7.2, 1.2); for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) { const a = j / 5 * TAU + i, s1 = V.norm(V.cross(w, [0.2, 0.1, 1])), s2 = V.cross(w, s1), o = V.add(V.mul(s1, cos(a)), V.mul(s2, sin(a))); b.g().cap(M.rust, V.add(at(26 + i * 5), V.mul(o, 6)), V.add(at(26 + i * 5), V.mul(o, 10)), 1.7, 0.3); } ofuda(b, V.add(at(14), [0, -4, 2]), [0, 1, 0], [0, 0, 1], 0.8); b.mark('hilt', at(8)).mark('blade', at(42));
 }
+/** Schlotbaron: Ofen-Oni mit Zylinder, Schlot-Hörnern und Götterseil um den Feuerbauch */
 function baron(b, d) {
-  const p = hum(d, { hip: [0, -5, -2], lean: 0.18, fR: [-10, 0, -6], fL: [10, 0, 7], hR: [-28, 26, 12], hL: [28, 27, 14] },
-    { twist: -0.6, lean: -0.1, hip: [0, -3, -6], hR: [-24, 72, -8], hL: [24, 34, 22] }, { twist: 0.55, lean: 0.55, hip: [0, -11, 8], fL: [10, 0, 15], hR: [-4, 22, 40], hL: [28, 36, -4] },
-    { lean: -0.25, headP: -0.3, hip: [0, -5, -2], hR: [-34, 62, 6], hL: [34, 62, 6] });
-  const sk = skeleton(p, { leg: 56, torso: 74, sh: 42, head: 20, arm: 41, hipw: 19, neck: 0 }); const B = sk.up; const heat = 1 + d.str * 0.6 + d.roar * 0.8;
-  cape(b, M.wine, sk, { w: 34, flare: 0.35, len: 96, r: 7, n: 11, wind: p.wind + 8, t: d.t, torn: 0.4, back: 26, bands: [[0.9, 0.95, M.rageD]] });
+  const p = hum(d, { hip: [0, -5, -2], lean: 0.18, fR: [-10, 0, -7], fL: [10, 0, 8], hR: [-28, 26, 12], hL: [28, 27, 14] }, { W: { twist: -0.75, lean: -0.14, hip: [0, -4, -9], hR: [-22, 70, -14], hL: [22, 40, 26] }, S: { twist: 0.62, lean: 0.58, hip: [0, -12, 11], fL: [10, 0, 19], hR: [-2, 24, 44], hL: [28, 38, -8] }, C: { lean: 0.40, headP: 0.1, hip: [0, -13, 0], hR: [-17, 26, 27], hL: [17, 26, 27] }, X: { lean: -0.34, headP: -0.36, hip: [0, -4, 0], hR: [-35, 60, 4], hL: [35, 60, 4] }, R: { lean: -0.25, headP: -0.3, hip: [0, -5, -2], hR: [-34, 62, 6], hL: [34, 62, 6] } });
+  const sk = skeleton(p, { leg: 56, torso: 72, sh: 41, head: 20, arm: 41, hipw: 19, neck: 0 }), B = sk.up, F = v => V.add(sk.head, sk.hf(v)), heat = 1 + d.go * 0.6 + d.roar * 0.8 + d.cast * 0.7;
+  cape(b, M.red, sk, { w: 34, flare: 0.35, len: 98, r: 7, n: 11, wind: p.wind + 8, t: d.t, torn: 0.25, back: 26, bands: [[0.72, 0.77, M.gilt], [0.84, 1.01, M.coal]] });
   for (const s of ['R', 'L']) { leg(b, sk, s, M.coal, M.iron, M.iron, { r0: 14, r1: 13, r2: 15, size: 3.4, bands: [[0.42, 0.5, M.brass], [0.86, 1.01, M.brass]] }); const k = s === 'R' ? sk.knR : sk.knL; b.g().ell(M.brass, V.add(k, [0, 1, 9]), [9, 10, 7]).ball(M.ember, V.add(k, [0, 1, 15]), 2.6); }
-  b.g().ell(M.coal, B([0, 4, 0]), [30, 15, 22], { ax: sk.tx }).ell(M.iron, B([0, 40, 2]), [41, 38, 31], { ax: sk.tx, k: 8 }).ell(M.hole, B([0, 36, 38]), [18, 16, 17], { ax: sk.tx, neg: 1, paint: 1 });
-  b.g().ring(M.brass, B([0, 12, 0]), sk.tx[1], 31, 3.6).ring(M.brass, B([0, 62, 0]), sk.tx[1], 33, 3);
-  // Ofenbauch: glühende Tür mit Gitter
-  b.g().ell(M.rust, B([0, 36, 22]), [23, 21, 14], { ax: sk.tx }).ell(M.hole, B([0, 36, 37]), [18, 16, 17], { ax: sk.tx, neg: 1, paint: 1 });
-  b.g().ell(M.ember, B([0, 34, 24]), [16, 13, 5], { ax: sk.tx }); b.g(); for (let i = -2; i <= 2; i++) b.cap(M.iron, B([i * 6.2, 49 - Math.abs(i) * 2, 35 - Math.abs(i)]), B([i * 6.2, 23 + Math.abs(i) * 2, 35 - Math.abs(i)]), 1.5);
-  b.g().ring(M.brass, B([0, 36, 33]), sk.tilt([0, 0, 1]), 18, 2.4); b.light(B([0, 32, 48]), '#ff7a20', 62, 0.9 * heat);
-  b.g(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; b.ball(M.brass, B([sin(a) * 31, 62, cos(a) * 24 + 4]), 2.4); }
-  // Schlote auf den Schultern
-  for (const [x, z, h, r] of [[-28, -16, 46, 8], [28, -16, 40, 8], [-13, -24, 58, 6.6], [14, -24, 54, 6.6]]) {
-    const top = B([x * 1.1, 66 + h, z - 6]); b.g().cone(M.iron, B([x, 60, z]), top, r, r * 1.15, { bands: [[0.55, 0.66, M.rust], [0.88, 1.01, M.brass]] }); b.g().ell(M.ember, top, [r * 0.8, 2, r * 0.8]); b.light(V.add(top, [0, 3, 0]), '#ff7a20', 18, 0.6);
-    b.g(); for (let i = 0; i < 4; i++) { const f = (d.t + i / 4 + x * 0.01 + 1) % 1; b.ball(M.smog, V.add(top, [sin(f * 5 + x) * 4 - f * 9, 4 + f * 30 * heat, -f * 10]), 3 + 7 * sin(f * Math.PI), { k: 4 }); }
-  }
-  for (const s of ['L', 'R']) {
-    const g = s === 'R' ? -1 : 1, S = s === 'R' ? sk.shR : sk.shL, h = arm(b, sk, s, M.coal, M.iron, M.iron, { r0: 13, r1: 13, r2: 17, hand: 17, bands: [[0.35, 0.42, M.brass], [0.6, 0.66, M.rageD], [0.86, 0.95, M.brass]] }); const e = s === 'R' ? sk.elR : sk.elL; const q = V.norm(V.sub(h, e));
-    b.g(); for (let i = 0; i < 4; i++) { const k = V.add(V.add(h, V.mul(q, 11)), [(i - 1.5) * 7.4, 0, 3]); b.ball(M.brass, k, 5.2); }
-    b.g().ell(M.iron, V.add(S, sk.tilt([g * 5, 7, 0])), [21, 17, 20], { ax: sk.tx }).ring(M.brass, V.add(S, sk.tilt([g * 6, 1, 0])), sk.tilt([g * 0.4, 1, 0]), 20, 2.6);
-    for (let i = -1; i <= 1; i++) horn(b.g(), M.brass, [V.add(S, sk.tilt([g * 10, 20, i * 10])), V.add(S, sk.tilt([g * 17, 29, i * 13])), V.add(S, sk.tilt([g * 19, 38, i * 14]))], 4.4);
-  }
-  // Kopf: eiserne Maske, Backenbart aus Rauch, Zylinder als Schlot
-  const F = v => V.add(sk.head, sk.hf(v));
-  b.g().ell(M.iron, F([0, 0, 2]), [17, 18, 17], { ax: sk.ax }).ell(M.iron, F([0, -10 - d.roar * 5, 8]), [13, 8, 12], { ax: sk.ax, k: 2 });
-  b.g(); for (const s of [-1, 1]) { b.ell(M.ember, F([s * 6.8, 2, 17]), [4, 2.1, 3], { ax: [sk.hf(V.norm([1, s * -0.35, 0])), sk.hf(V.norm([s * 0.35, 1, 0])), sk.ax[2]] }); b.cap(M.brass, F([s * 2, 5, 19]), F([s * 13, 9.5, 14]), 2, 1.2); }
-  b.mark('face', F([0, 2, 18]));
-  b.g(); for (let i = -2; i <= 2; i++) b.cap(M.ember, F([i * 3.6, -6 - d.roar * 3, 20 - Math.abs(i)]), F([i * 3.6, -11 - d.roar * 6, 19 - Math.abs(i)]), 1.1);
-  b.g(); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.cap(M.shade, F([s * 13, -2 - i * 5, 8]), F([s * (23 + i * 1.5), -7 - i * 6, 5 + sin(d.t * TAU + i) * 1.5]), 4.6, 1.2, { k: 3 });
-  b.g().cone(M.iron, F([0, 14, 1]), F([0, 17, 1]), 25, 24).cone(M.iron, F([0, 15, 1]), F([0, 42, -1]), 14.5, 17, { bands: [[0.06, 0.24, M.rageD], [0.28, 0.36, M.brass], [0.92, 1.01, M.brass]] });
-  b.g().ell(M.ember, F([0, 42.4, -1]), [14, 1.6, 14], { ax: sk.ax }); b.light(F([0, 46, 0]), '#ff7a20', 26, 0.7).light(F([0, 0, 30]), '#ff7a20', 24, 0.6);
-  b.g(); for (let i = 0; i < 4; i++) { const f = (d.t + i / 4) % 1; b.ball(M.smog, V.add(F([0, 44, -2]), [sin(f * 4 + i) * 5 - f * 6, f * 26 * heat, -f * 6]), 4 + 8 * sin(f * Math.PI), { k: 5 }); }
+  b.g().ell(M.coal, B([0, 4, 0]), [30, 15, 22], { ax: sk.tx }).ell(M.iron, B([0, 39, 2]), [40, 37, 30], { ax: sk.tx, k: 8 }).ell(M.hole, B([0, 33, 38]), [18, 15, 17], { ax: sk.tx, neg: 1, paint: 1 }); b.g().ring(M.brass, B([0, 10, 0]), sk.tx[1], 31, 3.4);
+  // Ofenmaul mit Reißzähnen statt Gitter
+  b.g().ell(M.rust, B([0, 33, 22]), [23, 20, 14], { ax: sk.tx }).ell(M.hole, B([0, 33, 37]), [18, 15, 17], { ax: sk.tx, neg: 1, paint: 1 }); b.g().ell(M.ember, B([0, 31, 24]), [16, 12 + heat, 5 + heat], { ax: sk.tx }); b.g(); for (let i = -2; i <= 2; i++) { b.cap(M.bone, B([i * 6.4, 47 - abs(i) * 2.4, 34 - abs(i)]), B([i * 6.4, 37 - abs(i), 35 - abs(i)]), 2.6, 0.5); if (i < 2) b.cap(M.bone, B([i * 6.4 + 3.2, 19 + abs(i + 0.5) * 2, 34 - abs(i)]), B([i * 6.4 + 3.2, 28, 35 - abs(i)]), 2.4, 0.5); } b.g().ring(M.brass, B([0, 33, 33]), sk.tilt([0, 0, 1]), 18, 2.4); b.light(B([0, 30, 48]), '#ff7a20', 64, 0.9 * heat);
+  shimenawa(b, B([0, 60, 3]), sk.tx, 35, 29, 4.6, d.t, 2);
+  for (const [x, z, h, r] of [[-28, -16, 44, 8], [28, -16, 40, 8]]) { const top = B([x * 1.1, 66 + h, z - 6]); b.g().cone(M.iron, B([x, 60, z]), top, r, r * 1.15, { bands: [[0.55, 0.66, M.red], [0.88, 1.01, M.brass]] }); b.g().ell(M.ember, top, [r * 0.8, 2, r * 0.8]); b.light(V.add(top, [0, 3, 0]), '#ff7a20', 18, 0.6); b.g(); for (let i = 0; i < 4; i++) { const f = (d.t + i / 4 + x * 0.01 + 1) % 1; b.ball(M.smog, V.add(top, [sin(f * 5 + x) * 4 - f * 9, 4 + f * 30 * heat, -f * 10]), 3 + 7 * sin(f * Math.PI), { k: 4 }); } }
+  for (const s of ['L', 'R']) { const g = s === 'R' ? -1 : 1, S = s === 'R' ? sk.shR : sk.shL, h = arm(b, sk, s, M.coal, M.redS, M.redS, { r0: 13, r1: 13, r2: 16, hand: 16, bands: [[0.0, 0.10, M.brass], [0.52, 0.60, M.gilt], [0.60, 0.92, M.iron], [0.92, 1.0, M.gilt]] }), e = s === 'R' ? sk.elR : sk.elL, q = V.norm(V.sub(h, e)); b.g(); for (let i = 0; i < 4; i++) { const k = V.add(V.add(h, V.mul(q, 10)), [(i - 1.5) * 7.2, 0, 3]); b.ball(M.redS, k, 5.4, { k: 1 }); b.cap(M.bone, V.add(k, V.mul(q, 4)), V.add(V.add(k, V.mul(q, 9)), [0, -3, 2]), 2, 0.4); }
+    b.g().ell(M.iron, V.add(S, sk.tilt([g * 5, 7, 0])), [20, 16, 19], { ax: sk.tx }).ring(M.gilt, V.add(S, sk.tilt([g * 6, 1, 0])), sk.tilt([g * 0.4, 1, 0]), 19, 2.4); mask(b, M.redS, V.add(S, sk.tilt([g * 8, 8, 13])), v => sk.tilt(rotY(g * 0.25)(v)), 9.5, 'oni', 0.5, { eye: '#ffb040' }); }
+  // Kopf: Oni-Maske mit Hauern, wilde Mähne, Zylinder zwischen den Hörnern
+  b.g().ell(M.coal, F([0, 2, -4]), [18, 18, 16], { ax: sk.ax }); mane(b, M.coal, F([0, 2, -4]), sk.hf, 17, d.t, { n: 11, len: 44, flare: 22, back: 14, wave: 3, r0: 7, r1: 1 }); mask(b, M.redS, F([0, -1, 6]), sk.hf, 20, 'oni', 0.35 + d.go * 0.6 + d.roar * 0.65 + d.cast * 0.3, { eye: '#ffb040', horn: M.iron, shade: '#3a0818' }); b.mark('face', F([0, 2, 18]));
+  b.g(); for (const s of [-1, 1]) b.cap(M.bone, F([s * 6.4, -13, 17]), F([s * 8.6, -3, 21]), 2.6, 0.5); b.light(F([0, 0, 32]), '#ff7a20', 26, 0.7);
+  b.g().cone(M.coal, F([0, 15, 1]), F([0, 18, 1]), 24, 23).cone(M.coal, F([0, 16, 1]), F([0, 44, -1]), 14, 16.5, { bands: [[0.06, 0.24, M.rageD], [0.28, 0.36, M.gilt], [0.92, 1.01, M.gilt]] }); b.g().ell(M.ember, F([0, 44.4, -1]), [13.6, 1.6, 13.6], { ax: sk.ax }); b.light(F([0, 48, 0]), '#ff7a20', 26, 0.7); b.g(); for (let i = 0; i < 5; i++) { const f = (d.t + i / 5) % 1; b.ball(M.smog, V.add(F([0, 46, -2]), [sin(f * 4 + i) * 5 - f * 6, f * 26 * heat, -f * 6]), 4 + 8 * sin(f * Math.PI), { k: 5 }); } ofuda(b, F([9, 25, 15]), sk.hf([0.1, 1, 0]), sk.hf([0.3, 0, 1]), 1.4);
 }
 
 // ---------- Goldstadt ----------
+/** Winkekatze: lächelt, bis der Bauch aufreißt */
 function gier(b, d) {
-  const sq = 1 + d.br * 0.03 - d.fall * 0.5, op = clamp(0.35 + d.br * 0.08 + d.wind * 0.65 + d.str * -0.25 + d.rec * 0.3 - d.fall * 0.3), fw = d.str * 14 - d.wind * 5 - d.rec * 7, y = 30 * sq + d.wind * 5;
-  for (const [x, z] of [[-23, 12], [23, 12], [-19, -15], [19, -15]]) { b.g().ell(M.hide, [x, 8, z + fw * 0.3], [9, 11, 10]).ell(M.hide, [x * 1.1, 3, z + 7 + fw * 0.3], [8, 4, 9], { k: 4 }); for (let i = -1; i <= 1; i++) b.cap(M.gilt, [x * 1.1 + i * 5, 3, z + 13 + fw * 0.3], [x * 1.1 + i * 5.6, 1, z + 19 + fw * 0.3], 1.9, 0.5); }
-  b.g().ell(M.hide, [0, y - 4, fw * 0.5], [33, 22 * sq, 29]).ell(M.hide, [0, y + 10 + op * 9, fw * 0.6 - 7], [30, 19 * sq, 24], { k: 8 });
-  b.ell(M.hole, [0, y + 5 + op * 6, 30 + fw * 0.6], [25, 4 + op * 15, 28], { neg: 1, paint: 1 });
-  // Münzhort im Schlund, Goldzähne, Zunge
-  b.g(); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = Math.sqrt(i / 26) * 20; b.ell(i % 5 ? M.gilt : M.goldD, [sin(a) * r, y - 5 + (i % 4) * 1.2, 11 + cos(a) * r * 0.55 + fw * 0.6], [3.4, 1.3, 3.4], { ax: [rotZ(a)([1, 0, 0]), rotZ(a * 0.3)([0, 1, 0]), [0, 0, 1]] }); }
-  b.g(); for (let i = -4; i <= 4; i++) { const x = i * 5.4, z = 27 - i * i * 0.55 + fw * 0.6; b.cap(M.gilt, [x, y + 9 + op * 19, z - 5], [x, y + 1 + op * 17, z - 1], 2.5, 0.5).cap(M.gilt, [x + 2, y - 3, z + 1], [x + 2, y + 5.5, z + 2], 2.3, 0.5); }
-  b.g().chain(M.flesh, [[0, y - 2, 14 + fw * 0.6], [3, y + 1, 27 + fw], [6 + sin(d.t * TAU) * 3, y - 7, 36 + fw * 1.3], [9 + sin(d.t * TAU) * 5, y - 13 + d.str * 12, 41 + fw * 1.6]], 5.6, 2.4, { k: 3 });
-  for (const s of [-1, 1]) { const e = [s * 14, y + 25 + op * 11, 9 + fw * 0.6]; b.g().ball(M.hide, V.add(e, [0, 0, -2]), 7).ball(M.goldG, V.add(e, [0, -0.6, 3.4]), 3.9); b.g().ell(M.hole, V.add(e, [0, 0, 7.4]), [0.9, 3, 1.4]).cap(M.hide, V.add(e, [-s * 6, 1.4, 6]), V.add(e, [s * 6, 6, 4]), 2.6); horn(b.g(), M.gilt, [[s * 21, y + 22 + op * 9, -5], [s * 33, y + 31 + op * 9, -7], [s * 33, y + 43 + op * 9, 1]], 5); }
-  b.g(); for (let i = 0; i < 5; i++) horn(b, M.gilt, [[0, y + 26 + op * 8 - i * 5, -10 - i * 6], [0, y + 34 + op * 8 - i * 5.6, -16 - i * 6.4]], 3.6);
-  b.light([0, y + 2, 26 + fw], '#ffb030', 38, 0.9);
+  const sq = 1 + d.br * 0.03 - d.fall * 0.5, op = clamp(0.10 + d.br * 0.04 + d.up * 0.75 + d.go * 0.5 + d.rec * 0.2 - d.fall * 0.3), fw = d.str * 16 - d.wind * 6 - d.rec * 7, y = 4 * d.wind - d.go * 2, wild = clamp(d.up * 1.4 + d.go);
+  for (const s of [-1, 1]) { b.g().ell(M.porcelain, [s * 17, 5, 16 + fw * 0.4], [9, 6, 12]); for (let i = -1; i <= 1; i++) b.cap(M.flesh, [s * 17 + i * 4, 5.4, 26 + fw * 0.4], [s * 17 + i * 4, 4, 28 + fw * 0.4], 1.6); }
+  b.g().ell(M.porcelain, [0, (25 + y) * sq, fw * 0.4], [27, 26 * sq, 23]).ell(M.porcelain, [0, 12, 0], [29, 12, 25], { k: 8 }); b.ell(M.hole, [0, (26 + y) * sq, 21 + fw * 0.4], [2 + op * 19, 4 + op * 15, 19], { neg: 1, paint: 1 });
+  if (op > 0.05) { b.g(); for (let i = 0; i < 20; i++) { const a = i * 2.4, r = Math.sqrt(i / 20) * 16 * op; b.ell(i % 5 ? M.gilt : M.goldG, [sin(a) * r, (20 + y) * sq - 4 + (i % 4), 6 + cos(a) * r * 0.5 + fw * 0.4], [3.2, 1.2, 3.2], { ax: [rotZ(a)([1, 0, 0]), rotZ(a * 0.3)([0, 1, 0]), [0, 0, 1]] }); } b.g(); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, X = sin(a) * (2 + op * 19), Y = (26 + y) * sq + cos(a) * (4 + op * 15); b.cap(M.gilt, [X, Y, 21 + fw * 0.4 - abs(X) * 0.35], [X * 0.52, (26 + y) * sq + (Y - (26 + y) * sq) * 0.52, 24 + fw * 0.4], 2.3 * op + 0.6, 0.4); } b.light([0, 26, 26 + fw], '#ffb030', 34, 0.9 * op); }
+  if (d.go > 0.2) b.g().chain(M.flesh, [[0, 22, 14 + fw * 0.4], [2, 22, 30 + fw], [5, 16 + d.go * 8, 44 + fw], [8, 12 + d.go * 16, 54 + fw]], 5, 2, { k: 3 });
+  // Halsband mit Glocke, goldene Münze
+  const hy = (52 + y) * sq + 3, hz = fw * 0.7 + 1; b.g().ring(M.red, [0, hy - 12, hz], [0, 1, 0.1], 17, 3.2); b.g().ball(M.gilt, [0, hy - 14, hz + 19], 4.6).cap(M.hole, [-2.6, hy - 15.6, hz + 23], [2.6, hy - 15.6, hz + 23], 0.7);
+  const f = v => rotZ(sin(d.t * TAU) * 0.04)(rotX(-d.up * 0.22 + d.str * 0.2 + d.fall * 0.6)(v)), F = v => V.add([0, hy + 4, hz], f(v)), ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])], cat = { ...M.porcelain }; b.g().ell(cat, F([0, 2, 1]), [22, 18, 18], { ax }); for (const s of [-1, 1]) { b.cap(cat, F([s * 13, 13, 0]), F([s * 18, 28, -1]), 7.4, 1, { k: 2 }); b.g().cap(M.flesh, F([s * 13.6, 15, 4]), F([s * 17, 24.6, 2]), 4, 0.6); }
+  b.paint(cat, F([0, 2, 1]), ax, 20, (x, yy, z) => { if (z < 0.1) return null; const X = abs(x), ex = X - 0.42, ey = yy - 0.05; if (wild > 0.35) { const q = (ex / 0.21) ** 2 + (ey / 0.22) ** 2; if (q < 1) return abs(ex) < 0.045 ? '#12060a' : q > 0.72 ? '#12060a' : ey > 0 ? '#ff9020' : '#ffe060'; } else if (abs(ey - 0.10 + ex * ex * 4.2) < 0.045 && abs(ex) < 0.20) return '#12060a'; if ((x / 0.09) ** 2 + ((yy + 0.20) / 0.06) ** 2 < 1) return '#e04858'; if (abs(yy + 0.36 - abs(X - 0.10) * 0.55) < 0.032 && X < 0.24) return '#12060a'; if (wild > 0.35 && X < 0.40 && yy < -0.34 && yy > -0.34 - 0.36 * wild * (1 - X * X * 5)) return Math.floor((x + 3) * 11) % 2 && (yy > -0.46 || yy < -0.60) ? '#fff4d0' : '#5a0c18'; if (X > 0.58 && X < 0.96 && (abs(yy + 0.14 - (X - 0.58) * 0.1) < 0.022 || abs(yy + 0.28 + (X - 0.58) * 0.15) < 0.022)) return '#5a567c'; if ((ex / 0.20) ** 2 + ((yy + 0.24) / 0.09) ** 2 < 1 && wild < 0.35) return '#ffb8b8'; return null; });
+  b.g().ell(M.gilt, F([0, 17, 13]), [4.4, 6.4, 1.6], { ax }); b.g().cap(M.rageD, F([0, 20, 15]), F([0, 14, 15]), 0.8);
+  // Winkepfote (rechts) und Koban-Münze (links)
+  const beck = d.anim === 'idle' ? sin(d.t * TAU) * 7 : 0, hR = V.mix(V.mix([-27, hy + 10 + beck, 14 - beck * 0.4], [-28, hy + 34, -6], d.up), [-8, 22, 48], d.str), sh = [-19, hy - 16, 2 + fw * 0.4], eR = V.add(V.mix(sh, hR, 0.5), [-8, -4, -2]); b.g().cap(M.porcelain, sh, eR, 8, 7).cap(M.porcelain, eR, hR, 7, 6.4, { k: 3 }).ball(M.porcelain, hR, 8, { k: 2 }); for (let i = -1; i <= 1; i++) { b.g().ball(M.flesh, V.add(hR, [i * 3.6, 3.4 - abs(i), 6.6]), 1.7); if (d.up > 0.3 || d.go > 0.2) b.g().cap(M.gilt, V.add(hR, [i * 4, 5, 5]), V.add(hR, [i * 5.4, 6 - d.go * 8, 14]), 1.8, 0.3); } b.g().ball(M.flesh, V.add(hR, [0, -2.6, 6.8]), 2.6);
+  const kb = [21, 24 + y + d.cast * 14, 19 + fw * 0.4 + d.rel * 14]; b.g().ell(M.porcelain, V.add(kb, [2, -4, -3]), [8, 8, 7]); b.g().ell(M.gilt, V.add(kb, [0, 4, 4]), [8, 13, 2], { ax: [[0.9, 0, -0.44], [0, 1, 0], [0.44, 0, 0.9]] }); for (let i = -2; i <= 2; i++) b.g().cap(M.brass, V.add(kb, [-3 + 1.6, 4 + i * 4, 6.6]), V.add(kb, [3 + 1.6, 4 + i * 4, 5.4]), 0.6); b.light(V.add(kb, [0, 4, 12]), '#ffc040', 20, 0.4 + d.cast);
 }
+/** Jiangshi-Beamter: steifer Untoter mit Bannzettel im Gesicht und kreisender Schriftrolle */
 function paragraf(b, d) {
-  const y = 14 + d.br * 2.4 - d.fall * 12, fw = d.str * 10 - d.wind * 5 - d.rec * 8, z = 1 - d.fall * 0.45; const c = v => [v[0], y + v[1] * z, v[2] + fw];
-  b.g().cone(M.paper, c([0, 66, 0]), c([0, 24, -3]), 8, 15, { n: 7, amp: 0.12, ph: d.t * TAU }); rags(b, M.paper, c([0, 34, -2]), 11, 38 * z, 9, d.t, { r0: 5, r1: 1.4, flare: 0.5, back: 12 });
-  // umlaufende Schriftrolle mit Siegeln
-  const pts = []; for (let i = 0; i <= 16; i++) { const f = i / 16, a = f * TAU * 1.35 + 0.6; pts.push(c([sin(a) * (17 + f * 11), 58 - f * 34 + sin(a + d.t * TAU) * 1.6, cos(a) * (15 + f * 9)])); }
-  b.g(); for (let i = 0; i < 16; i++) { const q = V.norm(V.sub(pts[i + 1], pts[i])); b.box(M.paper, V.mix(pts[i], pts[i + 1], 0.5), [V.len(V.sub(pts[i + 1], pts[i])) * 0.62, 4.6, 0.8], { ax: [q, V.norm(V.cross(V.cross(q, [0, 1, 0]), q)), V.norm(V.cross(q, [0, 1, 0]))], rd: 0.6 }); }
-  b.g(); for (let i = 1; i < 15; i += 1) { const o = V.norm([pts[i][0], 0, pts[i][2] - fw]); b.cap(M.coal, V.add(V.add(pts[i], V.mul(o, 1.2)), [0, 2, 0]), V.add(V.add(pts[i], V.mul(o, 1.2)), [0, -2, 0]), 0.7); }
-  // Paragraf als Rune auf der Brust
-  const P = (x, yy) => c([x, 48 + yy, 13.6]); const S = [[3.4, 9], [0, 11], [-3.4, 8.5], [0, 5], [4, 1.6], [1.8, -1.8], [-1.8, 1.8], [-4, -1.6], [0, -5], [3.4, -8.5], [0, -11], [-3.4, -9]];
-  b.g(); for (let i = 0; i < S.length - 1; i++) if (i !== 5) b.cap(M.rageD, P(...S[i]), P(...S[i + 1]), 1.15);
-  b.light(P(0, 0).map((v, i) => i === 2 ? v + 9 : v), '#ff4a28', 24, 0.7);
-  // Kapuze, leerer Blick, Richterhut
-  const hd = c([0, 78, 1]), f = rotX(0.1 - d.rec * 0.4 + d.fall * 0.7);
-  const F = v => V.add(hd, V.mul(f(v), z));
-  b.g().ell(M.paper, F([0, 0, -1]), [12 * z, 14 * z, 12 * z]).cone(M.paper, F([0, -8, 0]), F([0, -19, -2]), 9, 14, { k: 4 }).ell(M.hole, F([0, -1, 11]), [8.6 * z, 10 * z, 8], { neg: 1, paint: 1 });
-  b.g(); for (const s of [-1, 1]) b.ell(M.goldG, F([s * 3.6, 0.5, 6]), [2.1, 1.3, 1.6]); b.light(F([0, 0, 15]), '#ffb030', 16, 0.6);
-  b.g().box(M.coal, F([0, 14, -1]), [15 * z, 1.5, 15 * z], { ax: [f([0.71, 0, 0.71]), f([0, 1, 0]), f([-0.71, 0, 0.71])] }).cap(M.gilt, F([0, 15, -1]), F([14, 12, 3]), 0.9).cap(M.gilt, F([14, 12, 3]), F([15, 3, 3 + sin(d.t * TAU)]), 1.4, 2);
-  // Arme, Feder als Speer
-  const hR = V.mix(V.mix(c([-24, 46, 14]), c([-22, 74, -12]), d.wind), c([-5, 50, 32]), d.str), hL = V.mix(c([23, 50 + d.br * 2, 14]), c([20, 64, 22]), d.wind + d.str);
-  for (const [s, h] of [[-1, hR], [1, hL]]) { const sh = c([s * 9, 62, 0]); b.g().cap(M.paper, sh, V.add(V.mix(sh, h, 0.5), [s * 2, -3, 0]), 5, 5).cone(M.paper, V.mix(sh, h, 0.45), V.mix(sh, h, 0.95), 4, 7.6, { k: 2 }); claw(b.g(), M.bone, h, [0, -0.2, 1], 2.4); }
-  const w = V.norm(V.mix(V.mix([0.05, 1, 0.25], [-0.1, 0.7, -0.8], d.wind), [0.05, 0.02, 1], d.str)), at = q => V.add(hR, V.mul(w, q)), sd = V.norm(V.cross(w, [0.3, 0.2, 1]));
-  b.g().cap(M.bone, at(-26), at(28), 1.2, 1).blade(M.rageD, at(26), at(38), sd, 2.6, 1.2, { tip: 1.4 }); b.g(); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) b.cap(M.coal, at(-25 + i * 3.6), V.add(at(-31 + i * 3.6), V.mul(sd, s * (9 - i * 0.55))), 1.6, 0.7, { k: 1 });
+  const hop = d.anim === 'idle' ? max(sin(d.t * TAU * 2), 0) * 5 : d.str * 9 + d.wind * -3, p = hum(d, { hip: [0, hop, 0], lean: 0.02, fR: [-4, hop, 0], fL: [4, hop, 0], toeR: hop * 0.09, toeL: hop * 0.09, hR: [-9, 48, 26], hL: [9, 48, 26] }, { W: { lean: -0.16, hR: [-12, 58, 14], hL: [12, 58, 14] }, S: { lean: 0.36, hip: [0, hop, 9], hR: [-7, 47, 37], hL: [7, 47, 37] }, C: { lean: -0.12, headP: -0.2, hR: [-20, 76, 4], hL: [20, 76, 4] }, X: { lean: 0.22, hR: [-10, 52, 35], hL: [10, 52, 35] } });
+  const sk = skeleton(p, { leg: 32, torso: 30, sh: 11, head: 12.4, arm: 17, hipw: 5, neck: 3 }), B = sk.up, F = v => V.add(sk.head, sk.hf(v)), base = p.fR[1]; boot(b.g(), M.black, sk.anR, p.toeR, 1.2); boot(b, M.black, sk.anL, p.toeL, 1.2);
+  b.g().cone(M.night, B([0, 9, 0]), [sk.hip[0], 4 + base, sk.hip[2] * 0.6], 8, 12.5, { n: 6, amp: 0.07, bands: [[0.72, 0.76, M.gilt], [0.80, 0.86, M.red], [0.90, 1.01, M.gilt]] }).ell(M.night, B([0, 18, 0]), [11, 13, 8.4], { ax: sk.tx, k: 3 }); b.g().box(M.gilt, B([0, 17, 8.4]), [6.4, 6.4, 1.2], { ax: sk.tx, rd: 0.6 }).box(M.red, B([0, 17, 9.4]), [4.8, 4.8, 0.8], { ax: sk.tx, rd: 0.4 }); const P = (x, yy) => B([x, 17 + yy * 0.38, 10.4]), S = [[3.4, 9], [0, 11], [-3.4, 8.5], [0, 5], [3.6, 1.6], [1.4, -1.8], [-1.8, 1.8], [-3.6, -1.6], [0, -5], [3.4, -8.5], [0, -11], [-3.4, -9]]; b.g(); for (let i = 0; i < S.length - 1; i++) if (i !== 5) b.cap(M.goldG, P(...S[i]), P(...S[i + 1]), 0.6);
+  b.g(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; b.ball(i % 4 ? M.red : M.gilt, B([sin(a) * 9.4, 27 - cos(a) * 3, cos(a) * 7.4]), 1.7); }
+  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.night, M.night, M.corpse, { r0: 5, r1: 4.8, r2: 5, hand: 2.6 }); b.g().cone(M.night, V.mix(e, h, 0.1), V.mix(e, h, 0.90), 4.6, 7.6, { bands: [[0.80, 0.88, M.gilt], [0.88, 1.01, M.red]] }); claw(b.g(), M.corpse, h, [0, -0.45 + d.cast, 1], 2.6, 0.5); }
+  const skin = { ...M.corpse }; b.g().ell(skin, F([0, 0.6, 0]), [10.6, 11, 10.6], { ax: sk.ax }).ell(skin, F([0, -6, 2.4]), [6.4, 5.4, 7], { ax: sk.ax, k: 4 }); b.paint(skin, sk.head, sk.ax, 12.4, face({ iris: ['#a01010', '#ff4030', '#ffc080'], slant: 0.28, eye: 0.55 + d.up * 0.5, white: '#fff8d0', mouth: 0.4 + d.go * 0.6, lip: '#28404c', nose: '#547884', brow: '#101828' })); b.g(); for (const s of [-1, 1]) b.cap(M.bone, F([s * 2.4, -7.6, 9]), F([s * 2.6, -11, 9.4]), 0.9, 0.3); b.g().ball(M.red, F([-6.4, -3.4, 7.4]), 1.7).ball(M.red, F([6.4, -3.4, 7.4]), 1.7);
+  b.g().ell(M.black, F([0, 3, -3]), [11, 10, 9.6], { ax: sk.ax }).chain(M.black, [F([0, 2, -11]), F([0, -10, -14]), F([sin(d.t * TAU) * 2, -26, -14])], 2.6, 1.4); const fl = sin(d.t * TAU) * 0.12 + d.go * 0.7 + d.cast * 0.4; ofuda(b, F([0, 0.4 + fl * 4, 12.4 + fl * 6]), sk.hf(V.norm([0, 1, -fl])), sk.hf([0, 0, 1]), 1.35);
+  // Beamtenhut mit roter Quaste und Pfauenfeder
+  b.g().cone(M.black, F([0, 5.4, 0]), F([0, 8.4, 0]), 14.6, 12.4, { bands: [[0, 0.3, M.gilt]] }).cone(M.red, F([0, 8, 0]), F([0, 17, 0]), 11.4, 1.6, { n: 14, amp: -0.0, k: 1 }); b.g().ball(M.gilt, F([0, 18, 0]), 2.6); b.g().chain(M.gilt, [F([0, 15, -4]), F([0, 13, -14]), F([0, 7, -23])], 1.4, 2.4);
+  // Schriftrolle: im Leerlauf eng, beim Bann weit und schnell
+  const pts = [], rr = 1 + d.cast * 0.35 + d.rel * 0.55, sp = d.t * TAU * (d.cast + d.rel > 0.1 ? 2 : 1); for (let i = 0; i <= 20; i++) { const f = i / 20, a = f * TAU * 1.5 + 0.6 + (d.cast + d.rel > 0.1 ? sp : 0); pts.push(V.add([sk.hip[0], 0, sk.hip[2]], [sin(a) * (19 + f * 9) * rr, 62 - f * 40 + sin(a * 2 + d.t * TAU) * 2, cos(a) * (18 + f * 8) * rr])); }
+  b.g(); for (let i = 0; i < 20; i++) { const q = V.norm(V.sub(pts[i + 1], pts[i])); b.box(H.paper, V.mix(pts[i], pts[i + 1], 0.5), [V.len(V.sub(pts[i + 1], pts[i])) * 0.62, 4.4, 0.6], { ax: [q, V.norm(V.cross(V.cross(q, [0, 1, 0]), q)), V.norm(V.cross(q, [0, 1, 0]))], rd: 0.5 }); } b.g(); for (let i = 1; i < 19; i++) { const o = V.norm([pts[i][0], 0, pts[i][2] - sk.hip[2]]); b.cap(i % 5 ? M.coal : M.rageD, V.add(V.add(pts[i], V.mul(o, 1)), [0, 2.2, 0]), V.add(V.add(pts[i], V.mul(o, 1)), [0, -2.2, 0]), 0.75); } b.light(F([0, 0, 18]), '#ff4a28', 16, 0.5 + d.cast * 0.6);
 }
+/** Dreiköpfiger Wächterhund: Lockenmähne, Schellen, Bannzettel */
 function hund(b, d) {
-  const cr = d.wind * 7 + d.fall * 25, fw = d.str * 13 - d.wind * 8 - d.rec * 7, y = 44 + d.br * 1.2 - cr; const ch = [0, y, 17 + fw], hp = [0, y - 1 + d.wind * 4, -22 + fw * 0.4];
-  const legs = [[-9, 24, 0], [9, 24, 0.3], [-9, -25, 0.1], [9, -25, 0.4]];
-  legs.forEach(([x, z, q], i) => { const front = z > 0, r = front ? ch : hp; const top = [x, r[1] - 5, r[2] + (front ? 3 : -3)]; const lift = front ? d.str * 15 : 0; const ft = [x * 1.2 + d.fall * x, 3 + lift * (i ? 0.7 : 1), z + (front ? d.str * 24 + d.wind * 5 + d.fall * 14 : -d.str * 7 - d.fall * 9) + fw * 0.2 + (i % 2) * 5];
-    const kn = V.add(V.mix(top, ft, 0.5), [d.fall * x * 0.8, 0, front ? -4 - cr * 0.3 : 6 + cr * 0.3]), an = V.add(V.mix(kn, ft, 0.6), [0, 0, front ? 0 : -6]);
-    b.g().cap(M.fur, top, kn, front ? 8 : 10, 5).cap(M.fur, kn, an, 5, 3.6, { k: 3 }).cap(M.fur, an, ft, 3.6, 3.4, { k: 2 }).cap(M.fur, ft, V.add(ft, [0, -0.6, 6]), 3.8, 3, { k: 2 }); for (let j = -1; j <= 1; j++) b.cap(M.gilt, V.add(ft, [j * 2.6, 0, 7]), V.add(ft, [j * 3, -2, 12]), 1.3, 0.4); });
-  b.g().ell(M.fur, ch, [14, 17, 18]).ell(M.fur, V.mix(ch, hp, 0.6), [10, 11, 17], { k: 8 }).ell(M.fur, hp, [12, 13, 14], { k: 6 });
-  // glühende Rippen
-  b.g(); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const z = ch[2] + 5 - i * 7, r = 14.4 - i * 0.9; const q = a => [s * sin(a) * r, y + cos(a) * r * 1.1, z - a * 1.5]; b.cap(M.goldD, q(1.0), q(1.55), 1.0).cap(M.goldD, q(1.55), q(2.1), 1.0); }
-  b.light([-24, y, ch[2] - 6], '#ffb030', 26, 0.7).light([24, y, ch[2] - 6], '#ffb030', 26, 0.7);
-  b.g(); for (let i = 0; i < 8; i++) { const f = i / 7, q = V.mix(V.add(ch, [0, 15, 7]), V.add(hp, [0, 11, -6]), f); b.cap(M.fur, q, V.add(q, [sin(d.t * TAU + i) * 0.8, 9 - f * 3 + d.wind * 4, -5]), 4, 0.7, { k: 2 }); }
-  b.g().chain(M.fur, [V.add(hp, [0, 6, -11]), V.add(hp, [2, 14, -20]), V.add(hp, [3 + sin(d.t * TAU) * 3, 25, -23]), V.add(hp, [2 + sin(d.t * TAU) * 5, 34, -19])], 4.4, 1.4, { bands: [[0.82, 1.01, M.goldD]] });
-  // drei Köpfe: Zins und Zinseszins
-  for (const [x, dy, dz, s, tw] of [[-13, 7, 4, 0.8, -0.5], [13, 6, 4, 0.8, 0.5], [0, 15, 10, 1, 0]]) {
-    const n = V.add(ch, [x, dy + 5 + d.br - d.str * 9 + d.wind * 3 - d.fall * 7, 14 + dz + d.str * 7]), f = v => rotY(tw)(rotX(0.18 - d.wind * 0.3 + d.str * 0.1 + d.fall * 0.5)(V.mul(v, s))), F = v => V.add(n, f(v)); const jaw = 1.5 + d.str * 5.5 + d.wind * 2 + d.br * 0.6; const ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])].map(V.norm);
-    b.g().cap(M.fur, V.add(ch, [x * 0.5, 6, 7]), F([0, 0, -2]), 9.5 * s, 8 * s).ell(M.fur, F([0, 1, 1]), [9 * s, 8.4 * s, 10 * s], { ax, k: 3 }).cap(M.fur, F([0, 0, 7]), F([0, -1.5, 18]), 5.4 * s, 3.4 * s, { k: 2 }); b.g().cap(M.fur, F([0, -5, 5]), F([0, -5.5 - jaw, 15]), 3.6 * s, 2.2 * s);
-    b.g(); for (const q of [-1, 1]) { for (let i = 0; i < 3; i++) b.cap(M.bone, F([q * (3.4 - i * 0.4), -3.4, 10 + i * 3.4]), F([q * (3.4 - i * 0.4), -6.6, 10.6 + i * 3.4]), 1 * s, 0.4); b.cap(M.fur, F([q * 5.5, 7, -2]), F([q * 9, 17, -6]), 3.4 * s, 0.8); }
-    b.g(); for (const q of [-1, 1]) b.ell(M.goldG, F([q * 4.6, 3, 8.2]), [1.9 * s, 1.5 * s, 1.9 * s], { ax }); b.ball(M.ember, F([0, -4.6, 7]), 2.2 * s); b.light(F([0, -2, 22]), '#ffb030', 15 * s, 0.7);
-    b.g().ring(M.gilt, V.mix(V.add(ch, [x * 0.5, 6, 7]), F([0, 0, -2]), 0.5), V.sub(F([0, 0, 0]), ch), 9.6 * s, 1.9 * s);
+  const cr = max(d.wind, d.cast * 0.6) * 9 + d.fall * 25, fw = d.str * 16 - d.wind * 10 - d.rec * 7, y = 45 + d.br * 1.2 - cr + d.str * 5, ch = [0, y + d.str * 4 + d.cast * 6, 17 + fw], hp = [0, y - 1 + d.wind * 5, -22 + fw * 0.4];
+  [[-9, 24, 0], [9, 24, 0.3], [-9, -25, 0.1], [9, -25, 0.4]].forEach(([x, z], i) => { const fr = z > 0, r = fr ? ch : hp, top = [x, r[1] - 5, r[2] + (fr ? 3 : -3)], lift = fr ? d.str * 19 : 0, ft = [x * 1.2 + d.fall * x, 3 + lift * (i ? 0.7 : 1), z + (fr ? d.str * 28 + d.wind * 5 + d.fall * 14 : -d.str * 9 - d.fall * 9) + fw * 0.2 + (i % 2) * 5], kn = V.add(V.mix(top, ft, 0.5), [d.fall * x * 0.8, 0, fr ? -4 - cr * 0.3 : 6 + cr * 0.3]), an = V.add(V.mix(kn, ft, 0.6), [0, 0, fr ? 0 : -6]);
+    b.g().cap(M.fur, top, kn, fr ? 8 : 10, 5).cap(M.fur, kn, an, 5, 3.8, { k: 3 }).cap(M.fur, an, ft, 3.8, 3.8, { k: 2 }).cap(M.fur, ft, V.add(ft, [0, -0.4, 6]), 4.4, 3.6, { k: 2 }); b.g(); for (let j = 0; j < 3; j++) b.ball(M.gilt, V.add(an, [(j - 1) * 3, 1 + (j % 2) * 2, fr ? -4 : -5]), 2.7, { k: 1 }); for (let j = -1; j <= 1; j++) b.cap(M.bone, V.add(ft, [j * 2.8, 0, 7]), V.add(ft, [j * 3.2, -2, 12.4]), 1.4, 0.3); });
+  b.g().ell(M.fur, ch, [14, 16, 18]).ell(M.fur, V.mix(ch, hp, 0.6), [10, 11, 17], { k: 8 }).ell(M.fur, hp, [12, 13, 14], { k: 6 }); b.g(); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const z = ch[2] + 3 - i * 7, r = 14.0 - i * 0.8, q = a => [s * sin(a) * r, y + cos(a) * r * 1.1, z - a * 1.5]; b.cap(M.goldD, q(1.0), q(1.55), 0.9).cap(M.goldD, q(1.55), q(2.1), 0.9); }
+  b.g(); for (let i = 0; i < 7; i++) { const q = V.mix(V.add(ch, [0, 15, 4]), V.add(hp, [0, 12, -6]), i / 6); b.ball(M.gilt, V.add(q, [i % 2 ? 2 : -2, 2, 0]), 4.4 - i * 0.25, { k: 1 }); } // Rückenlocken
+  const tp = V.add(hp, [0, 10, -13]); b.g(); for (let i = 0; i < 9; i++) { const a = i / 8 * 2.6 - 1.3 + sin(d.t * TAU) * 0.12, r = 16 + (i % 2) * 5; b.cap(M.gilt, tp, V.add(tp, [sin(a) * r, 8 + cos(a) * r, -4]), 4.6, 2.6, { k: 2 }); }
+  for (const [x, dy, dz, s, tw] of [[-14, 6, 3, 0.86, -0.5], [14, 5, 3, 0.86, 0.5], [0, 14, 10, 1.06, 0]]) {
+    const n = V.add(ch, [x, dy + 5 + d.br - d.str * 9 + d.wind * 3 + d.cast * 7 - d.fall * 7, 14 + dz + d.str * 9]), f = v => rotY(tw)(rotX(0.18 - d.wind * 0.3 - d.cast * 0.55 + d.str * 0.1 + d.fall * 0.5)(V.mul(v, s))), F = v => V.add(n, f(v)), jaw = 1.5 + d.go * 6.5 + d.up * 3 + d.br * 0.6, ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])].map(V.norm), hm = { ...M.fur };
+    b.g().cap(M.fur, V.add(ch, [x * 0.5, 6, 7]), F([0, 0, -2]), 9.5 * s, 8 * s); b.g(); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; b.ball(M.gilt, F([sin(a) * 11, cos(a) * 11, -3]), 4.4 * s, { k: 0.8 }); }
+    b.g().ell(hm, F([0, 1, 1]), [9 * s, 8.6 * s, 10 * s], { ax }).cap(hm, F([0, 0, 7]), F([0, -1.0, 16.5]), 5.6 * s, 4.2 * s, { k: 2 }); b.g().cap(M.fur, F([0, -5, 5]), F([0, -5.5 - jaw, 14.6]), 3.8 * s, 2.6 * s); b.g().cap(M.flesh, F([0, -4 - jaw * 0.3, 7]), F([0, -4.6 - jaw * 0.7, 16]), 2.4 * s, 1.6 * s);
+    b.paint(hm, F([0, 1, 1]), ax, 10 * s, (X, Y, Z) => { const A = abs(X); if (Z < 0.2) return null; const e = (A - 0.50) / 0.21, g = (Y - 0.24 - (A - 0.5) * 0.4) / 0.17; if (e * e + g * g < 1) return e * e * 6 + g * g < 0.45 ? '#2a0408' : g > 0.1 ? '#ffb020' : '#fff080'; if (e * e / 1.7 + g * g / 2 < 1) return '#e02030'; if (A < 0.09 && Y > 0.30) return '#e02030'; if (A > 0.62 && abs(Y + 0.10 - (A - 0.6) * 0.3) < 0.05) return '#e02030'; return null; });
+    b.g().ell(M.coal, F([0, 1.6, 20]), [2.6 * s, 1.8 * s, 1.6 * s], { ax }); b.g(); for (const q of [-1, 1]) { for (let i = 0; i < 3; i++) b.cap(M.bone, F([q * (3.8 - i * 0.4), -3.6, 9 + i * 3.6]), F([q * (3.8 - i * 0.4), -7.4 + i * 0.4, 9.6 + i * 3.6]), 1.2 * s, 0.3); b.cap(M.bone, F([q * 3, -5 - jaw * 0.8, 13]), F([q * 3.2, -1.4 - jaw * 0.5, 14]), 1.2 * s, 0.3); } b.g(); for (const q of [-1, 1]) b.cap(M.fur, F([q * 6, 7, -2]), F([q * 12, 11, -5]), 3.4 * s, 0.8); b.light(F([0, -2, 22]), '#ffb030', 15 * s, 0.5 + d.cast * 0.6);
+    b.g().ring(M.red, V.mix(V.add(ch, [x * 0.5, 6, 7]), F([0, 0, -2]), 0.45), V.sub(F([0, 0, 0]), ch), 10 * s, 1.9 * s); b.g().ball(M.gilt, V.add(V.mix(V.add(ch, [x * 0.5, 6, 7]), F([0, 0, -2]), 0.6), [0, -10 * s, 5]), 3.2 * s); if (x === 0) ofuda(b, F([0, 9.4, 7.6]), f(V.norm([0, 0.6, -0.8])), f(V.norm([0, 0.8, 0.6])), 0.9);
   }
-  b.g(); for (let i = 0; i < 5; i++) b.ring(M.gilt, V.add(ch, [2 + i, -7 - i * 4.6, 17 - i * 0.5 + sin(d.t * TAU + i) * 0.8]), i % 2 ? [1, 0, 0.3] : [0, 0, 1], 2.4, 0.9);
 }
+/** Monopolfürst: Fuchsadel in Gold, neun Schweife, eiserner Fächer, Münzgestirn */
 function prinz(b, d) {
-  const y = 12 + d.br * 3 - d.fall * 10;
-  const p = hum(d, { hip: [0, y, 0], lean: 0.02, fR: [-4, 0, 0], fL: [4, 0, 0], hR: [-24, 46, 14], hL: [22, 40, 16], wep: [0, 1, 0.05] }, { twist: -0.5, lean: -0.12, hR: [-24, 78, -4], hL: [24, 60, 18], wep: [-0.2, 0.85, -0.4] }, { twist: 0.4, lean: 0.32, hR: [-6, 52, 34], hL: [24, 52, 12], wep: [0.05, 0.35, 1] }, { lean: -0.18, headP: -0.25, hR: [-30, 80, 8], hL: [30, 78, 8] });
-  const sk = skeleton(p, { leg: 60, torso: 52, sh: 21, head: 16, arm: 31, hipw: 9, neck: 6 }); const B = sk.up;
-  // Scheibe aus Münzen: der Zins-Heiligenschein
-  const hc = B([0, 62, -20]); b.g(); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + d.t * TAU / 16; b.ell(i % 4 ? M.gilt : M.goldG, V.add(hc, [cos(a) * 45, sin(a) * 45, 0]), [6.4, 6.4, 1.8]); } b.ring(M.gilt, hc, [0, 0, 1], 35, 1.8);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU - d.t * TAU / 8; b.g().blade(M.gilt, V.add(hc, [cos(a) * 52, sin(a) * 52, 0]), V.add(hc, [cos(a) * 67, sin(a) * 67, 0]), [-sin(a), cos(a), 0], 3.6, 1.4, { tip: 1.3 }); }
-  cape(b, M.wine, sk, { w: 21, flare: 1.0, len: 116, r: 7, n: 17, wind: p.wind + 6, t: d.t, torn: 0.18, back: 11, bands: [[0.84, 0.88, M.gilt], [0.9, 1.01, M.cream]] });
-  b.g().cone(M.void, B([0, 10, 0]), V.add([0, 8, -4], [0, y * 0.4, -p.wind * 0.5]), 12, 27, { n: 9, amp: 0.13, ph: d.t * TAU, bands: [[0.84, 0.88, M.goldD], [0.92, 1.01, M.gilt]] }); b.cone(M.wine, B([0, 9, 1.5]), V.add([0, 14, 6], [0, y * 0.4, -p.wind * 0.4]), 9, 15, { n: 5, amp: 0.10, bands: [[0.9, 0.96, M.gilt]], k: 0.6 });
-  b.g().ell(M.gilt, B([0, 34, 1]), [19, 18, 13], { ax: sk.tx }).ell(M.gilt, B([0, 16, 0]), [12, 13, 9.6], { ax: sk.tx, k: 5 }); b.g(); for (let i = 0; i < 4; i++) b.cap(M.wine, B([-9 + i, 12 + i * 7, 9 + i]), B([9 - i, 12 + i * 7, 9 + i]), 1.4);
-  b.g().ball(M.rage, B([0, 38, 13]), 4.4).ring(M.gilt, B([0, 38, 13]), sk.tx[2], 5.6, 1.4); b.light(B([0, 38, 24]), '#ff5028', 28, 0.8);
-  // Hermelinkragen
-  b.g(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; b.ball(M.cream, B([sin(a) * 19, 49 - cos(a) * 2, cos(a) * 11]), 5.6, { k: 3 }); } b.g(); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.3; b.ball(M.coal, B([sin(a) * 23.5, 47, cos(a) * 15.4]), 1.5); }
-  // zwei zusätzliche, geisterhafte Arme halten Waage und Siegel
-  for (const s of [-1, 1]) { const sh = B([s * 17, 34, -3]), h = B([s * (44 + d.br), 26 + d.br * 3 + d.roar * 24 + d.str * 7, 12]), e = V.add(V.mix(sh, h, 0.5), [s * 2, -9, -6]); b.g().cap(M.gilt, sh, e, 4.4, 3.6).cap(M.bone, e, h, 3, 2.2, { k: 1 }); claw(b.g(), M.bone, h, [s * 0.3, 0.8, 0.5], 3.2);
-    if (s > 0) { const o = V.add(h, [0, 13, 3]); b.g().cap(M.gilt, V.add(o, [-12, 1, 0]), V.add(o, [12, -1, 0]), 1.1).ball(M.gilt, o, 2.4); for (const q of [-1, 1]) { b.cap(M.gilt, V.add(o, [q * 12, 0, 0]), V.add(o, [q * 12, -10, 0]), 0.6).cone(M.gilt, V.add(o, [q * 12, -10, 0]), V.add(o, [q * 12, -13, 0]), 6, 3); } b.g().ball(M.goldG, V.add(o, [12, -8, 0]), 2.6); }
-    else { const o = V.add(h, [0, 14, 3]); b.g().ball(M.goldG, o, 5.4 + d.br * 0.6); b.g().ring(M.gilt, o, [sin(d.t * TAU), 1, cos(d.t * TAU)], 10, 1).ring(M.gilt, o, [1, 0.4, sin(d.t * TAU)], 8, 0.9); b.light(o, '#ffc040', 30, 0.9); } }
-  arm(b, sk, 'L', M.wine, M.gilt, M.bone, { r0: 6.4, r1: 5.4, r2: 5, hand: 4 }); claw(b.g(), M.bone, sk.haL, [0.1, 0.1, 1], 3.6); arm(b, sk, 'R', M.wine, M.gilt, M.bone, { r0: 6.4, r1: 5.4, r2: 5, hand: 4.6 });
-  for (const s of [-1, 1]) { const S = s < 0 ? sk.shR : sk.shL; b.g().ell(M.gilt, V.add(S, sk.tilt([s * 3, 3, 0])), [11, 8, 11], { ax: sk.tx }); for (let i = 0; i < 3; i++) b.blade(M.gilt, V.add(S, sk.tilt([s * (4 + i * 4), 7 - i * 2, 0])), V.add(S, sk.tilt([s * (11 + i * 8), 24 - i * 8, -3])), sk.tx[2], 4, 1.6, { k: 1, tip: 1.6 }); }
-  const F = v => V.add(sk.head, sk.hf(v)); b.g().ell(M.coal, F([0, 0, -3]), [15, 17, 14], { ax: sk.ax }); skull(b, M.gilt, F([0, 0, 1]), 14, sk.hf, M.rage, d.roar + d.str * 0.5);
-  b.g().ring(M.gilt, F([0, 10, 0]), sk.hf([0, 1, 0.1]), 13.4, 2.4); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, h = i % 3 ? 11 : 20; b.g().blade(M.gilt, F([sin(a) * 13.4, 11, cos(a) * 13.4]), F([sin(a) * 17, 11 + h, cos(a) * 17]), sk.hf([cos(a), 0, -sin(a)]), 4, 1.5, { tip: 1.5 }); if (i % 3 === 0) b.g().ball(M.rage, F([sin(a) * 15.6, 13, cos(a) * 15.6]), 2.1); }
-  b.light(F([0, 0, 26]), '#ff5028', 20, 0.6).mark('face', F([0, 1, 12]));
-  const h = sk.haR, w = V.norm(p.wep), at = q => V.add(h, V.mul(w, q)), sd = V.norm(V.cross(w, [0.2, 0.1, 1])), n2 = V.cross(sd, w); b.g().cap(M.void, at(-40), at(34), 2, 2.2, { bands: [[0.5, 0.6, M.gilt], [0.95, 1.01, M.gilt]] }); b.g().ball(M.goldG, at(44), 6.6); b.g().ring(M.gilt, at(44), n2, 11, 1.8).ring(M.gilt, at(44), sd, 9, 1.3);
-  for (const a of [0, 1, -1]) b.g().blade(M.gilt, V.add(at(44), V.add(V.mul(w, cos(a) * 11), V.mul(sd, sin(a) * 11))), V.add(at(44), V.add(V.mul(w, cos(a) * 24), V.mul(sd, sin(a) * 24))), V.cross(V.add(V.mul(w, cos(a)), V.mul(sd, sin(a))), n2), 4, 1.5, { tip: 1.4 }); b.light(at(44), '#ffc040', 46, 0.9);
+  const y = 6 + d.br * 2 - d.fall * 6, p = hum(d, { hip: [0, y, 0], lean: 0.0, headY: 0.10, fR: [-5, y * 0.6, -3], fL: [5, y * 0.6, 5], hR: [-13, 44, 18], hL: [21, 47, 12], wep: [-0.35, 1, 0.25], wind: 2 }, { W: { twist: -0.9, lean: -0.10, hip: [0, y, -7], hR: [-22, 66, -16], hL: [16, 50, 22], wep: [-0.7, 0.6, -0.6] }, S: { twist: 0.75, lean: 0.34, hip: [0, y - 4, 10], fL: [6, 0, 20], hR: [4, 46, 36], hL: [24, 44, -10], wep: [0.8, 0.1, 0.8] }, C: { lean: -0.12, headP: -0.12, hR: [-13, 55, 19], hL: [17, 86, 8], wep: [-0.2, 1, 0.2] }, X: { lean: 0.20, hR: [-24, 52, 6], hL: [8, 54, 36], wep: [-0.9, 0.5, 0] }, R: { lean: -0.16, headP: -0.2, hR: [-30, 66, 8], hL: [30, 66, 8], wep: [-0.6, 1, 0] } });
+  const sk = skeleton(p, { leg: 64, torso: 48, sh: 18, head: 19, arm: 30, hipw: 9, neck: 8 }), B = sk.up, F = v => V.add(sk.head, sk.hf(v)), R = 19, rage = d.roar;
+  // Neun Schweife als Fächer
+  for (let i = 0; i < 9; i++) { const a = (i - 4) * 0.33 * (1 + d.up * 0.18), pts = [], L = 104 - abs(i - 4) * 5; for (let j = 0; j <= 7; j++) { const q = j / 7, w = sin(d.t * TAU - q * 3.4 + i * 0.8) * 6 * q; pts.push(V.add(sk.up([0, -4, -10]), [sin(a * (0.6 + q * 0.55)) * L * q + w, cos(a * (0.6 + q * 0.55)) * L * q * 0.96 - 10 * q * (1 - q), -16 - q * 12 - abs(i % 2) * 6])); } b.g(); for (let j = 0; j < 7; j++) { const q = j / 7, r = j2 => 3.4 + 8.6 * sin(Math.PI * Math.pow(j2, 0.8) * 0.94); b.cap(M.gilt, pts[j], pts[j + 1], r(q), r(q + 1 / 7), { k: 4, f0: q, f1: q + 1 / 7, bands: [[0.80, 1.01, M.porcelain]] }); } }
+  // Zwölflagiges Gewand
+  b.g().cone(M.porcelain, B([0, 8, 0]), [sk.hip[0], 2 + y * 0.4, sk.hip[2] - 3 - p.wind * 0.4], 12, 27, { n: 9, amp: 0.10, ph: d.t * TAU, pow: 0.9 }); b.g().cone(M.red, B([0, 9, 1.5]), [sk.hip[0], 9 + y * 0.4, sk.hip[2] - p.wind * 0.3], 12, 25, { n: 7, amp: 0.09, ph: d.t * TAU + 1, bands: [[0.88, 0.93, M.gilt]] }); b.g().cone(M.void, B([0, 10, 2.4]), [sk.hip[0], 17 + y * 0.4, sk.hip[2] + 2 - p.wind * 0.3], 12, 22.6, { n: 5, amp: 0.10, ph: d.t * TAU + 2, bands: [[0.40, 0.44, M.goldD], [0.62, 0.66, M.goldD], [0.84, 0.88, M.gilt], [0.93, 1.01, M.gilt]] }).ell(M.void, B([0, 28, 0]), [16, 22, 11], { ax: sk.tx, k: 4 });
+  b.g().cone(M.gilt, B([0, 16, 0]), B([0, 4, 0]), 12.6, 14, { bands: [[0.42, 0.58, M.red]] }); for (const s of [-1, 1]) { b.g().cap(M.porcelain, B([s * 9, 46, 6]), B([-s * 2.4, 20, 11]), 2.6); b.g().cap(M.red, B([s * 12, 45, 5]), B([s * 1.4, 18, 11.6]), 2.6); }
+  b.g(); for (let i = 0; i < 13; i++) { const a = -2 + i / 12 * 4; b.ball(M.goldG, B([sin(a) * 16, 40 - cos(a) * 14, 6 + cos(a) * 9]), 1.9); }
+  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.void, M.void, M.pale, { r0: 7, r1: 6.4, r2: 5, hand: 3.6 }), fall = V.add(V.mix(e, h, 0.74), [0, -28 + d.go * 9, -p.wind * 0.8]); b.g().cap(M.void, V.mix(e, h, 0.1), V.mix(e, h, 0.86), 7, 7.4).cap(M.void, V.mix(e, h, 0.5), fall, 8.4, 9.4, { k: 4 }); b.g().cap(M.red, V.add(fall, [0, -3.6, 2]), V.add(fall, [0, -7, 2]), 8.4, 8.0); b.g().cap(M.gilt, V.add(fall, [0, -7.4, 2]), V.add(fall, [0, -9.6, 2]), 7.8, 7.6); claw(b.g(), M.pale, h, s === 'L' ? [0.1, 0.9, 0.5] : V.norm(p.wep), 3.0, 0.5); }
+  // Kopf: schönes, kaltes Gesicht mit Schlitzaugen, weißes Haar, Fuchsohren, Krone
+  const skin = { ...M.pale }; b.g().ell(skin, F([0, 0.8, 0]), [R * 0.82, R * 0.88, R * 0.84], { ax: sk.ax }).ell(skin, F([0, -R * 0.50, R * 0.20]), [R * 0.44, R * 0.46, R * 0.52], { ax: sk.ax, k: R * 0.35 }); b.g().cap(skin, sk.neck, sk.head, 5, 4.6); const fp = face({ iris: ['#a03808', '#ffb020', '#fff4a0'], slant: 0.34, ew: 0.23, eh: 0.17 + rage * 0.06, ex: 0.36, ey: -0.06, eye: 0.9, brow: '#c8c4dc', browY: 0.10, mouth: rage * 0.9 + d.go * 0.5, my: -0.58, lip: '#c01830', nose: '#cbb8c4', lid: 0.06, marks: (x, yy, z) => { const X = abs(x), q = yy + 0.06 - 0.34 * (X - 0.36); if (z > 0.1 && X > 0.12 && X < 0.70 && q < -0.13 && q > -0.21) return '#e02038'; if (z > 0.1 && X > 0.56 && X < 0.80 && abs(q - 0.10) < 0.07) return '#e02038'; if (X < 0.055 && yy > 0.34 && yy < 0.60) return '#e02038'; return null; } }); b.paint(skin, sk.head, sk.ax, R, fp); b.head = sk.head;
+  b.g().ell(M.white, F([0, 2.4, -4]), [R * 0.98, R * 0.98, R * 0.90], { ax: sk.ax }); spikes(b, M.white, sk, [[[-0.10, 0.88, 0.40], [-0.66, 0.02, 0.92], 0.26, [-0.52, 0.52, 0.82]], [[0.12, 0.88, 0.40], [0.66, 0.02, 0.92], 0.26, [0.52, 0.52, 0.82]], [[-0.8, 0.3, 0.2], [-0.92, -1.9, 0.40], 0.24, [-0.98, -0.7, 0.42]], [[0.8, 0.3, 0.2], [0.92, -1.9, 0.40], 0.24, [0.98, -0.7, 0.42]]], { t: d.t, sway: 1 }); mane(b, M.white, F([0, 0, -5]), sk.hf, R * 0.86, d.t, { n: 9, from: -1.5, to: 1.5, len: 78, flare: 12, back: 16 + p.wind, wave: 3.4, r0: 6, r1: 1 });
+  for (const s of [-1, 1]) { b.g().cap(M.white, F([s * R * 0.58, R * 0.72, -2]), F([s * R * 1.0, R * 1.72, -4]), 6.4, 0.8); b.g().cap(M.flesh, F([s * R * 0.60, R * 0.86, 2]), F([s * R * 0.92, R * 1.50, -1]), 3.4, 0.6); b.g().chain(M.red, [F([s * R * 0.96, -4, 5]), F([s * R * 1.05, -22, 6]), F([s * R * 1.0 + sin(d.t * TAU) * 2, -40, 6])], 1.4, 1.8, { bands: [[0.85, 1.01, M.gilt]] }); }
+  b.g().ring(M.gilt, F([0, R * 0.62, 1]), sk.hf([0, 1, 0.16]), R * 0.88, 1.9); for (let i = -2; i <= 2; i++) b.g().blade(M.gilt, F([i * 6, R * 0.66 - abs(i), R * 0.84 - abs(i) * 2]), F([i * 10, R * 1.28 - abs(i) * 4.4, R * 0.80 - abs(i) * 2]), sk.hf([1, 0, 0]), 3.2, 1.2, { tip: 1.6 }); b.g().ball(M.rage, F([0, R * 0.72, R * 0.94]), 2.6);
+  b.light(F([0, 0, 28]), '#ffc060', 18, 0.35).mark('face', F([0, 0, 14]));
+  // Eiserner Fächer
+  const h = sk.haR, w = V.norm(p.wep), sd = V.norm(V.cross(w, sk.tilt([0.3, 0.1, 1]))), at = (a, r) => V.add(h, V.add(V.mul(w, cos(a) * r), V.mul(sd, sin(a) * r))); b.g(); for (let i = -4; i <= 4; i++) b.blade(i % 2 ? M.gilt : M.red, at(i * 0.20, 6), at(i * 0.20, 42), V.norm(V.add(V.mul(w, -sin(i * 0.2)), V.mul(sd, cos(i * 0.2)))), 5.4, 1.0, { tip: 14 }); b.g(); for (let i = -4; i < 4; i++) b.cap(M.goldG, at(i * 0.20, 43), at((i + 1) * 0.20, 43), 1.2); b.g().ball(M.gilt, at(0, 3), 2.8); b.mark('hilt', at(0, 12)).mark('blade', at(0, 44));
+  // Münzgestirn über der linken Hand
+  const o = V.add(sk.haL, [0, 15 + d.cast * 8, 3]); b.g().ball(M.goldG, o, 5 + d.cast * 5 - d.rel * 3); for (let i = 0; i < 8; i++) { const a = d.t * TAU + i / 8 * TAU, r = 11 + d.cast * 11 + d.rel * 20; b.g().ell(M.gilt, V.add(o, [cos(a) * r, sin(a * 2) * 3, sin(a) * r * 0.8]), [2.6, 4, 1], { ax: [[cos(a), 0, sin(a)], [0, 1, 0], [-sin(a), 0, cos(a)]] }); } b.light(o, '#ffc040', 34 + d.cast * 30, 0.8 + d.cast * 0.5).mark('orb', o);
 }
 
 // ---------- Hassfestung ----------
-function robe(b, m, sk, d, o) { b.g().cone(m, sk.up([0, 8, 0]), [sk.hip[0], o.y ?? 3, sk.hip[2] - d.str * 5], o.r0, o.r1, { n: 8, amp: 0.12, ph: d.t * TAU, bands: o.bands }).ell(m, sk.up([0, sk.S.torso * 0.6, 0]), [o.r0 * 1.25, sk.S.torso * 0.5, o.r0], { ax: sk.tx, k: 4 }); }
+/** Tengu-Hetzer: rote Langnase, Rabenschwingen, Schalltrichter */
 function hetzer(b, d) {
-  const p = hum(d, { hip: [0, -2, 0], lean: 0.12, hR: [-19, 50, 15], hL: [20, 30, 8], wep: [0, 0.15, 1] }, { twist: -0.4, lean: -0.22, headP: -0.2, hR: [-20, 58, 4], hL: [22, 62, 4], wep: [-0.1, 0.4, 1] }, { twist: 0.25, lean: 0.36, hip: [0, -5, 5], hR: [-9, 62, 22], hL: [24, 68, 10], wep: [0, 0.1, 1] });
-  const sk = skeleton(p, { leg: 34, torso: 30, sh: 12, head: 12, arm: 16 }); const F = v => V.add(sk.head, sk.hf(v));
-  // Banner auf dem Rücken
-  const q = v => sk.up(v); b.g().cap(M.wood, q([7, 4, -9]), q([10, 74, -13]), 1.6).cap(M.wood, q([-8, 70, -13]), q([26, 70, -13]), 1.4); b.g(); for (let i = 0; i < 5; i++) { const pts = []; for (let j = 0; j <= 4; j++) pts.push(V.add(q([-5 + i * 7, 69, -13]), [sin(d.t * TAU + j + i * 0.7) * 1.4, -j * (8 + (i % 2) * 1.6), -j * 1.4 + sin(d.t * TAU + i) * j * 0.6])); b.chain(M.blood, pts, 4.2, 3.2, { k: 4 }); }
-  b.g().ring(M.rageD, q([9, 53, -9]), sk.tilt([0, 0, 1]), 6, 1.3).cap(M.rageD, q([9, 60, -9]), q([9, 46, -9]), 1.1);
-  cape(b, M.coal, sk, { w: 10, len: 54, r: 4, wind: p.wind + 3, t: d.t, torn: 0.35 }); boot(b.g(), M.coal, sk.anR, p.toeR, 1.2); boot(b, M.coal, sk.anL, p.toeL, 1.2);
-  robe(b, M.blood, sk, d, { r0: 8.5, r1: 16, bands: [[0.86, 0.9, M.rageD]] }); b.g(); for (const s of [-1, 1]) b.cap(M.brass, sk.up([s * 8, 27, 4]), sk.up([-s * 6, 8, 9]), 1.5);
-  for (const s of ['L', 'R']) { const h = arm(b, sk, s, M.blood, M.blood, M.coal, { r0: 5, r1: 4.6, r2: 4.6, hand: 3.6 }); b.g().cone(M.blood, V.mix(s === 'R' ? sk.elR : sk.elL, h, 0.2), V.add(V.mix(s === 'R' ? sk.elR : sk.elL, h, 0.9), [0, -1.5, 0]), 4, 7.4); } claw(b.g(), M.coal, sk.haL, [0, 1, 0.3], 3);
-  // Rabenmaske
-  b.g().ell(M.coal, F([0, 1, -1]), [13, 13.6, 12.6], { ax: sk.ax }).chain(M.coal, [F([0, 10, -5]), F([0, 15, -13])], 7, 2, { k: 3 }).ring(M.coal, sk.up([0, 28, 0]), sk.tx[1], 8, 4, { k: 3 }); b.g().ell(M.bone, F([0, -1, 6]), [8.6, 9.4, 7.6], { ax: sk.ax }).chain(M.bone, [F([0, -2, 11]), F([0, -4, 19]), F([0, -9, 25])], 5, 1, { k: 3 });
-  b.g(); for (const s of [-1, 1]) b.ell(M.rage, F([s * 4.4, 2, 12.4]), [2.6, 1.9, 1.8], { ax: sk.ax }); b.light(F([0, 0, 20]), '#ff4020', 18, 0.7); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.g().cap(M.coal, F([s * 9, 9 - i * 5, -2]), F([s * (18 - i), 19 - i * 8, -9]), 2.6, 0.7);
-  // Flüstertrichter
-  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)); b.g().cone(M.brass, at(-6), at(15), 2.4, 10, { pow: 1.8, bands: [[0.93, 1.01, M.gilt]] }); b.g().ell(M.rage, at(14.6), [7, 7, 2.4], { ax: [V.norm(V.cross(w, [0, 1, 0.1])), V.norm(V.cross(V.cross(w, [0, 1, 0.1]), w)), w] }); b.light(at(24), '#ff4020', 24 + d.str * 24, 0.9);
-  if (d.str > 0.05) for (let i = 1; i <= 3; i++) b.g().ring(M.rageD, at(16 + i * 8 * d.str), w, 7 + i * 4, 0.9);
+  const p = hum(d, { hip: [0, -2, 0], lean: 0.10, hR: [-15, 52, 20], hL: [20, 34, 10], wep: [0.05, 0.20, 1], fR: [-7, 0, -6], fL: [7, 0, 6] }, { W: { twist: -0.6, lean: -0.18, headP: -0.2, hR: [-20, 56, -4], hL: [20, 62, 14], wep: [-0.2, 0.5, 1] }, S: { twist: 0.4, lean: 0.42, hip: [0, -6, 8], fL: [7, 0, 16], hR: [-4, 57, 32], hL: [24, 60, -8], wep: [0, 0.02, 1] }, C: { lean: -0.26, headP: -0.24, hR: [-20, 70, 12], hL: [26, 74, 2], wep: [-0.1, 0.8, 0.7] }, X: { lean: 0.30, hip: [0, -4, 6], hR: [-6, 62, 28], hL: [28, 70, 6], wep: [0, 0.06, 1] } });
+  const sk = skeleton(p, { leg: 35, torso: 28, sh: 11.5, head: 12.4, arm: 16 }), F = v => V.add(sk.head, sk.hf(v)), B = sk.up; for (const s of [-1, 1]) wings(b, M.coal, B([s * 5, 22, -4]), s, d.t, 0.2 + d.up * 0.7 - d.go * 0.35 + d.br * 0.06, 8, 50);
+  for (const s of ['R', 'L']) { const a = s === 'R' ? sk.anR : sk.anL; leg(b, sk, s, M.cream, M.cream, M.wood, { r0: 5.4, r1: 4.2, r2: 3 }); b.g().box(M.wood, V.add(a, [0, -3.4, 1.5]), [2.8, 0.8, 6]).box(M.wood, V.add(a, [0, -5.4, 1.4]), [2.6, 2.2, 1]); } b.g().cone(M.coal, B([0, 8, 0]), B([0, -15, 0]), 8, 14, { n: 8, amp: 0.13, bands: [[0.88, 1.01, M.gilt]] }).ell(M.coal, B([0, 17, 0]), [10.4, 12, 7.4], { ax: sk.tx, k: 3 }); b.g().ring(M.red, B([0, 7, 0]), sk.tx[1], 8.2, 1.8); for (const s of [-1, 1]) { b.g().cap(M.red, B([s * 7, 26, 4]), B([s * 1.6, 8, 8]), 1.4); for (const yy of [21, 13]) b.g().ball(M.cream, B([s * (6 - (21 - yy) * 0.3), yy, 7.4]), 2.6); }
+  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.coal, M.coal, M.redS, { r0: 4.8, r1: 4.4, r2: 4.2, hand: 3.4 }); b.g().cone(M.coal, V.mix(e, h, 0.1), V.add(V.mix(e, h, 0.86), [0, -2, 0]), 4, 7.6, { bands: [[0.84, 1.01, M.gilt]] }); } claw(b.g(), M.redS, sk.haL, [0.2, 1, 0.3], 2.8);
+  mask(b, M.redS, F([0, 0, 2]), sk.hf, 12.6, 'oni', 0.2 + d.go * 0.8 + d.cast * 0.4, { eye: '#ffe040', horn: { ...M.coal } }); b.g().cap(M.redS, F([0, 0, 11]), F([0, 2.4, 27]), 2.6, 1.9, { k: 1 }).ball(M.redS, F([0, 2.4, 27]), 2.3, { k: 1 }); b.g().ell(M.coal, F([0, 2, -4]), [12, 12.4, 11], { ax: sk.ax }); mane(b, M.coal, F([0, 0, -4]), sk.hf, 11, d.t, { n: 8, len: 28, flare: 10, back: 9, r0: 4 });
+  for (const s of [-1, 1]) b.g().chain(M.white, [F([s * 2, 5.4, 11]), F([s * 8, 8.4, 10]), F([s * 14, 6.4, 6])], 1.9, 0.5); b.g().chain(M.white, [F([0, -10, 9]), F([0, -17, 9]), F([sin(d.t * TAU), -26, 6])], 3.2, 0.5); b.g().box(M.coal, F([0, 13, 5]), [4, 3.6, 4], { ax: sk.ax, rd: 1 }).ring(M.red, F([0, 10.6, 3]), sk.hf([0, 1, 0.3]), 10, 0.8);
+  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)); b.g().cone(M.brass, at(-7), at(17), 2.2, 11, { pow: 1.8, bands: [[0.30, 0.36, M.red], [0.93, 1.01, M.gilt]] }); b.g().ell(M.rage, at(16.6), [7.4, 7.4, 2.4], { ax: [V.norm(V.cross(w, [0, 1, 0.1])), V.norm(V.cross(V.cross(w, [0, 1, 0.1]), w)), w] }); b.light(at(26), '#ff4020', 24 + d.go * 26 + d.cast * 14, 0.9); b.mark('tip', at(18)); if (d.go > 0.05) for (let i = 1; i <= 3; i++) b.g().ring(M.rageD, at(18 + i * 9 * d.go), w, 7 + i * 4.4, 0.9);
 }
+/** Hannya im Feuer: Maske, Hörner, brennendes Haar, Krallen */
 function wut(b, d) {
-  const y = 22 + d.br * 2.5 - d.fall * 18, fw = d.str * 16 - d.wind * 8 - d.rec * 8, z = 1 - d.fall * 0.5; const c = [0, y + 36 * z, fw]; const fl = M.rage;
-  b.g(); for (let i = 0; i < 7; i++) { const f = i / 6; b.ball(M.blood, [sin(d.t * TAU + f * 5) * 5 * f, lerp(c[1], y - 16, f), fw * (1 - f) - f * f * 12], lerp(14, 3, f) * z, { k: 5 }); }
-  for (let i = 0; i < 13; i++) { const f = (d.t * 2 + i * 0.37) % 1, a = i * 2.4; const r = 14 * (1 - f * 0.6); b.g().cap(f < 0.55 ? M.rageD : M.blood, [sin(a) * r, c[1] - 22 + f * 46, cos(a) * r * 0.8 - 4 + fw], [sin(a) * r * 0.8, c[1] - 10 + f * 58, cos(a) * r * 0.5 - 9 + fw], 4.6 * (1 - f), 0.6); }
-  b.g(); for (let i = 0; i < 4; i++) b.cap(M.bone, [-11 + i, c[1] - 1 - i * 5, 10 + fw - i], [11 - i, c[1] - 1 - i * 5, 10 + fw - i], 1.6); b.ball(fl, [0, c[1] - 7, 8 + fw], 5.6);
-  const f = rotX(-d.wind * 0.5 + d.str * 0.15 + d.fall * 0.6), hd = V.add(c, [0, 20 * z, 7]); skull(b, M.bone, hd, 14 * z, f, fl, 0.5 + d.str * 1.6 + d.wind); b.ball(fl, V.add(hd, f([0, -8, 4])), 3.4);
-  for (const s of [-1, 1]) { horn(b.g(), M.coal, [V.add(hd, f([s * 9, 7, 0])), V.add(hd, f([s * 20, 12, -3])), V.add(hd, f([s * 22, 24, 3]))], 4.4); const sh = V.add(c, [s * 13, 4, 0]), h = V.add(c, V.mix(V.mix([s * 27, -8 + d.br * 3, 16], [s * 25, 32, -8], d.wind), [s * 10, -4, 36], d.str)), e = V.add(V.mix(sh, h, 0.5), [s * 6, -4, -5]); b.g().cap(M.blood, sh, e, 6, 4).cap(M.blood, e, h, 4, 3.4, { k: 2, bands: [[0.4, 0.55, M.rageD]] }); claw(b.g(), M.coal, h, [0, -0.3 + d.wind, 1], 4); }
-  b.g(); for (let i = 0; i < 6; i++) { const q = (d.t * 2 + i / 6) % 1; b.cap(q < 0.5 ? fl : M.rageD, V.add(hd, [sin(i * 2.6) * 9, 8 + q * 12, -5]), V.add(hd, [sin(i * 2.6) * 7, 18 + q * 20, -10]), 4.4 * (1 - q), 0.6); }
-  b.light(V.add(c, [0, 0, 18]), '#ff4a1c', 44, 0.9);
+  const y = 22 + d.br * 2.5 - d.fall * 18, fw = d.str * 18 - d.wind * 9 - d.rec * 8, z = 1 - d.fall * 0.5, c = [0, y + 36 * z, fw], hot = 1 + d.cast * 0.5;
+  b.g(); for (let i = 0; i < 8; i++) { const f = i / 7; b.ball(M.blood, [sin(d.t * TAU + f * 5) * 6 * f, lerp(c[1], y - 18, f), fw * (1 - f) - f * f * 14], lerp(13, 2, f) * z, { k: 5 }); } for (let i = 0; i < 15; i++) { const f = (d.t * 2 + i * 0.37) % 1, a = i * 2.4, r = 15 * (1 - f * 0.6) * hot; b.g().cap(f < 0.55 ? M.rageD : M.blood, [sin(a) * r, c[1] - 24 + f * 46, cos(a) * r * 0.8 - 4 + fw], [sin(a) * r * 0.8, c[1] - 10 + f * 58 * hot, cos(a) * r * 0.5 - 9 + fw], 4.8 * (1 - f), 0.4); }
+  for (let i = 0; i < 3; i++) b.g().cap(M.cream, [-11 + i, c[1] + 4 - i * 6, 9 + fw - i], [11 - i, c[1] - 1 - i * 6, 10 + fw - i], 1.6); const f = v => rotX(-d.up * 0.45 + d.str * 0.15 + d.fall * 0.6)(rotZ(sin(d.t * TAU) * 0.04)(v)), hd = V.add(c, [0, 21 * z, 9]); mask(b, M.porcelain, hd, f, 15 * z, 'hannya', 0.45 + d.go * 0.6 + d.up * 0.5, { eye: '#ffc020', shade: '#7c1424', horn: M.gilt });
+  b.g().ell(M.blood, V.add(hd, f([0, 2, -7])), [12, 13, 9]); for (let i = 0; i < 13; i++) { const a = -1.7 + i / 12 * 3.4, q = 0.75 + 0.25 * sin(d.t * TAU * 2 + i * 1.7), e = V.add(hd, f([sin(a) * 22, 10 + cos(a) * 20 * q * hot, -10])); b.g().cap(i % 2 ? M.rage : M.rageD, V.add(hd, f([sin(a) * 10, 5 + cos(a) * 9, -6])), e, 4.6, 0.4); }
+  for (const s of [-1, 1]) { const sh = V.add(c, [s * 12, 6, 0]), h = V.add(c, V.mix(V.mix([s * 27, -8 + d.br * 3, 16], [s * 27, 36, -8], d.up), [s * 9, -2, 40], d.go)), e = V.add(V.mix(sh, h, 0.5), [s * 6, -4, -5]); b.g().cap(M.blood, sh, e, 5.6, 3.8).cap(M.redS, e, h, 3.8, 3.2, { k: 2, bands: [[0.30, 0.42, M.rageD]] }); claw(b.g(), M.redS, h, [0, -0.3 + d.up * 1.2, 1], 3.8, 0.7); if (s < 0) b.mark('hilt', V.mix(e, h, 0.8)).mark('blade', V.add(h, [0, 0, 11])); } b.light(V.add(c, [0, 0, 18]), '#ff4a1c', 46 + d.cast * 14, 0.9);
 }
+/** Roter Oni mit Kanabo und Tigerfell */
 function schlaeger(b, d) {
-  const p = hum(d, { hip: [0, -5, -2], lean: 0.30, fR: [-10, 0, -7], fL: [10, 0, 7], hR: [-25, 24, 14], hL: [25, 26, 14] }, { twist: -0.2, lean: -0.22, headP: -0.2, hR: [-12, 88, -4], hL: [12, 88, -4] }, { lean: 0.85, hip: [0, -12, 6], hR: [-9, 19, 34], hL: [9, 19, 34] });
-  const sk = skeleton(p, { leg: 34, torso: 42, sh: 23, head: 12, arm: 25, hipw: 11, neck: -2 }); const F = v => V.add(sk.head, sk.hf(v)), B = sk.up;
-  for (const s of ['R', 'L']) leg(b, sk, s, M.leather, M.hide, M.iron, { r0: 9.5, r1: 8, r2: 7.6, size: 2.1, bands: [[0.4, 0.95, M.iron]] });
-  b.g().cone(M.leather, B([0, 6, 0]), B([0, -13, 0]), 15, 20, { n: 8, amp: 0.13 }).ring(M.iron, B([0, 5, 0]), sk.tx[1], 15.4, 2.6); skull(b, M.bone, B([0, 4, 17]), 6, sk.tilt, M.rageD);
-  b.g().ell(M.hide, B([0, 28, 0]), [25, 19, 17], { ax: sk.tx }).ell(M.hide, B([0, 13, 1]), [16.5, 13, 13], { ax: sk.tx, k: 7 }).ell(M.hide, B([-10, 30, 11]), [11, 9, 7], { ax: sk.tx, k: 3 }).ell(M.hide, B([10, 30, 11]), [11, 9, 7], { ax: sk.tx, k: 3 });
-  // Ketten und Hassrunen
-  b.g(); for (let i = 0; i < 9; i++) { const f = i / 8; b.ring(M.iron, B([lerp(-20, 14, f), lerp(41, 8, f), 14 + sin(f * 3.1) * 7]), sk.tilt(i % 2 ? [0.6, 0.8, 0] : [0, 0, 1]), 3, 1.1); } b.g(); for (const [x, y0, x1, y1] of [[6, 38, 12, 31], [12, 31, 6, 26], [6, 26, 13, 21]]) b.cap(M.rageD, B([x, y0, 18]), B([x1, y1, 18.4 - (31 - y1) * 0.12]), 1.2);
-  b.light(B([10, 30, 28]), '#ff3a18', 22, 0.6);
-  for (const s of ['L', 'R']) { const g = s === 'R' ? -1 : 1, e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.hide, M.hide, M.stone, { r0: 10.5, r1: 8.4, r2: 9, hand: 10, bands: [[0.35, 0.9, M.iron]] }); const S = s === 'R' ? sk.shR : sk.shL; b.g().box(M.stone, V.add(h, V.mul(V.norm(V.sub(h, e)), 4)), [11, 10, 11], { rd: 4 }); b.g().ball(M.rageD, V.add(h, [g * 2, 0, 14]), 2.8).ball(M.rageD, V.add(h, [g * 11, 2, 5]), 2.2); b.light(V.add(h, [0, 0, 18]), '#ff3a18', 18, 0.7);
-    b.g().ell(M.iron, V.add(S, sk.tilt([g * 4, 4, 0])), [13, 10, 13], { ax: sk.tx }); for (let i = -1; i <= 1; i++) horn(b.g(), M.bone, [V.add(S, sk.tilt([g * 7, 11, i * 7])), V.add(S, sk.tilt([g * 12, 22, i * 9]))], 3.4); }
-  b.g().ell(M.iron, F([0, 0, 2]), [11, 12, 11.6], { ax: sk.ax }).ell(M.hide, F([0, -7, 6]), [9, 6, 8], { ax: sk.ax, k: 2 }); b.g().box(M.hole, F([0, 1, 11]), [8, 1.8, 3], { ax: sk.ax }); b.g(); for (const s of [-1, 1]) { b.ball(M.rage, F([s * 4, 1, 12.6]), 1.7); b.cap(M.bone, F([s * 5, -9, 12]), F([s * 6, -2, 15]), 1.8, 0.5); }
-  for (const s of [-1, 1]) horn(b.g(), M.bone, [F([s * 9, 6, 0]), F([s * 20, 9, 2]), F([s * 25, 18, 9]), F([s * 22, 25, 15])], 5); b.light(F([0, 0, 20]), '#ff3a18', 15, 0.7);
+  const p = hum(d, { hip: [0, -6, -2], lean: 0.24, fR: [-11, 0, -8], fL: [11, 0, 8], hR: [-24, 30, 8], hL: [23, 27, 15], wep: [-0.35, 0.95, -0.15] }, { W: { twist: -0.85, lean: -0.18, headP: -0.1, hip: [0, -5, -9], hR: [-14, 84, -12], hL: [-3, 82, -8], wep: [-0.2, 0.45, -0.9] }, S: { twist: 0.45, lean: 0.86, hip: [0, -15, 10], fL: [11, 0, 21], hR: [-3, 40, 38], hL: [6, 42, 34], wep: [0.08, -0.30, 1] }, C: { lean: -0.24, headP: -0.3, hip: [0, -4, 0], hR: [-26, 86, 0], hL: [26, 62, 6], wep: [-0.1, 1, -0.1] }, X: { lean: 0.8, hip: [0, -18, 4], hR: [-10, 16, 34], hL: [14, 14, 32], wep: [0, -0.7, 0.8] } });
+  const sk = skeleton(p, { leg: 36, torso: 40, sh: 22, head: 13, arm: 26, hipw: 11, neck: 0 }), F = v => V.add(sk.head, sk.hf(v)), B = sk.up; for (const s of ['R', 'L']) { leg(b, sk, s, M.redS, M.redS, M.redS, { r0: 9.5, r1: 7.6, r2: 6.4, size: 1.9, bands: [[0.55, 0.62, M.gilt]] }); const a = s === 'R' ? sk.anR : sk.anL; for (let i = -1; i <= 1; i++) b.g().cap(M.bone, V.add(a, [i * 4, -2, 11]), V.add(a, [i * 4.6, -3, 16]), 1.6, 0.4); }
+  const tg = { ...M.tiger }; b.g().cone(tg, B([0, 7, 0]), B([0, -13, 0]), 15, 19, { n: 7, amp: 0.12 }); b.paint(tg, B([0, 0, 0]), sk.tx, 10, (x, y, z) => abs(Math.sin(y * 4.2 + Math.sin(Math.atan2(x, z) * 5) * 1.3)) > 0.86 ? '#2a1008' : null); shimenawa(b, B([0, 6, 0]), sk.tx, 16, 14, 2.8, d.t, 3);
+  b.g().ell(M.redS, B([0, 27, 0]), [24, 18, 16], { ax: sk.tx }).ell(M.redS, B([0, 13, 1]), [15.5, 13, 12], { ax: sk.tx, k: 7 }).ell(M.redS, B([-9.6, 29, 10]), [10.6, 8.6, 6.4], { ax: sk.tx, k: 2 }).ell(M.redS, B([9.6, 29, 10]), [10.6, 8.6, 6.4], { ax: sk.tx, k: 2 }); b.g(); for (let i = 0; i < 9; i++) { const a = -2.1 + i / 8 * 4.2; b.ball(M.coal, B([sin(a) * 18, 40 - cos(a) * 15, 6 + cos(a) * 12]), 3.6); }
+  const ao = { r0: 9.6, r1: 7.8, r2: 7.4, hand: 7.6, bands: [[0.62, 0.70, M.gilt], [0.88, 0.96, M.gilt]] }; for (const s of ['L', 'R']) { const h = arm(b, sk, s, M.redS, M.redS, M.redS, ao); b.g(); for (let i = -1; i <= 2; i++) b.ball(M.redS, V.add(h, [(i - 0.5) * 3.8, -1, 5.4]), 3.0, { k: 1 }); }
+  b.g().ell(M.coal, F([0, 3, -5]), [13, 13, 11], { ax: sk.ax }); mane(b, M.coal, F([0, 3, -4]), sk.hf, 13, d.t, { n: 12, from: -2.5, to: 2.5, len: 30, flare: 17, back: 7, r0: 5.4, wave: 2 }); mask(b, M.redS, F([0, 0, 3]), sk.hf, 14, 'oni', 0.3 + d.go * 0.7 + d.up * 0.6, { eye: '#ffe040', horn: M.bone, shade: '#3a0818' }); b.g(); for (const s of [-1, 1]) b.cap(M.bone, F([s * 4.4, -9.6, 11]), F([s * 5.6, -2.4, 14]), 1.9, 0.4); b.light(F([0, 0, 24]), '#ff6030', 14, 0.5);
+  // Kanabo: achtkantige Eisenkeule mit Dornen
+  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)), s1 = V.norm(V.cross(w, [0.2, 0.1, 1])), s2 = V.cross(w, s1); b.g().cap(M.leather, at(-13), at(12), 2.6, 2.8, { bands: [[0.3, 0.4, M.red], [0.6, 0.7, M.red]] }).ring(M.gilt, at(-14), w, 2.8, 1.4); b.g().cap(M.iron, at(12), at(66), 5.0, 8.6, { bands: [[0, 0.05, M.gilt], [0.94, 1.01, M.gilt]] }); b.g(); for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) { const a = j / 5 * TAU + i * 0.63, o = V.add(V.mul(s1, cos(a)), V.mul(s2, sin(a))), r = 5.6 + i * 0.55; b.cap(M.bone, V.add(at(20 + i * 8.6), V.mul(o, r)), V.add(at(20 + i * 8.6), V.mul(o, r + 4.6)), 1.8, 0.3); } b.mark('hilt', at(18)).mark('blade', at(72)).mark('tip', at(68));
 }
+/** Hassprediger: Bettelmönch mit Korbhut, ein glühendes Auge, Rasselstab, brennende Silben */
 function prediger(b, d) {
-  const p = hum(d, { hip: [0, 0, 0], lean: 0.05, hR: [-17, 54, 16], hL: [15, 40, 17], wep: [0, 1, 0] }, { lean: -0.2, headP: -0.2, hR: [-24, 82, 2], hL: [16, 56, 18] }, { twist: 0.2, lean: 0.28, hip: [0, -3, 5], hR: [-7, 60, 32], hL: [19, 44, 14] });
-  const sk = skeleton(p, { leg: 40, torso: 34, sh: 12, head: 11.5, arm: 17.5, neck: 3 }); const F = v => V.add(sk.head, sk.hf(v));
-  cape(b, M.blood, sk, { w: 12, flare: 0.7, len: 68, r: 4.6, n: 8, wind: p.wind + 3, t: d.t, torn: 0.3, bands: [[0.9, 0.94, M.gilt]] }); robe(b, M.coal, sk, d, { r0: 8.5, r1: 17.5, bands: [[0.84, 0.88, M.gilt], [0.92, 0.95, M.rageD]] });
-  b.g().cap(M.blood, sk.up([0, 27, 7]), [sk.hip[0], 9, sk.hip[2] + 16], 4, 5.4); b.g(); for (let i = 0; i < 4; i++) { const c = V.mix(sk.up([0, 20, 11]), [sk.hip[0], 14, sk.hip[2] + 20], i / 3.2); b.cap(M.rageD, V.add(c, [-2.4, 2.4, 0]), V.add(c, [2.4, 0, 0]), 0.8).cap(M.rageD, V.add(c, [2.4, 0, 0]), V.add(c, [-2.4, -2.4, 0]), 0.8); }
-  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.coal, M.coal, M.bone, { r0: 5, r1: 4.6, r2: 4, hand: 3 }); b.g().cone(M.coal, V.mix(e, h, 0.1), V.add(V.mix(e, h, 0.9), [0, -2.5, 0]), 4, 9, { bands: [[0.86, 0.96, M.gilt]] }); } claw(b.g(), M.bone, sk.haR, [0, 0.5, 1], 2.8);
-  // tiefe Kutte, ein einziges Auge, eiserner Dornenkranz
-  b.g().ell(M.coal, F([0, 1.5, -2]), [13, 14.5, 13], { ax: sk.ax }).chain(M.coal, [F([0, 11, -6]), F([0, 12, -17])], 7.4, 2.4, { k: 4 }).cone(M.blood, F([0, -8, -1]), F([0, -17, -1]), 10, 17, { k: 2, bands: [[0.82, 1.01, M.gilt]] }).ell(M.hole, F([0, -0.5, 12]), [9, 11, 11], { ax: sk.ax, neg: 1, paint: 1 });
-  b.g().ell(M.bone, F([0, -0.5, 4]), [7.4, 10, 6], { ax: sk.ax }); b.g().ell(M.hole, F([0, 1.6, 9]), [4.6, 3.4, 1.8], { ax: sk.ax }).ball(M.rage, F([0, 1.6, 10.2]), 2.6); b.light(F([0, 0, 22]), '#ff3018', 24, 0.9);
-  b.g().ring(M.iron, F([0, 8, -2]), sk.hf([0, 1, 0.16]), 14.4, 1.9); for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, q = i % 3 ? 11 : 19; b.g().cap(M.iron, F([sin(a) * 14.4, 8, cos(a) * 14.4 - 2]), F([sin(a + 0.25) * 19, 8 + q, cos(a + 0.25) * 19 - 4]), 2, 0.5); }
-  // offenes Buch und schwebende Flammenrunen
-  const k = V.add(sk.haL, [0, 5, 4]); for (const s of [-1, 1]) { const ax = [V.norm([1, s * 0.35, 0]), V.norm([-s * 0.35, 1, 0.5]), V.norm([0, -0.45, 1])]; b.g().box(M.blood, V.add(k, [s * 7, 0, 0]), [8, 1.2, 9], { ax }); b.box(M.paper, V.add(k, [s * 7, 1.6, 0.6]), [7, 1.2, 8], { ax }); b.g(); for (let i = -1; i <= 1; i++) b.cap(M.rageD, V.add(k, [s * 3.6, 2.2 + i * 1.2, -i * 4 + 2]), V.add(k, [s * 11, 4.8 + i * 1.2, -i * 4 + 2]), 0.7); } b.light(V.add(k, [0, 9, 3]), '#ff4a20', 28, 0.9);
-  b.g(); for (let i = 0; i < 5; i++) { const a = d.t * TAU + i / 5 * TAU, r = 22 + d.str * 5; const o = V.add(sk.haR, [cos(a) * r * 0.45, 9 + sin(a) * 8 + d.wind * 3, sin(a) * 5 + 4]); b.cap(M.rage, o, V.add(o, [0, 5, -1]), 1.9, 0.4); }
+  const p = hum(d, { hip: [0, 0, 0], lean: 0.04, hR: [-19, 48, 6], hL: [8, 50, 20], wep: [-0.02, 1, 0.03] }, { W: { lean: -0.12, twist: -0.6, hR: [-22, 66, -8], hL: [10, 54, 18], wep: [-0.2, 0.7, -0.7] }, S: { twist: 0.5, lean: 0.32, hip: [0, -5, 8], fL: [6, 0, 16], hR: [-2, 48, 36], hL: [18, 44, 0], wep: [0.1, 0.25, 1] }, C: { lean: -0.14, headP: -0.2, hip: [0, 5, 0], fR: [-5, 5, 0], fL: [5, 5, 0], hR: [-22, 70, 6], hL: [18, 74, 8], wep: [0, 1, 0] }, X: { lean: 0.26, hip: [0, -6, 4], hR: [-19, 36, 14], hL: [8, 58, 34], wep: [0, 1, 0.05] } });
+  const sk = skeleton(p, { leg: 40, torso: 32, sh: 11.4, head: 12, arm: 17.5, neck: 3 }), F = v => V.add(sk.head, sk.hf(v)), B = sk.up; boot(b.g(), M.wood, sk.anR, p.toeR); boot(b, M.wood, sk.anL, p.toeL); b.g().cone(M.cream, B([0, 8, 0]), [sk.hip[0], 4 + p.fR[1], sk.hip[2]], 7.6, 14, { n: 7, amp: 0.10, ph: d.t * TAU }); b.g().cone(M.coal, B([0, 9, 1]), [sk.hip[0], 11 + p.fR[1], sk.hip[2] + 1 - p.wind * 0.3], 8, 13.6, { n: 6, amp: 0.12, ph: d.t * TAU + 1, bands: [[0.86, 0.90, M.gilt]] }).ell(M.coal, B([0, 19, 0]), [11, 14, 8], { ax: sk.tx, k: 4 });
+  b.g().chain(M.gilt, [B([9, 30, 2]), B([3, 20, 8.6]), B([-7, 8, 8]), B([-10, 1, 2])], 4.4, 5.4, { k: 2, bands: [[0.22, 0.26, M.red], [0.5, 0.54, M.red], [0.78, 0.82, M.red]] }); for (let i = 0; i < 13; i++) { const a = -2.1 + i / 12 * 4.2; b.g().ball(i === 6 ? M.rage : M.wood, B([sin(a) * 12, 25 - cos(a) * 13, 6 + cos(a) * 7]), i === 6 ? 3 : 2.4); }
+  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.coal, M.coal, M.corpse, { r0: 5, r1: 4.6, r2: 4, hand: 2.8 }), fl = V.add(V.mix(e, h, 0.72), [0, -14 + d.up * 5, -p.wind * 0.4]); b.g().cap(M.coal, V.mix(e, h, 0.4), fl, 5.4, 6.4, { k: 3 }).cap(M.cream, V.add(fl, [0, -2, 1.4]), V.add(fl, [0, -5, 1.4]), 5.4, 5); } claw(b.g(), M.corpse, sk.haL, [0, 0.7, 0.7], 2.6);
+  // Tengai: geflochtener Korb, durch den ein Auge brennt
+  const bk = { ...M.straw }; b.g().cap(bk, F([0, -9, 1]), F([0, 12, -1]), 13.4, 11.6).ell(bk, F([0, 15, -1]), [11.4, 5, 11.4], { ax: sk.ax, k: 3 }); b.paint(bk, sk.head, sk.ax, 12, (x, y, z, v) => { if (z > 0.2) { const q = (x / 0.42) ** 2 + ((y - 0.02) / 0.20) ** 2; if (q < 1) { const e = (x / 0.20) ** 2 + ((y - 0.02) / 0.19) ** 2; return e < 0.18 ? '#fff4c0' : e < 1 ? '#ff4020' : '#1a0408'; } } const u = Math.floor((Math.atan2(x, z) * 3.4 + 20) * 2), w = Math.floor((y + 9) * 5); return (u + w) % 2 ? '#8c6630' : null; }); b.g().ring(M.red, F([0, -9.4, 1]), sk.hf([0, 1, 0]), 13.2, 1.4).ring(M.red, F([0, 11, -1]), sk.hf([0, 1, 0]), 11.8, 1.1); ofuda(b, F([6.6, 7.6, 11.6]), sk.hf([0.1, 1, -0.1]), sk.hf([0.4, 0, 1]), 1.0); b.light(F([0, 0, 26]), '#ff3018', 26, 0.8 + d.cast * 0.6);
+  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)), sd = V.norm(V.cross(w, [0.3, 0, 1])), foot = max(-46, -(h[1] - 1) / max(w[1], 0.2)); b.g().cap(M.wood, at(foot), at(28), 1.6, 1.8); b.g(); for (let i = 0; i < 12; i++) { const q = a => V.add(at(37), V.add(V.mul(sd, sin(a) * 8.6), V.mul(w, -cos(a) * 9.6))); b.cap(M.gilt, q(i / 12 * TAU), q((i + 1) / 12 * TAU), 1.4); } for (const s of [-1, 1]) for (let i = 0; i < 2; i++) b.g().ring(M.gilt, V.add(at(31 + i * 6), V.add(V.mul(sd, s * 8.4), [0, -3, 0])), V.cross(sd, w), 3.2, 0.7); b.g().ball(M.rage, at(37), 3.2 + d.cast * 2); b.light(at(37), '#ff4a20', 32, 0.8 + d.cast * 0.6); b.mark('tip', at(37)).mark('hilt', at(26)).mark('blade', at(46));
+  for (let i = 0; i < 7; i++) { const a = d.t * TAU + i / 7 * TAU, r = 26 + d.cast * 7 + d.rel * 16, o = V.add(sk.chest, [cos(a) * r, 5 + sin(a * 2 + i) * 6 + (i % 3) * 7, sin(a) * r * 0.8]), q = i % 3; b.g().cap(M.rage, V.add(o, [-2.4, 2.6, 0]), V.add(o, [2.4, 2.6, 0]), 0.8).cap(M.rage, V.add(o, [q - 1, 3.6, 0]), V.add(o, [q - 1, -3.6, 0]), 0.8).cap(M.rageD, V.add(o, [-2.4, -1 - q, 0]), V.add(o, [2.4, -1.6, 0]), 0.8); }
 }
+/** Der Spalter: zweigesichtiger Oni-Fürst, schwarz und weiß, vier Arme, zwei Langschwerter */
 function spalter(b, d) {
-  const p = hum(d, { hip: [0, -5, -2], lean: 0.14, fR: [-10, 0, -8], fL: [10, 0, 8], hR: [-27, 38, 12], hL: [26, 36, 14], wep: [-0.62, 0.42, 0.75] }, { twist: -0.5, lean: -0.15, hip: [0, -4, -6], hR: [-20, 80, -8], hL: [20, 78, -6], wep: [-0.2, 0.9, -0.6] }, { twist: 0.2, lean: 0.55, hip: [0, -11, 8], fL: [10, 0, 16], hR: [-14, 30, 32], hL: [14, 30, 32], wep: [0.05, -0.3, 1], wind: 10 }, { lean: -0.28, headP: -0.35, hR: [-36, 62, 2], hL: [36, 62, 2], wep: [-0.5, 0.8, 0.2] });
-  const sk = skeleton(p, { leg: 66, torso: 58, sh: 29, head: 16, arm: 35, hipw: 13, neck: 4 }); const B = sk.up; const gap = 3 + d.br * 0.8 + d.roar * 6 + d.str * 2 + d.fall * 7;
-  const off = s => sk.tilt([s * gap, 0, 0]); const m = { '-1': [M.coal, M.iron, M.blood, M.rageD], 1: [M.bone, M.porcelain, M.cream, M.rageD] };
-  cape(b, M.blood, sk, { w: 24, flare: 0.8, len: 118, r: 6.6, n: 17, wind: p.wind + 7, t: d.t, torn: 0.38, back: 15, bands: [[0.93, 0.97, M.rageD]] });
-  // zwei Hälften, dazwischen klafft die Glut
+  const p = hum(d, { hip: [0, -5, -2], lean: 0.12, fR: [-10, 0, -9], fL: [10, 0, 9], hR: [-27, 36, 10], hL: [26, 34, 14], wep: [-0.55, 0.62, 0.75] }, { W: { twist: -0.55, lean: -0.16, hip: [0, -4, -8], hR: [-20, 78, -8], hL: [20, 78, -8], wep: [-0.25, 0.75, -0.8] }, S: { twist: 0.2, lean: 0.56, hip: [0, -12, 10], fL: [10, 0, 19], hR: [-12, 40, 34], hL: [12, 42, 34], wep: [0.05, -0.26, 1] }, C: { lean: -0.10, headP: -0.15, hR: [-9, 56, 22], hL: [9, 56, 22], wep: [0.55, 0.85, 0.1] }, X: { lean: 0.30, hip: [0, -10, 5], hR: [-34, 34, 12], hL: [34, 34, 12], wep: [-1, 0.1, 0.35] }, R: { lean: -0.28, headP: -0.35, hR: [-36, 60, 2], hL: [36, 60, 2], wep: [-0.5, 0.8, 0.2] } });
+  const sk = skeleton(p, { leg: 66, torso: 58, sh: 29, head: 19, arm: 35, hipw: 13, neck: 4 }), B = sk.up, gap = 2.4 + d.br * 0.6 + d.roar * 6 + d.str * 2 + d.cast * 4 + d.fall * 7, off = s => sk.tilt([s * gap, 0, 0]), SET = { '-1': [M.coal, M.iron, M.blood, M.redS], 1: [M.porcelain, M.porcelain, M.cream, M.porcelain] };
+  cape(b, M.blood, sk, { w: 24, flare: 0.8, len: 116, r: 6.4, n: 15, wind: p.wind + 7, t: d.t, torn: 0.30, back: 15, bands: [[0.80, 0.84, M.gilt], [0.93, 0.97, M.rageD]] });
   for (const s of [-1, 1]) {
-    const [bd, ar, cl, gl] = m[s], S = s < 0 ? 'R' : 'L', o = off(s), A = v => V.add(B(v), o); const cut = V.add(B([-s * 60, 30, 0]), o); const neg = { neg: 1, paint: 1, ax: sk.tx, rd: 0.1 };
-    leg(b, sk, S, bd, ar, ar, { r0: 10.5, r1: 9, r2: 8, size: 2.3, bands: [[0.45, 0.5, gl]] }); const kn = s < 0 ? sk.knR : sk.knL; b.g().ell(ar, V.add(kn, [0, 2, 6]), [7.4, 9, 6]); horn(b, ar, [V.add(kn, [0, 6, 10]), V.add(kn, [0, 15, 15])], 3.4);
-    b.g().cone(cl, A([s * 7, 8, 0]), A([s * 13, -30, -d.str * 6]), 13, 16, { n: 6, amp: 0.16, bands: [[0.9, 1.01, gl]] });
-    b.g().ell(ar, A([s * 4, 38, 2]), [26, 22, 18], { ax: sk.tx }).ell(ar, A([s * 2, 16, 0]), [17, 16, 13.5], { ax: sk.tx, k: 6 }).box(M.rageD, cut, [60, 70, 40], neg);
-    b.g(); for (let i = 0; i < 3; i++) b.cap(gl, A([s * 5, 46 - i * 9, 19 - i * 1.6]), A([s * 19, 50 - i * 10, 14.5 - i * 2]), 1.3);
-    const h = arm(b, sk, S, bd, ar, bd, { r0: 9.4, r1: 8, r2: 8.4, hand: 7, bands: [[0.3, 0.36, gl], [0.84, 1.01, s < 0 ? M.brass : M.gilt]] }); const sh = V.add(s < 0 ? sk.shR : sk.shL, o);
-    b.g().ell(ar, V.add(sh, sk.tilt([s * 4, 5, 0])), [16, 13, 16], { ax: sk.tx }); for (let i = 0; i < 3; i++) horn(b.g(), ar, [V.add(sh, sk.tilt([s * (5 + i * 5), 13 - i * 4, -2])), V.add(sh, sk.tilt([s * (15 + i * 9), 27 - i * 9, -4])), V.add(sh, sk.tilt([s * (17 + i * 11), 42 - i * 13, -2]))], 5.4 - i);
-    const w = V.norm([s < 0 ? p.wep[0] : -p.wep[0], p.wep[1], p.wep[2]]), at = f => V.add(h, V.mul(w, f)), sd = V.norm(V.cross(w, [1, 0.15, 0])); b.g().cap(M.leather, at(-11), at(9), 2.6).ball(gl, at(-13), 3.4).cap(ar, V.add(at(9), V.mul(sd, -12)), V.add(at(9), V.mul(sd, 12)), 2.8); b.g().blade(ar, at(9), at(82), sd, 7.4, 2.2, { tip: 4.5 }); b.g().blade(M.rageD, at(12), at(72), sd, 2.4, 3, { tip: 4 }); b.light(at(42), '#ff3a18', 30, 0.55);
-    // halber Kopf
-    const fo = V.add(sk.head, V.mul(o, 0.8)), F = v => V.add(fo, sk.hf(v)), hx = { ax: sk.ax }; b.g().ell(ar, F([0, 0, 0]), [15, 17, 16], hx).ell(ar, F([0, -11 - d.roar * 3, 5]), [11, 7, 11], { ...hx, k: 3 }).box(M.rageD, F([-s * 40, 0, 0]), [40, 40, 40], { ...neg, ax: sk.ax });
-    b.g().ell(M.rage, F([s * 6.4, 1.4, 14.4]), [4, 1.9, 2.4], { ax: [sk.hf(V.norm([1, s * 0.4, 0])), sk.hf(V.norm([-s * 0.4, 1, 0])), sk.ax[2]] }); b.g(); for (let i = 0; i < 3; i++) b.cap(M.bone, F([s * (2.4 + i * 3), -7, 15 - i]), F([s * (2.4 + i * 3), -12, 15 - i]), 1.2, 0.5);
-    horn(b.g(), bd, [F([s * 12, 9, -1]), F([s * 27, 16, -5]), F([s * 33, 33, -1]), F([s * 27, 47, 7])], 6.4); b.light(F([s * 6, 0, 26]), '#ff3a18', 18, 0.6);
+    const [bd, ar, cl, fc] = SET[s], S = s < 0 ? 'R' : 'L', o = off(s), A = v => V.add(B(v), o), cut = V.add(B([-s * 60, 30, 0]), o), neg = { neg: 1, paint: 1, ax: sk.tx, rd: 0.1 }; leg(b, sk, S, bd, ar, ar, { r0: 10.5, r1: 9, r2: 8, size: 2.3, bands: [[0.45, 0.5, M.gilt], [0.92, 1.01, M.gilt]] }); const kn = s < 0 ? sk.knR : sk.knL; b.g().ell(M.gilt, V.add(kn, [0, 2, 6]), [7, 8.6, 5.6]);
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) { const a = s * (0.35 + i * 0.75), rr = 17 + r * 3; b.g().box(r % 2 ? ar : cl, A([sin(a) * rr, 1 - r * 10, cos(a) * (rr - 3)]), [6.2, 5.6, 1.3], { ax: [sk.tilt([cos(a), 0, -sin(a)]), sk.tilt(V.norm([sin(a) * 0.25, 1, cos(a) * 0.25])), sk.tilt([sin(a), 0, cos(a)])], rd: 1 }); }
+    b.g().ell(ar, A([s * 4, 38, 2]), [25, 21, 17], { ax: sk.tx }).ell(ar, A([s * 2, 16, 0]), [17, 16, 13.5], { ax: sk.tx, k: 6 }).box(M.rageD, cut, [60, 70, 40], neg); b.g(); for (let i = 0; i < 4; i++) b.cap(i % 2 ? M.gilt : cl, A([s * 4, 50 - i * 8, 19.4 - i * 1.6]), A([s * 21, 47 - i * 8, 13.5 - i * 1.6]), 1.7);
+    const h = arm(b, sk, S, bd, ar, fc, { r0: 9, r1: 7.6, r2: 7.6, hand: 6.4, bands: [[0.10, 0.18, M.gilt], [0.84, 1.01, M.gilt]] }), sh = V.add(s < 0 ? sk.shR : sk.shL, o); b.g().ell(ar, V.add(sh, sk.tilt([s * 3, 5, 0])), [14, 11, 14], { ax: sk.tx }); for (let i = 0; i < 4; i++) b.g().box(i % 2 ? cl : ar, V.add(sh, sk.tilt([s * (9 + i * 3.4), 4 - i * 7.6, 0])), [2.2, 4.6, 14 - i * 0.6], { ax: [sk.tilt(V.norm([1, s * 0.42, 0])), sk.tilt(V.norm([-s * 0.42, 1, 0])), sk.tx[2]], rd: 1.2 }); horn(b.g(), M.gilt, [V.add(sh, sk.tilt([s * 7, 14, 0])), V.add(sh, sk.tilt([s * 17, 25, -4])), V.add(sh, sk.tilt([s * 19, 40, -2]))], 4.4);
+    // zweites Armpaar formt ein Bannzeichen
+    const s2 = A([s * 19, 34, 4]), g2 = V.mix(V.mix(A([s * 8, 24, 27]), A([s * 40, 62, 8]), max(d.wind * 0.6, d.roar)), A([s * 5, 34, 34]), d.cast), e2 = V.add(V.mix(s2, g2, 0.5), [s * 9, -8, 2]); b.g().cap(bd, s2, e2, 6.4, 5.4).cap(fc, e2, g2, 5.2, 4.2, { k: 2 }); claw(b.g(), fc, g2, [-s * 0.4, 0.9, 0.5], 4.0, 0.5);
+    const w = V.norm([s < 0 ? p.wep[0] : -p.wep[0], p.wep[1], p.wep[2]]), at = f => V.add(h, V.mul(w, f)), sd = V.norm(V.cross(w, [1, 0.15, 0])); b.g().cap(M.black, at(-16), at(8), 2.6, 2.6, { bands: [[0.15, 0.25, M.gilt], [0.45, 0.55, M.gilt], [0.75, 0.85, M.gilt]] }); b.g().ring(M.gilt, at(9), w, 5, 1.7); b.g().blade(s < 0 ? M.iron : M.steel, at(10), at(94), V.mul(sd, -1), 5, 1.8, { tip: 7, curve: 8 }); b.g().blade(M.rageD, at(13), at(86), V.mul(sd, -1), 1.7, 2.3, { tip: 7, curve: 8 }); b.light(at(46), '#ff3a18', 30, 0.5); if (s < 0) b.mark('hilt', at(30)).mark('blade', at(94)); else b.mark('hilt2', at(30)).mark('blade2', at(94));
+    // halbes Gesicht: links Oni, rechts weiße Frau
+    const fo = V.add(sk.head, V.mul(o, 0.8)), F = v => V.add(fo, sk.hf(v)), hx = { ax: sk.ax }, fm = { ...fc }; b.g().ell(fm, F([0, 0, 0]), [16, 18, 16], hx).ell(fm, F([0, -11 - (s < 0 ? d.roar * 3 : 0), 5]), [11, 8, 11], { ...hx, k: 4 }).box(M.rageD, F([-s * 40, 0, 0]), [40, 40, 40], { ...neg, ax: sk.ax }); b.paint(fm, fo, sk.ax, 19, maskPaint(s < 0 ? 'oni' : 'onna', 0.35 + d.go * 0.6 + d.up * 0.5, { eye: '#ffb020', shade: '#3a0818' })); if (s < 0) b.g().cap(M.bone, F([-6, -12, 15]), F([-7.6, -3, 18]), 2, 0.4);
+    b.g().ell(bd, F([0, 7, -5]), [18, 15, 16], hx).box(M.rageD, F([-s * 40, 0, 0]), [40, 60, 60], { ...neg, ax: sk.ax }); horn(b.g(), M.gilt, [F([s * 7, 15, 11]), F([s * 22, 26, 10]), F([s * 30, 44, 6]), F([s * 28, 62, 2])], 5.2); for (let i = 0; i < 4; i++) { const pts = []; for (let j = 0; j <= 5; j++) { const q = j / 5; pts.push(V.add(F([s * (13 + i * 1.6), 2 - i * 2, -6 - i * 3]), [s * 13 * q + sin(d.t * TAU - q * 3 + i) * 3 * q, -52 * q, -(12 + p.wind) * q])); } b.g().chain(s < 0 ? M.coal : M.white, pts, 5, 0.8, { k: 1 }); } b.light(F([s * 6, 0, 28]), '#ff3a18', 18, 0.4);
   }
-  b.g().cap(M.rage, B([0, 6, 0]), B([0, 56, 0]), 2.6 + gap * 0.4, 3.4 + gap * 0.4).ball(M.rage, B([0, 38, 5]), 6 + gap * 0.5).cap(M.rage, sk.neck, V.add(sk.head, sk.hf([0, 12, 0])), 3, 2.4); b.light(B([0, 38, 30]), '#ff4a1c', 52, 1).light(V.add(sk.head, sk.hf([0, 0, 24])), '#ff4a1c', 26, 0.7).mark('face', V.add(sk.head, sk.hf([0, 1.4, 14])));
-  b.g(); for (let i = 0; i < 7; i++) { const f = (d.t + i / 7) % 1; b.ball(i % 2 ? M.rage : M.rageD, B([sin(i * 3 + f * 3) * (5 + gap), 6 + f * 88, 16 - f * 5]), 1.5 * (1 - f) + 0.6); }
+  b.g().cap(M.rage, B([0, 6, 0]), B([0, 56, 0]), 2.2 + gap * 0.4, 3 + gap * 0.4).ball(M.rage, B([0, 38, 5]), 5 + gap * 0.6).cap(M.rage, sk.neck, V.add(sk.head, sk.hf([0, 16, 0])), 2.6, 2); b.light(B([0, 38, 30]), '#ff4a1c', 54, 0.9 + d.cast * 0.4).mark('face', V.add(sk.head, sk.hf([0, 1.4, 14]))); b.g(); for (let i = 0; i < 9; i++) { const f = (d.t + i / 9) % 1; b.ball(i % 2 ? M.rage : M.rageD, B([sin(i * 3 + f * 3) * (5 + gap), 6 + f * 96, 16 - f * 5]), 1.6 * (1 - f) + 0.6); }
 }
 
 // ---------- Leere ----------
+/** Geistersamurai: leere Rüstung, violette Flamme, zerbrochene Klinge */
 function hohl(b, d) {
-  const p = hum(d, { hip: [0, -4, -2], lean: 0.16, fR: [-8, 0, -8], fL: [8, 0, 6], hR: [-20, 38, 10], hL: [18, 32, 12], wep: [-0.2, -0.35, 1] }, { twist: -0.7, lean: 0, hR: [-20, 74, -10], hL: [16, 50, 16], wep: [-0.3, 0.8, -0.7] }, { twist: 0.6, lean: 0.42, hip: [0, -8, 8], fL: [8, 0, 17], hR: [6, 34, 28], hL: [22, 38, -6], wep: [0.5, -0.3, 1] });
-  const sk = skeleton(p, { leg: 39, torso: 34, sh: 16, head: 11, arm: 19, hipw: 8, neck: 5 }); const B = sk.up, F = v => V.add(sk.head, sk.hf(v));
-  cape(b, M.void, sk, { w: 13, flare: 0.6, len: 60, r: 4.4, n: 7, wind: p.wind + 5, t: d.t, torn: 0.5, back: 8 });
-  for (const s of ['R', 'L']) leg(b, sk, s, M.hole, M.steel, M.steel, { r0: 5.4, r1: 5.4, r2: 5, size: 1.4, bands: [[0.4, 0.46, M.vioD]] });
-  b.g().cone(M.steel, B([0, 7, 0]), B([0, -10, 0]), 9, 14, { n: 8, amp: 0.1 }).ell(M.steel, B([0, 21, 0]), [16, 14, 11], { ax: sk.tx, k: 2 }).cap(M.hole, B([0, 20, 30]), B([0, 20, -30]), 8, 8, { neg: 1, paint: 1 });
-  b.g().ring(M.vio, B([0, 20, 10]), sk.tx[2], 8.6, 1.3).ring(M.vioD, B([0, 20, -9]), sk.tx[2], 8, 1); b.g(); for (let i = 0; i < 5; i++) { const a = d.t * TAU + i / 5 * TAU; b.ball(M.vio, B([cos(a) * 4.6, 20 + sin(a) * 4.6, 3]), 1.1); } b.light(B([0, 20, 20]), '#9850ff', 30, 0.9);
-  arm(b, sk, 'L', M.hole, M.steel, M.steel, { r0: 4.4, r1: 5, r2: 5.2, hand: 4 }); arm(b, sk, 'R', M.hole, M.steel, M.steel, { r0: 4.4, r1: 5, r2: 5.2, hand: 4 }); for (const s of [-1, 1]) { const S = s < 0 ? sk.shR : sk.shL; b.g().ell(M.steel, V.add(S, sk.tilt([s * 3, 2, 0])), [9, 7.4, 9], { ax: sk.tx }); horn(b, M.steel, [V.add(S, sk.tilt([s * 7, 7, 0])), V.add(S, sk.tilt([s * 13, 17, -2]))], 3); }
-  // kein Kopf: schwebender, geborstener Helm über violetter Flamme
-  b.g().ring(M.steel, sk.neck, sk.tx[1], 6.4, 2.2); b.g(); for (let i = 0; i < 6; i++) { const f = (d.t * 2 + i / 6) % 1; b.cap(f < 0.5 ? M.vio : M.vioD, V.add(sk.neck, [sin(i * 2.4) * 3, f * 16, 0]), V.add(sk.neck, [sin(i * 2.4 + f * 3) * 4, 8 + f * 24, -3]), 5 * (1 - f), 0.6); }
-  const up = 6 + sin(d.t * TAU) * 1.5 - d.fall * 8; b.g().ell(M.steel, F([0, up, 0]), [11.4, 12, 12], { ax: sk.ax }).ell(M.hole, F([0, up - 7, 7]), [8, 10, 9], { ax: sk.ax, neg: 1, paint: 1 }).box(M.hole, F([7, up + 9, 5]), [2, 9, 9], { ax: [sk.hf(rotZ(0.5)([1, 0, 0])), sk.hf(rotZ(0.5)([0, 1, 0])), sk.ax[2]], neg: 1, paint: 1 }); for (const s of [-1, 1]) horn(b.g(), M.steel, [F([s * 9, up + 6, -2]), F([s * 17, up + 13, -5]), F([s * 17, up + 24, -8])], 3.4); b.g(); for (const s of [-1, 1]) b.ell(M.vio, F([s * 4, up - 1, 6]), [2, 1.3, 1.6], { ax: sk.ax }); b.light(F([0, 0, 16]), '#9850ff', 20, 0.8);
-  const h = sk.haR, w = V.norm(p.wep), at = f => V.add(h, V.mul(w, f)), sd = V.norm(V.cross(w, [1, 0.1, 0])); b.g().cap(M.leather, at(-9), at(5), 1.7).cap(M.steel, V.add(at(5), V.mul(sd, -8)), V.add(at(5), V.mul(sd, 8)), 1.9); b.g().blade(M.steel, at(5), at(54), sd, 5.4, 1.7, { tip: 4 }); b.g().blade(M.vioD, at(8), at(46), sd, 1.5, 2.2, { tip: 4 }); b.light(at(28), '#9850ff', 22, 0.5);
+  const p = hum(d, { hip: [0, -5, -2], lean: 0.12, twist: -0.3, fR: [-9, 0, -10], fL: [9, 0, 8], hR: [-4, 38, 19], hL: [5, 36, 15], wep: [0, 0.75, 0.7], two: 1 }, { W: { twist: -0.95, lean: -0.08, hip: [0, -6, -7], hR: [-13, 72, -10], wep: [-0.2, 0.6, -0.8] }, S: { twist: 0.65, lean: 0.46, hip: [0, -11, 10], fL: [9, 0, 20], hR: [6, 32, 32], wep: [0.45, -0.35, 1] }, C: { lean: -0.05, hip: [0, -4, 0], hR: [-2, 52, 18], wep: [0, 1, 0] }, X: { lean: 0.36, hip: [0, -12, 6], hR: [-1, 36, 30], wep: [0, -1, 0.2] } });
+  let sk = skeleton(p, { leg: 39, torso: 34, sh: 15, head: 12, arm: 19, hipw: 8, neck: 5 }); const w = V.norm(p.wep); sk = skeleton({ ...p, hLabs: V.mix(sk.haL, V.add(sk.haR, V.mul(w, -8)), 1 - d.rec - d.fall > 0 ? 1 - max(d.rec, d.fall) : 0) }, { leg: 39, torso: 34, sh: 15, head: 12, arm: 19, hipw: 8, neck: 5 }); const B = sk.up, F = v => V.add(sk.head, sk.hf(v));
+  cape(b, M.void, sk, { w: 12, flare: 0.6, len: 58, r: 4.2, n: 7, wind: p.wind + 5, t: d.t, torn: 0.5, back: 8 }); for (const s of ['R', 'L']) leg(b, sk, s, M.hole, M.steel, M.steel, { r0: 5.4, r1: 5.4, r2: 5, size: 1.4, bands: [[0.08, 0.16, M.gilt], [0.4, 0.46, M.vioD]] });
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.52, rr = 11 + r * 2; b.g().box(r % 2 ? M.void : M.steel, B([sin(a) * rr, 1 - r * 6, cos(a) * (rr - 1.6)]), [5, 3.5, 1.1], { ax: [sk.tilt([cos(a), 0, -sin(a)]), sk.tilt(V.norm([sin(a) * 0.25, 1, cos(a) * 0.25])), sk.tilt([sin(a), 0, cos(a)])], rd: 0.8 }); }
+  b.g().ell(M.steel, B([0, 21, 0]), [15, 14, 10.6], { ax: sk.tx }).cap(M.hole, B([0, 20, 30]), B([0, 20, -30]), 7, 7, { neg: 1, paint: 1 }); b.g().ring(M.gilt, B([0, 20, 9.6]), sk.tx[2], 7.8, 1.3); hitodama(b, B([0, 17, 3]), 3.4, d.t, M.vio, M.vioD); b.light(B([0, 20, 20]), '#9850ff', 30, 0.9);
+  for (const s of [-1, 1]) { const S = s < 0 ? sk.shR : sk.shL; arm(b, sk, s < 0 ? 'R' : 'L', M.hole, M.steel, M.steel, { r0: 4.4, r1: 4.8, r2: 5, hand: 3.8, bands: [[0.1, 0.2, M.gilt]] }); for (let i = 0; i < 4; i++) b.g().box(i % 2 ? M.void : M.steel, V.add(S, sk.tilt([s * (5 + i * 2), 4 - i * 4.6, 0])), [1.5, 2.8, 8.6 - i * 0.3], { ax: [sk.tilt(V.norm([1, s * 0.42, 0])), sk.tilt(V.norm([-s * 0.42, 1, 0])), sk.tx[2]], rd: 0.8 }); }
+  // Kabuto schwebt über der Flamme, Menpo-Maske davor
+  b.g(); for (let i = 0; i < 7; i++) { const f = (d.t * 2 + i / 7) % 1; b.cap(f < 0.5 ? M.vio : M.vioD, V.add(sk.neck, [sin(i * 2.4) * 3, f * 14, 0]), V.add(sk.neck, [sin(i * 2.4 + f * 3) * 4, 8 + f * 26 * (1 + d.cast * 0.5), -3]), 5.4 * (1 - f), 0.5); } const up = 5 + sin(d.t * TAU) * 1.5 - d.fall * 8; b.g().ell(M.steel, F([0, up + 3, -1]), [12, 11, 12], { ax: sk.ax }).ell(M.hole, F([0, up - 5, 7]), [9, 8, 9], { ax: sk.ax, neg: 1, paint: 1 }); b.g().cone(M.steel, F([0, up + 3, -2]), F([0, up - 9, -5]), 12, 18, { bands: [[0.34, 0.44, M.vioD], [0.68, 0.78, M.vioD], [0.92, 1.01, M.gilt]] }).cap(M.hole, F([0, up - 4, 9]), F([0, up - 4, 26]), 11, 13, { neg: 1 }); mask(b, M.coal, F([0, up - 5, 5]), sk.hf, 8.6, 'oni', 0.5 + d.go * 0.4, { eye: '#d0a0ff', shade: '#3c3488', horn: { ...M.coal } }); b.g().ball(M.gilt, F([0, up + 9, 11]), 2.4); for (const s of [-1, 1]) b.g().chain(M.gilt, [F([s * 1.4, up + 9, 11]), F([s * 9, up + 14, 9]), F([s * 15, up + 24, 5]), F([s * 14, up + 34, 2])], 2.3, 0.5); b.light(F([0, 0, 18]), '#9850ff', 22, 0.8);
+  const h = sk.haR, at = f => V.add(h, V.mul(w, f)), sd = V.norm(V.cross(w, [1, 0.1, 0])); b.g().cap(M.black, at(-12), at(4), 1.7, 1.7, { bands: [[0.2, 0.3, M.vioD], [0.5, 0.6, M.vioD]] }).ring(M.gilt, at(5), w, 3.2, 1.1); b.g().blade(M.steel, at(6), at(58), V.mul(sd, -1), 3.4, 1.3, { tip: 7, curve: 5 }); b.g().blade(M.vio, at(8), at(52), V.mul(sd, -1), 1.1, 1.8, { tip: 7, curve: 5 }); b.light(at(30), '#9850ff', 26, 0.5 + d.cast * 0.6); b.mark('hilt', at(16)).mark('blade', at(58)).mark('tip', at(58));
 }
+/** Yurei: weißes Totenkleid, Haar vor dem Gesicht, ein Auge, Irrlichter */
 function schemen(b, d) {
-  const y = 16 + d.br * 2.6 - d.fall * 14, fw = d.str * 14 - d.wind * 7 - d.rec * 9, z = 1 - d.fall * 0.5, c = v => [v[0], y + v[1] * z, v[2] + fw];
-  b.g().chain(M.shade, [c([0, 72, 0]), c([0, 54, -2]), c([0, 38, -3]), c([0, 20, -7])], 8, 9.5, { k: 5 }); rags(b, M.shade, c([0, 44, -3]), 7, 52 * z, 10, d.t, { r0: 4.4, r1: 0.9, flare: 0.9, back: 20, k: 3 });
-  b.g(); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.cap(M.void, c([s * 1.5, 63 - i * 6, 8.6]), c([s * 8, 60 - i * 6, 5]), 1.1);
-  const f = rotZ(0.16 + d.br * 0.05), hd = c([1, 88, 5 - d.wind * 3]), F = v => V.add(hd, V.mul(f(v), z)), ax = [f([1, 0, 0]), f([0, 1, 0]), [0, 0, 1]];
-  b.g().ell(M.shade, F([0, 0, 0]), [10, 14, 11], { ax }).ell(M.hole, F([0, -7 - d.str * 2, 11]), [3.4, 3 + d.str * 6 + d.wind * 3 + d.rec * 2, 5], { ax, neg: 1, paint: 1 }); b.g(); for (const s of [-1, 1]) b.ell(M.pale, F([s * 4.3, 2, 9.6]), [2.2, 3, 1.8], { ax }); b.light(F([0, 0, 18]), '#a8c8ff', 24, 0.7);
-  // Schleier und langes Haar
-  for (let i = 0; i < 9; i++) { const a = -1.8 + i / 8 * 3.6; const pts = []; for (let j = 0; j <= 4; j++) { const q = j / 4; pts.push(V.add(F([sin(a) * 9.5, 9 - q * 4, -cos(a) * 8]), [sin(a) * 6 * q + sin(d.t * TAU - q * 3 + i) * 2 * q, -44 * q * z, -(6 + d.str * 12) * q])); } b.g().chain(M.void, pts, 3.6, 0.8); } b.g().ell(M.void, F([0, 5, -3]), [11, 11, 10.6], { ax });
-  // überlange Arme, die nach Wärme greifen
-  for (const s of [-1, 1]) { const sh = c([s * 9, 68, 0]), h = V.mix(V.mix(c([s * 22, 22 + d.br * 3 * s, 18]), c([s * 33, 84, 0]), d.wind), c([s * 9, 54, 42]), d.str), e = V.add(V.mix(sh, h, 0.48), [s * 9, -5, -6]); b.g().cap(M.shade, sh, e, 3.6, 2.8).cap(M.shade, e, h, 2.8, 2.2, { k: 2 }); claw(b.g(), M.shade, h, [0, -0.7 + d.wind + d.str * 0.6, 1], 3, 0.7); }
-  b.g(); for (let i = 0; i < 6; i++) { const q = (d.t + i / 6) % 1; b.ball(M.pale, c([sin(i * 2.2) * 25, 18 + q * 74, cos(i * 2.2) * 9]), 1.3 * sin(q * Math.PI) + 0.2); }
+  const y = 17 + d.br * 2.6 - d.fall * 15, fw = d.str * 17 - d.wind * 8 - d.rec * 9, z = 1 - d.fall * 0.5, c = v => [v[0], y + v[1] * z, v[2] + fw * clamp(v[1] / 40)];
+  b.g().cone(M.ghost, c([0, 52, 0]), c([0, 12, -9]), 8, 13, { n: 8, amp: 0.14, ph: d.t * TAU }).ell(M.ghost, c([0, 58, 0]), [10, 12 * z, 7.4], { k: 4 }); rags(b, M.ghost, c([0, 18, -8]), 10, 27 * z, 9, d.t, { r0: 4.4, r1: 0.6, flare: -0.35, back: 14, k: 3, taper: 0.4 }); b.g().cap(M.porcelain, c([-5, 70, 4]), c([3, 54, 8]), 1.7).cap(M.porcelain, c([5, 70, 4]), c([-1.6, 57, 8]), 1.7); b.g().ring(M.coal, c([0, 48, 0]), [0, 1, 0], 8.4, 1.7);
+  const f = v => rotZ(0.20 + d.br * 0.06 - d.go * 0.1)(rotX(0.18 - d.up * 0.42 - d.go * 0.1 + d.fall * 0.5)(v)), hd = c([1, 84, 5 - d.wind * 3]), F = v => V.add(hd, V.mul(f(v), z)), ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])], wild = clamp(d.up + d.go), skin = { ...M.ghost }; b.g().cap(skin, c([0, 68, 1]), hd, 3.6, 3.6); b.g().ell(skin, F([0, 0, 0]), [9.6, 12.4, 10], { ax });
+  b.paint(skin, hd, ax, 11, (x, yy, Z) => { if (Z < 0.1) return null; const e = ((x - 0.36) / 0.23) ** 2 + ((yy - 0.02) / (0.16 + wild * 0.10)) ** 2; if (e < 1) return ((x - 0.36) / 0.07) ** 2 + ((yy - 0.02) / 0.09) ** 2 < 1 ? '#0a0810' : e > 0.70 ? '#5a1028' : '#ffffff'; if (e < 1.8) return '#54586c'; const m = 0.05 + wild * 0.30; if ((x / 0.20) ** 2 + ((yy + 0.58) / m) ** 2 < 1) return '#1a0810'; if (abs(x - 0.36) < 0.03 && yy < -0.14 && yy > -0.55) return '#8c1830'; return null; });
+  mane(b, M.raven, F([0, 1, -1]), f, 10.6, d.t, { n: 13, from: -2.55, to: 1.70, len: 62 * z, flare: 8, back: 10 + d.go * 10, wave: 2.6, r0: 4.2, up: d.cast * 0.30 }); b.g().ell(M.raven, F([0, 5, -2]), [11, 10, 10.6], { ax }); b.g().cap(M.raven, F([-3, 9, 8]), F([-6, -8, 10]), 4.0, 2.2).cap(M.raven, F([-5, 0, 10]), F([-4, -26, 12]), 3.0, 0.5, { k: 1 }); b.g().cap(M.porcelain, F([0, 12.4, 7]), F([0, 6.4, 10.8]), 3.6, 4.0); // Stirntuch der Toten
+  for (const s of [-1, 1]) { const sh = c([s * 8, 65, 0]), h = V.mix(V.mix(c([s * 11, 50 + d.br * 2 * s, 21]), c([s * 25, 88, 2]), d.up), c([s * 7, 60, 46]), d.go), e = V.add(V.mix(sh, h, 0.5), [s * 7, -4, -4]), fl = V.add(V.mix(e, h, 0.6), [0, -15, -4 - d.go * 8]); b.g().cap(M.ghost, sh, e, 4.4, 4.4).cap(M.ghost, e, V.mix(e, h, 0.7), 4.4, 5, { k: 2 }).cap(M.ghost, V.mix(e, h, 0.5), fl, 5, 5.6, { k: 3 }); b.g().cap(M.corpse, V.mix(e, h, 0.6), h, 2, 1.7); claw(b.g(), M.corpse, h, [0, d.up + d.go > 0.3 ? 0.1 : -1, 0.6 + d.go], 2.2, 0.7); if (s < 0) b.mark('tip', h); }
+  for (let i = 0; i < 3; i++) { const a = d.t * TAU + i / 3 * TAU; hitodama(b, c([cos(a) * (27 + d.cast * 8), 46 + sin(a * 2) * 9 + i * 9, sin(a) * 20]), 2.6 + d.cast * 1.2, d.t * 2 + i * 0.3); b.light(c([cos(a) * 24, 48 + i * 9, sin(a) * 18]), '#60a0ff', 22, 0.6); }
 }
+/** Gesichtsloser Wanderer: Strohhut, leeres Antlitz, um ihn kreisen gestohlene Masken */
 function namenlos(b, d) {
-  const p = hum(d, { hip: [0, -2, 0], lean: 0.10, hR: [-23, 36, 13], hL: [23, 36, 13] }, { twist: -0.3, lean: -0.18, hR: [-27, 80, 0], hL: [25, 50, 16] }, { twist: 0.35, lean: 0.45, hip: [0, -6, 6], hR: [-7, 34, 36], hL: [24, 40, 8] });
-  const sk = skeleton(p, { leg: 44, torso: 44, sh: 20, head: 14, arm: 25, hipw: 9, neck: 2 }); const B = sk.up, F = v => V.add(sk.head, sk.hf(v));
-  b.g().cone(M.stone, B([0, 10, 0]), [sk.hip[0], 3, sk.hip[2] - d.str * 4], 14, 27, { n: 11, amp: 0.13, ph: 0.4 }).ell(M.stone, B([0, 28, 0]), [21, 19, 15], { ax: sk.tx, k: 5 }); b.g().cone(M.void, B([0, 41, -2]), B([0, 14, -4]), 14, 26, { n: 9, amp: 0.13, bands: [[0.88, 0.94, M.vioD]] });
-  // ausgelöschte Namensreihen auf der Brust
-  b.g(); for (let i = 0; i < 4; i++) { const yy = 8 - i * 9; b.cap(M.vioD, B([-7, yy, 18 + i * 2.4]), B([5 - (i % 2) * 6, yy, 18 + i * 2.4]), 1); }
-  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.void, M.stone, M.stone, { r0: 8, r1: 7, r2: 7, hand: 6 }); b.g().cone(M.void, V.mix(e, h, 0), V.add(V.mix(e, h, 0.8), [0, -3, 0]), 7, 12, { n: 5, amp: 0.1 }); claw(b.g(), M.stone, h, [0, -0.4 + d.wind, 1], 5.6); }
-  // Kapuze mit leerer Maske, ein Riss läuft hindurch
-  b.g().ell(M.void, F([0, 2, -3]), [17, 19, 16], { ax: sk.ax }).chain(M.void, [F([0, 15, -8]), F([0, 20, -18])], 9, 2.4, { k: 4 }).ell(M.hole, F([0, 0, 13]), [12, 15, 11], { ax: sk.ax, neg: 1, paint: 1 }); b.g().ell(M.porcelain, F([0, 0, 5]), [9.6, 13, 6.6], { ax: sk.ax }); b.g(); for (const [x, y, x1, y1] of [[3, 13, 1, 6], [1, 6, 4, 2], [4, 2, 1, -4], [1, -4, 3, -11]]) b.cap(M.vio, F([x, y, 11.2 - Math.abs(y) * 0.16]), F([x1, y1, 11.2 - Math.abs(y1) * 0.16]), 0.9); b.light(F([0, 0, 22]), '#9850ff', 20, 0.6);
-  // schwebende Maskensplitter und Runensteine
-  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + d.t * TAU / 6, r = 37 - d.wind * 7 + d.str * 6 + d.rec * 6; const o = [cos(a) * r, 78 + sin(a * 2 + d.t * TAU) * 5 + (i % 2) * 17 - d.fall * 60, sin(a) * r * 0.7]; if (i % 2) b.g().ell(M.porcelain, o, [5.4, 7.4, 2.6], { ax: [rotY(-a)([1, 0, 0]), [0, 1, 0], rotY(-a)([0, 0, 1])] }); else b.g().box(M.stone, o, [4.6, 8.6, 3.4], { rd: 1.6, ax: [rotZ(0.3)([1, 0, 0]), rotZ(0.3)([0, 1, 0]), [0, 0, 1]] }).cap(M.vio, V.add(o, [1, 4, 3.4]), V.add(o, [-1, -4, 3.4]), 0.9); }
+  const p = hum(d, { hip: [0, -2, 0], lean: 0.08, hR: [-14, 44, 16], hL: [14, 44, 16] }, { W: { twist: -0.5, lean: -0.16, hR: [-26, 78, -4], hL: [18, 50, 20] }, S: { twist: 0.45, lean: 0.42, hip: [0, -7, 8], fL: [6, 0, 16], hR: [-5, 42, 40], hL: [24, 42, 4] }, C: { lean: -0.12, headP: -0.24, hR: [-30, 58, 8], hL: [30, 58, 8] }, X: { lean: 0.20, hR: [-10, 58, 34], hL: [10, 58, 34] } });
+  const sk = skeleton(p, { leg: 44, torso: 42, sh: 17, head: 14.5, arm: 24, hipw: 9, neck: 4 }), B = sk.up, F = v => V.add(sk.head, sk.hf(v)), hem = [sk.hip[0], 3, sk.hip[2] - d.str * 4]; b.g().cone(M.stone, B([0, 10, 0]), hem, 12, 20, { n: 8, amp: 0.10, ph: d.t * TAU, bands: [[0.88, 0.93, M.vioD]] }); b.g().cone(M.void, B([0, 12, 1.6]), V.add(V.mix(sk.hip, hem, 0.80), [0, 0, 2]), 12, 18.6, { n: 6, amp: 0.10, ph: d.t * TAU + 1, bands: [[0.90, 1.01, M.porcelain]] }).ell(M.void, B([0, 27, 0]), [17, 19, 12.6], { ax: sk.tx, k: 5 }); b.g().cap(M.porcelain, B([-9, 40, 6]), B([3, 20, 12]), 2.4).cap(M.porcelain, B([9, 40, 6]), B([-2, 23, 12.4]), 2.4); b.g().ring(M.stone, B([0, 13, 0]), sk.tx[1], 14, 2.8);
+  // roter Lätzchen-Stoff der Steinfiguren
+  b.g().cone(M.red, B([0, 40, 2]), B([0, 25, 11]), 9, 13, { n: 5, amp: 0.05 }).ring(M.red, B([0, 40, 0]), sk.tx[1], 9.4, 2); for (let i = 0; i < 4; i++) { const yy = 9 - i * 9; b.g().cap(M.vioD, B([-6, yy, 17 + i * 2]), B([4 - (i % 2) * 5, yy, 17 + i * 2]), 0.9); }
+  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.void, M.void, M.stone, { r0: 7, r1: 6.4, r2: 5.4, hand: 4 }), fl = V.add(V.mix(e, h, 0.76), [0, -20 + d.up * 6, -p.wind * 0.5]); b.g().cap(M.void, V.mix(e, h, 0.3), fl, 6.0, 6.4, { k: 4 }).cap(M.porcelain, V.add(fl, [0, -3, 1.4]), V.add(fl, [0, -5, 1.4]), 5.4, 5.0); claw(b.g(), M.stone, h, [0, -0.2 + d.up, 1], 4, 0.6); if (s === 'R') b.mark('tip', h).mark('hilt', V.mix(e, h, 0.7)).mark('blade', V.add(h, [0, 0, 10])); }
+  // Antlitz: glatt, nur ein Riss, beim Bann klafft es auf
+  const sm = { ...M.porcelain }, op = max(d.cast, d.go); b.g().ell(sm, F([0, 0, 0]), [12, 14.6, 12], { ax: sk.ax }); b.paint(sm, sk.head, sk.ax, 14.5, (x, yy, z) => { if (z < 0) return null; const q = x - 0.06 - sin(yy * 7) * 0.10; if (abs(q) < 0.035 + op * 0.20 * (1 - yy * yy) && abs(yy) < 0.85) return abs(q) < 0.02 + op * 0.10 * (1 - yy * yy) ? '#f4e8ff' : op > 0.2 ? '#1a0838' : '#8a40f0'; return null; }); b.light(F([0, 0, 24]), '#9850ff', 22, 0.3 + op * 0.9); b.g().ell(M.void, F([0, 2, -5]), [13, 14, 11], { ax: sk.ax });
+  const kh = { ...M.straw }; b.g().cone(kh, F([0, 16.5, 0]), F([0, 5, 1]), 1.6, 29, { pow: 0.85 }); b.paint(kh, F([0, 10, 0]), sk.ax, 10, (x, y, z) => Math.floor(Math.hypot(x, z) * 4) % 2 ? '#8c6630' : null); b.g().ring(M.wood, F([0, 5, 1]), sk.hf([0, 1, 0]), 28.6, 0.9); for (const [x, z] of [[-22, 13], [22, 13], [-24, -8]]) ofuda(b, F([x, -2, z]), sk.hf([sin(d.t * TAU + x) * 0.12, 1, 0]), sk.hf([x * 0.03, 0, 1]), 1.0);
+  ['onna', 'hannya', 'kitsune', 'onna', 'oni'].forEach((k, i) => { const a = i / 5 * TAU + d.t * TAU / 5, r = 38 - d.wind * 6 + d.go * 8 + d.cast * 8 + d.rec * 6, o = [cos(a) * r, 74 + sin(a * 2 + d.t * TAU) * 6 + (i % 2) * 20 - d.fall * 62, sin(a) * r * 0.75], turn = v => rotY(Math.PI / 2 - a)(rotZ(sin(i * 2) * 0.2)(v)); mask(b, k === 'oni' ? M.redS : M.porcelain, o, turn, 7.4, k, op * 0.8); });
 }
+/** Die Stille: Spinnenfrau im Trauerkimono, zerbrochene Nô-Maske, vernähter Mund, rote Fäden */
 function stille(b, d) {
-  const y = 62 + d.br * 3 + d.roar * 12 + d.wind * 7 - d.str * 10 - d.fall * 48, fw = d.str * 14 - d.wind * 8 - d.rec * 8; const c = [0, y, fw];
-  // acht Beine aus Schwärze
-  for (let i = 0; i < 8; i++) { const s = i < 4 ? -1 : 1, j = i % 4, a = [0.42, 1.12, 1.9, 2.6][j]; const st = j === 0 ? d.str * 1 + d.roar * 1.1 + d.wind * 1.2 : 0; const r = 82 - (j % 2) * 7 + d.fall * 14; const tap = Math.max(sin(d.t * TAU + i * 1.7), 0) * 2.5;
-    const ft = [s * sin(a) * r, 1 + tap + st * 52 * (1 - d.str * 0.75), cos(a) * r * 0.62 + st * 24 + fw * 0.3], hp = V.add(c, [s * sin(a) * 15, -3, cos(a) * 16 - 7]), kn = V.add(V.mix(hp, ft, 0.44), [s * sin(a) * 7, 47 - d.fall * 22 + (j % 2) * 7, 0]), an = V.add(V.mix(kn, ft, 0.62), [s * sin(a) * 6, 5, cos(a) * 4]);
-    b.g().cap(M.void, hp, kn, 6, 4.2).ball(M.void, kn, 5, { k: 2 }).cap(M.void, kn, an, 4, 3, { k: 1.5, bands: [[0.45, 0.52, M.vioD]] }).cap(M.porcelain, an, ft, 2.8, 0.6, { k: 1 }); horn(b, M.void, [kn, V.add(kn, [s * sin(a) * 5, 11, 0])], 2.6); }
-  b.g().ell(M.void, V.add(c, [0, 2, -28]), [27, 25, 32]).ell(M.void, c, [19, 15, 19], { k: 8 }); b.g(); for (let i = 0; i < 6; i++) { const a = -1.1 + i * 0.44; b.ell(i % 2 ? M.vioD : M.vio, V.add(c, [sin(a) * 24, 14 + cos(a * 1.4) * 9, -24 + cos(a) * 7]), [2, 3.2, 2]); }
-  // Neumond als Heiligenschein
-  const T = v => V.add(c, rotX(-d.roar * 0.18 + d.str * 0.32 - d.rec * 0.3 + d.fall * 0.8)(v)), hc = T([0, 84, -15]); b.g().ring(M.porcelain, hc, [0, 0, 1], 33, 2.4); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; if (i % 2 === 0) b.g().blade(M.porcelain, V.add(hc, [cos(a) * 35, sin(a) * 35, 0]), V.add(hc, [cos(a) * (i % 6 ? 43 : 52), sin(a) * (i % 6 ? 43 : 52), 0]), [-sin(a), cos(a), 0], 2.8, 1.1, { tip: 1.4 }); } b.g().ring(M.vio, V.add(hc, [0, 0, -2]), [0, 0, 1], 28, 1.3); b.light(V.add(hc, [0, 0, 8]), '#9850ff', 42, 0.5);
-  // verschleierter Oberkörper
-  b.g().chain(M.porcelain, [T([0, 4, 5]), T([0, 22, 6]), T([0, 42, 4]), T([0, 55, 3])], 9.5, 12.5, { k: 5 }).cone(M.void, T([0, 22, 6]), T([0, -6, 10]), 9.6, 25, { n: 9, amp: 0.15, ph: d.t * TAU, k: 2, bands: [[0.9, 0.96, M.vioD]] }); b.g(); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) b.cap(M.void, T([s * 1.5, 50 - i * 6.4, 16.4 - i]), T([s * 11, 53 - i * 7, 10]), 1.7); b.g().ball(M.vio, T([0, 43, 16.6]), 3.6); b.light(T([0, 43, 28]), '#9850ff', 28, 0.9);
-  // zwei Armpaare
-  for (const s of [-1, 1]) for (const k of [0, 1]) { const sh = T([s * 13, 54 - k * 13, 3]); let h = k ? T([s * 14, 27 + d.br * 1.5, 24]) : V.mix(T([s * 37, 48 + d.br * 3, 17]), T([s * 42, 100, 4]), Math.max(d.wind, d.roar)); h = V.mix(h, T([s * (k ? 26 : 9), k ? 42 : 48, k ? 34 : 50]), d.str); const e = V.add(V.mix(sh, h, 0.48), [s * 7, -9, -7]); b.g().cap(M.porcelain, sh, e, 4.4, 3.4).cap(M.porcelain, e, h, 3.4, 2.4, { k: 1.4, bands: [[0.3, 0.38, M.void], [0.5, 0.58, M.void]] }); claw(b.g(), k ? M.porcelain : M.void, h, k && !d.str ? [-s * 0.8, 0.8, 0.2] : [0, -0.3 + d.wind + d.roar, 1], 3.8, 0.7); }
-  // Antlitz ohne Mund: vernäht, die Augen verbunden, eine Träne aus Licht
-  const f = rotX(0.12 - d.roar * 0.4 - d.rec * 0.3 + d.fall * 0.5), hd = T([0, 77, 6]), F = v => V.add(hd, f(v)), ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])];
-  b.g().cap(M.porcelain, T([0, 56, 3]), hd, 4.6, 4.6).ell(M.porcelain, F([0, 0, 1]), [12.4, 16, 12.4], { ax, k: 2 }); b.g().ell(M.void, F([0, 6, -5]), [15, 16, 14], { ax }); for (let i = 0; i < 10; i++) { const a = -1.75 + i / 9 * 3.5; const pts = []; for (let j = 0; j <= 5; j++) { const q = j / 5; pts.push(V.add(F([sin(a) * 13, 6 - q * 4, -cos(a) * 11]), [sin(a) * 13 * q + sin(d.t * TAU - q * 3 + i) * 3 * q, -62 * q, -(9 + d.str * 16 + d.roar * 9) * q])); } b.g().chain(M.void, pts, 5, 1, { bands: [[0.93, 1.01, M.vioD]] }); }
-  b.g().ring(M.void, F([0, 2.4, 1]), f([0, 1, 0]), 12.4, 2.8, {}).cap(M.void, F([-9, 3, 10.6]), F([9, 3, 10.6]), 3); b.g(); for (const s of [-1, 1]) b.ell(M.vio, F([s * 5, 2.8, 13.6]), [2.2, 1.1 + d.roar * 1.4, 1.6], { ax }).cap(M.vioD, F([s * 5.4, -1, 12.4]), F([s * 5, -10, 10]), 0.8, 0.5); b.g().cap(M.void, F([-5, -8, 11.4]), F([5, -8, 11.4]), 0.8); for (let i = -2; i <= 2; i++) b.cap(M.void, F([i * 2.2, -6, 12]), F([i * 2.2, -10, 11.4]), 0.6);
-  for (let i = -2; i <= 2; i++) b.g().blade(M.porcelain, F([i * 5.5, 16 - Math.abs(i) * 1.6, 3]), F([i * 10, 37 - Math.abs(i) * 6, 0]), f([1, 0, 0]), 3, 1.4, { tip: 1.5 }); b.light(F([0, 0, 24]), '#9850ff', 24, 0.6).mark('face', F([0, 3, 13]));
+  const y = 60 + d.br * 3 + d.roar * 12 + d.wind * 8 + d.cast * 12 - d.str * 10 - d.fall * 46, fw = d.str * 16 - d.wind * 9 - d.rec * 8, c = [0, y, fw];
+  for (let i = 0; i < 8; i++) { const s = i < 4 ? -1 : 1, j = i % 4, a = [0.42, 1.12, 1.9, 2.6][j], st = j === 0 ? d.str + d.roar * 1.1 + d.wind * 1.25 + d.cast * 0.9 : 0, r = 84 - (j % 2) * 7 + d.fall * 14, tap = max(sin(d.t * TAU + i * 1.7), 0) * 2.5, ft = [s * sin(a) * r * (1 - d.str * (j ? 0 : 0.5)), 1 + tap + st * 54 * (1 - d.str * 0.80), cos(a) * r * 0.62 + st * 24 + fw * 0.3], hp = V.add(c, [s * sin(a) * 15, -3, cos(a) * 16 - 7]), kn = V.add(V.mix(hp, ft, 0.44), [s * sin(a) * 7, 47 - d.fall * 22 + (j % 2) * 7, 0]), an = V.add(V.mix(kn, ft, 0.62), [s * sin(a) * 6, 5, cos(a) * 4]);
+    b.g().cap(M.void, hp, kn, 5.6, 3.8, { bands: [[0.55, 0.63, M.red], [0.80, 0.86, M.red]] }).ball(M.void, kn, 4.6, { k: 2 }).cap(M.void, kn, an, 3.8, 2.8, { k: 1.5, bands: [[0.35, 0.43, M.red], [0.62, 0.68, M.red]] }).cap(M.porcelain, an, ft, 2.6, 0.5, { k: 1 }); if (j === 0 && s < 0) b.mark('hilt', an).mark('blade', ft); }
+  b.g().ell(M.void, V.add(c, [0, 2, -28]), [27, 25, 32]).ell(M.void, c, [19, 15, 19], { k: 8 }); b.g(); for (const [x, yy, r] of [[0, 27, 5], [-9, 24, 4], [9, 24, 4], [0, 27, -5]]) b.cap(M.red, V.add(c, [x, yy - 2, -22]), V.add(c, [x * 0.4, yy + 1, -22 - r]), 2.6, 1.6); // rotes Mal
+  const T = v => V.add(c, rotX(-d.roar * 0.18 - d.cast * 0.10 + d.str * 0.36 - d.rec * 0.3 + d.fall * 0.8)(v)), f = v => rotZ(0.10)(rotX(0.10 - d.roar * 0.4 - d.cast * 0.25 - d.rec * 0.3 + d.fall * 0.5)(v)), hd = T([0, 78, 6]), F = v => V.add(hd, f(v)), ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])], rage = clamp(d.roar + d.go * 0.8 + d.cast * 0.4);
+  // Mond aus Haarnadeln und Fäden
+  const hc = T([0, 86, -16]); b.g().ring(M.porcelain, hc, [0, 0, 1], 35, 1.8).ring(M.vio, V.add(hc, [0, 0, -2]), [0, 0, 1], 30, 1.1); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, e = r => V.add(hc, [cos(a) * r, sin(a) * r, 0]); b.g().cap(M.gilt, e(35), e(i % 3 ? 46 : 55), 1.2, 0.5).ball(i % 3 ? M.red : M.gilt, e(i % 3 ? 46 : 55), 2); } b.light(V.add(hc, [0, 0, 8]), '#9850ff', 44, 0.5);
+  // Kimono: Schultern frei, schwere Lagen über dem Spinnenleib
+  b.g().cone(M.porcelain, T([0, 24, 5]), T([0, -12, 12]), 11, 30, { n: 9, amp: 0.13, ph: d.t * TAU }); b.g().cone(M.red, T([0, 26, 5.6]), T([0, -8, 12.6]), 11, 27.6, { n: 8, amp: 0.13, ph: d.t * TAU + 1 }); b.g().cone(M.void, T([0, 28, 6]), T([0, -3, 13]), 11.2, 25, { n: 7, amp: 0.13, ph: d.t * TAU + 2, bands: [[0.50, 0.55, M.vioD], [0.74, 0.79, M.gilt], [0.92, 1.01, M.gilt]] }).ell(M.void, T([0, 42, 3]), [14, 16, 10], { k: 4 }); b.g().cone(M.gilt, T([0, 36, 4]), T([0, 22, 6]), 10.6, 11.6, { bands: [[0.40, 0.60, M.red]] }); b.g().ell(M.porcelain, T([0, 57, 3]), [12, 7, 8]); for (const s of [-1, 1]) b.g().cap(M.red, T([s * 14, 58, 4]), T([-s * 1.5, 38, 13]), 2.5).cap(M.porcelain, T([s * 12, 59, 5]), T([-s * 0.5, 41, 13.6]), 1.8);
+  // zwei Armpaare; das vordere spannt rote Fäden
+  const H4 = []; for (const s of [-1, 1]) for (const k of [0, 1]) { const sh = T([s * 13, 54 - k * 13, 3]); let h = k ? V.mix(T([s * 13, 36 + d.br * 1.5, 27]), T([s * 24, 52, 30]), d.cast) : V.mix(T([s * 36, 50 + d.br * 3, 17]), T([s * 42, 102, 4]), max(d.wind, d.roar, d.cast)); h = V.mix(h, T([s * (k ? 26 : 9), k ? 42 : 50, k ? 34 : 54]), d.go); const e = V.add(V.mix(sh, h, 0.48), [s * 7, -9, -7]); H4.push(h); b.g().cap(M.void, sh, e, 5.6, 5.4).cap(M.porcelain, e, h, 3.2, 2.3, { k: 1.4 }); if (!k) { const fl = V.add(V.mix(e, h, 0.35), [s * 3, -34 + d.go * 10, -6 - d.go * 10]); b.g().cap(M.void, V.mix(sh, e, 0.6), fl, 7.4, 9, { k: 4 }).cap(M.red, V.add(fl, [0, -4, 1.6]), V.add(fl, [0, -8, 1.6]), 7.8, 7.4); } claw(b.g(), M.porcelain, h, k && !d.go ? [-s * 0.6, 0.8, 0.4] : [0, -0.3 + d.wind + d.roar + d.cast, 1], 3.4, 0.7); if (!k && s < 0) b.mark('tip', h); }
+  if (d.fall < 0.5) { b.g(); const [a0, a1, b0, b1] = H4; for (let i = 0; i < 4; i++) { const o = [0, 4 - i * 2.6, 3]; b.cap(M.seal, V.add(a1, o), V.add(b1, [0, -4 + i * 2.6, 3]), 0.45); } b.cap(M.seal, V.add(a1, [0, 4, 2]), V.add(a0, [0, -1, 2]), 0.4).cap(M.seal, V.add(b1, [0, 4, 2]), V.add(b0, [0, -1, 2]), 0.4); }
+  // Antlitz: rechts Maske, links gesplittert – darunter Spinnenaugen
+  const sm = { ...M.porcelain }; b.g().cap(M.porcelain, T([0, 58, 3]), hd, 4.4, 4.4); b.g().ell(sm, F([0, 0, 1]), [13, 16.4, 12.6], { ax }).ell(sm, F([0, -9, 4]), [7.4, 7.4, 8], { ax, k: 5 }); const base = maskPaint('onna', rage * 0.5, {}); b.paint(sm, F([0, 0, 1]), ax, 16, (x, yy, z, v) => { if (z < 0.05) return null; const edge = x + 0.10 + sin(yy * 11) * 0.10; if (edge < 0 && yy > -0.30 && yy < 0.72) { if (edge > -0.05) return '#5a567c'; for (const [ex, ey, r] of [[-0.40, 0.14, 0.15], [-0.62, 0.32, 0.09], [-0.24, 0.40, 0.09], [-0.52, -0.10, 0.08]]) { const q = Math.hypot(x - ex, yy - ey); if (q < r) return q < r * 0.42 ? '#fff0ff' : '#b050ff'; } return '#0c0820'; } if (yy < -0.40 && yy > -0.66 && abs(x) < 0.34) { if (abs(yy + 0.53) < 0.022) return '#8c1020'; if (abs((x + 5) % 0.12 - 0.06) < 0.018) return '#2a0810'; return null; } const c1 = base(x, yy, z, v); return c1 && yy > -0.40 ? c1 : null; }); b.mark('face', F([0, 3, 13]));
+  b.g().ell(M.raven, F([0, 6, -5]), [15.6, 16, 14], { ax }).ball(M.raven, F([0, 21, -8]), 9, { k: 3 }).ball(M.raven, F([-11, 15, -8]), 7, { k: 3 }).ball(M.raven, F([11, 15, -8]), 7, { k: 3 }); mane(b, M.raven, F([0, 0, -4]), f, 14.6, d.t, { n: 11, from: -2.1, to: 2.1, len: 78, flare: 16, back: 12 + d.go * 18 + d.roar * 9, wave: 4, r0: 5.4, r1: 0.8, up: d.cast * 0.3 + d.roar * 0.15 });
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const e = F([s * (22 + i * 3), 26 - i * 8, -9]); b.g().cap(M.gilt, F([s * 5, 17 - i * 3, -7]), e, 1.1).ball(i % 2 ? M.red : M.gilt, e, 2.2); if (i === 0) for (let j = 1; j <= 4; j++) b.g().ball(M.red, V.add(e, [sin(d.t * TAU + j * 0.4) * j * 0.4, -j * 4, 0]), 1.4); } b.light(F([0, 0, 26]), '#b080ff', 22, 0.4 + rage * 0.6);
 }
 
-/** id: [Zeichner, Breite, Höhe, Drehung, Randlicht, Boss, Mitte x] */
+/** id: [Zeichner, Breite, Höhe, Drehung, Randlicht, Boss, Klingenspur] */
 const CAST = {
-  schlammschleim: [schleim, 128, 112, 0.6, '#a0f080'], qualmgeist: [qualm, 128, 140, 0.6, '#ffb080'], muellgnom: [gnom, 144, 132, 0.7, '#a0f080'], boss: [baron, 288, 288, 0.55, '#ffa060', 1],
-  gierschlund: [gier, 152, 124, 0.6, '#ffd070'], paragraphengeist: [paragraf, 144, 144, 0.6, '#ffd890'], zinshund: [hund, 184, 132, 0.95, '#ffd070'], boss2: [prinz, 272, 288, 0.5, '#ffd070', 1],
-  hetzer: [hetzer, 160, 152, 0.7, '#ff8070'], wutgeist: [wut, 144, 144, 0.6, '#ffa060'], schlaeger: [schlaeger, 184, 152, 0.65, '#ff8060'], hassprediger: [prediger, 144, 160, 0.6, '#ff8070'], boss3: [spalter, 320, 280, 0.5, '#ff8060', 1],
-  hohlgaenger: [hohl, 176, 152, 0.7, '#b898ff'], grauschemen: [schemen, 144, 152, 0.6, '#b8d0ff'], namenlose: [namenlos, 160, 160, 0.6, '#b8a0ff'], boss4: [stille, 288, 272, 0.42, '#b898ff', 1],
+  schlammschleim: [schleim, 144, 120, 0.62, '#c0ff90', 0], qualmgeist: [qualm, 136, 148, 0.62, '#ffc090', 0], muellgnom: [gnom, 168, 144, 0.72, '#c0ff90', 0, ['#58a020', '#b8f040', '#ffffff']], boss: [baron, 304, 304, 0.55, '#ffb070', 1],
+  gierschlund: [gier, 152, 136, 0.60, '#ffe090', 0], paragraphengeist: [paragraf, 152, 144, 0.66, '#ffe0a0', 0], zinshund: [hund, 192, 144, 0.92, '#ffe090', 0], boss2: [prinz, 320, 288, 0.50, '#ffe0a0', 1, ['#c86810', '#ffd050', '#ffffff']],
+  hetzer: [hetzer, 184, 152, 0.70, '#ffa080', 0], wutgeist: [wut, 152, 152, 0.62, '#ffc070', 0, ['#c02010', '#ff9030', '#fff4c0']], schlaeger: [schlaeger, 200, 176, 0.66, '#ffa080', 0, ['#a02010', '#ff8040', '#fff0c0']], hassprediger: [prediger, 152, 168, 0.62, '#ff9080', 0], boss3: [spalter, 352, 304, 0.50, '#ff9070', 1, ['#b01410', '#ff6028', '#fff0c0']],
+  hohlgaenger: [hohl, 184, 168, 0.72, '#d0b0ff', 0, ['#5a24b0', '#b070ff', '#ffffff']], grauschemen: [schemen, 144, 152, 0.62, '#c8e0ff', 0], namenlose: [namenlos, 168, 168, 0.60, '#d0c0ff', 0], boss4: [stille, 304, 296, 0.42, '#d0b0ff', 1],
 };
-const LEN = { idle: 8, attack: 9, hit: 4, down: 7, roar: 10 };
-export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(LEN).filter(a => a !== 'roar' || CAST[id][5]).map(anim => ({ id, anim, n: LEN[anim], w: CAST[id][1], h: CAST[id][2], rows: 1 })));
+const LEN = { idle: 8, attack: 12, special: 12, hit: 5, down: 8, roar: 10 }, WIDE = { attack: [96, 48], special: [72, 48] };
+export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(LEN).filter(a => a !== 'roar' || CAST[id][5]).map(anim => ({ id, anim, n: LEN[anim], w: big(CAST[id][1] + (WIDE[anim]?.[0] ?? 0)), h: big(CAST[id][2] + (WIDE[anim]?.[1] ?? 0)), rows: 1 })));
 export function frame(id, anim, i) {
-  const [draw, w, h, yaw, rim] = CAST[id]; const b = new Body(); draw(b, drive(anim, i, LEN[anim]));
-  return [b, { w, h, ox: w / 2 - 4, oy: h - (CAST[id][5] ? 24 : 14), yaw, rim }];
+  const [draw, w0, h0, yaw, rim, boss, trail] = CAST[id], [dw, dh] = WIDE[anim] ?? [0, 0], b = new Body(); draw(b, drive(anim, i, LEN[anim])); const cfg = { w: w0 + dw, h: h0 + dh, ox: (w0 + dw) / 2 - 4, oy: h0 - (boss ? 24 : 14) + dh / 2, yaw, rim };
+  if (trail && anim === 'attack' && i >= 6 && i <= 8) {   // Bogen von der Ausholstellung bis hierher
+    const A = new Body(), Z = new Body(); draw(A, drive(anim, 5, 12)); cfg.trails = []; for (const [h, t] of [['hilt', 'blade'], ['hilt2', 'blade2']]) if (A.marks[h]) { const pts = []; const from = (i - 6) * 0.38; for (let k = 0; k <= 16; k++) { const u = from + (1 - from) * k / 16, d = drive(anim, 6, 12); d.wind = 1.1 * (1 - smooth(u)); d.str = d.go = smooth(u); d.up = d.wind; const q = new Body(); draw(q, d); pts.push([q.marks[h], q.marks[t]]); } cfg.trails.push({ pts, ramp: trail, fade: 1.4 + (i - 6) * 0.8, inner: 0.1 }); }
+  }
+  for (const k of ['hilt', 'blade', 'hilt2', 'blade2']) delete b.marks[k]; return [b, enlarge(cfg)];
 }
-
-export function portrait(b, id) { const d = drive('idle', 1, 8); CAST[id][0](b, d); return [b.marks.face, CAST[id][4]]; }
+export function portrait(b, id) { const d = drive('idle', 1, 8); CAST[id][0](b, d); return [b.head ?? b.marks.face, CAST[id][4]]; }
 export { M, horn, claw, skull };

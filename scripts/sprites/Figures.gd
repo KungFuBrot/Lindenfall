@@ -30,7 +30,9 @@ static func picture(id: String, anim: String, frame: int, row := 0) -> Texture2D
 		return _cache[key]
 	var at := AtlasTexture.new()
 	at.atlas = load(DIR + "%s_%s.png" % [id, anim])
-	at.region = Rect2(col * int(info["w"]), row * int(info["h"]), int(info["w"]), int(info["h"]))
+	# Breite Folgen sind auf mehrere Zeilen umbrochen ("cols").
+	var cols: int = info.get("cols", info["n"])
+	at.region = Rect2((col % cols) * int(info["w"]), (row + col / cols) * int(info["h"]), int(info["w"]), int(info["h"]))
 	at.set_meta("foot", float(info["foot"]))
 	_cache[key] = at
 	return at

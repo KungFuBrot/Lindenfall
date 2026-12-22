@@ -78,52 +78,6 @@ func _face(h: Dictionary, to_enemies: bool) -> void:
 	if is_instance_valid(h.get("refl")):
 		(h["refl"] as Sprite2D).flip_h = to_enemies
 
-## Kurzer Mündungsblitz am Lauf (additives Kenney-Blitz-Sprite, dreht in
-## Schussrichtung, blitzt einmal auf und verschwindet).
-func _muzzle_flash(pos: Vector2, angle: float) -> void:
-	var flash := Sprite2D.new()
-	flash.texture = SpriteFactory.particle("muzzle_02")
-	flash.position = pos
-	flash.rotation = angle - PI / 2
-	flash.scale = Vector2(0.28, 0.28)
-	flash.modulate = Color(1.0, 0.9, 0.5)
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	flash.material = m
-	add_child(flash)
-	var tw := flash.create_tween()
-	tw.tween_property(flash, "scale", Vector2(0.42, 0.42), 0.04)
-	tw.tween_property(flash, "modulate:a", 0.0, 0.06)
-	tw.tween_callback(flash.queue_free)
-
-## Fliegendes MG-Geschoss: eine kleine Leuchtspur-Kugel saust vom Lauf zum Ziel,
-## zieht einen kurzen Glühschweif hinter sich her und zerplatzt beim Einschlag in
-## Funken. Sehr schnell, damit das Dauerfeuer flüssig bleibt.
-func _fire_bullet(from: Vector2, to: Vector2) -> void:
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	var b := Sprite2D.new()
-	b.texture = SpriteFactory.bullet()
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	b.position = from
-	b.rotation = (to - from).angle()
-	b.scale = Vector2(2.4, 2.4)
-	b.material = m
-	# Kurzer Glühschweif direkt hinter der Kugel.
-	var trail := Sprite2D.new()
-	trail.texture = SpriteFactory.circle(3, Color(1.0, 0.8, 0.4))
-	trail.position = Vector2(-7, 0)
-	trail.scale = Vector2(2.6, 0.7)
-	trail.material = m
-	b.add_child(trail)
-	add_child(b)
-	var dur: float = maxf(from.distance_to(to) / 4200.0, 0.045)
-	var tw := b.create_tween()
-	tw.tween_property(b, "position", to, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func():
-		_burst(to, Color(1.0, 0.85, 0.4), 4, 90)
-		b.queue_free())
-
 ## Screen-Stoßwelle: Verzerrungs-Ring mit chromatischer Aberration läuft vom
 ## Weltpunkt nach außen. Max. eine gleichzeitig (Vollbild-Shader).
 func _shockwave(pos: Vector2) -> void:
@@ -160,17 +114,6 @@ func _spell_light(pos: Vector2, color: Color, radius: float, dur: float, energy 
 		live_lights -= 1
 		l.queue_free())
 
-## Kurze Wirk-Pose: zurücklehnen + strecken, während der Zauberkreis aufleuchtet.
-func _anim_cast(s: Sprite2D) -> void:
-	var base: Vector2 = s.get_meta("base_scale", s.scale)
-	var tw := create_tween()
-	tw.tween_property(s, "rotation", 0.12, 0.18) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(s, "scale", base * Vector2(0.95, 1.08), 0.18)
-	tw.tween_property(s, "rotation", 0.0, 0.25) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.parallel().tween_property(s, "scale", base, 0.25)
-
 ## Kritischer Treffer: großer Schriftzug, extra Funken, stärkeres Beben.
 func _crit_fx(pos: Vector2) -> void:
 	_float_text(pos + Vector2(-30, -46), "CRITICAL!", Color(1.0, 0.62, 0.1), 36)
@@ -178,183 +121,11 @@ func _crit_fx(pos: Vector2) -> void:
 	_shake_camera(1.9)
 	_punch_zoom(0.07, pos)
 
-## Angriffsposition: vor dem Gegner stehen, beim breiten Boss weiter außen.
+## Abstand, aus dem eine Klinge den Gegner trifft (die Bilder haben viel Rand,
+## deshalb zählt nicht ihre volle Breite).
 func _strike_offset(e: Dictionary) -> float:
-	var es: Sprite2D = e["sprite"]
-	return es.texture.get_width() * es.scale.x * 0.5 + 30.0
-
-## Beschwörungs-Gemurmel: ein kleiner Mund-Overlay öffnet und schließt sich
-## im Sprechrhythmus auf dem Gesicht des Zauberers (DTII-Sprite hat keine
-## eigenen Gesichts-Frames). Räumt sich nach dur Sekunden selbst weg.
-func _chant(s: Sprite2D, dur: float) -> void:
-	# Lage und Größe aus der Leinwand ableiten: die alten festen Werte stammten
-	# aus dem 32x56-Rig und lagen bei den doppelt so großen Figuren mitten im
-	# Hals — der Mund war schlicht nicht zu sehen.
-	var hgt: float = s.texture.get_height() if s.texture != null else 112.0
-	var mouth := Sprite2D.new()
-	mouth.texture = SpriteFactory.circle(3, Color(0.26, 0.07, 0.07))
-	mouth.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	mouth.position = Vector2(-hgt * 0.045, -hgt * 0.165)
-	mouth.scale = Vector2(1.1, 0.7)
-	mouth.z_index = 2
-	s.add_child(mouth)
-	var tw := mouth.create_tween().set_loops()
-	tw.tween_property(mouth, "scale", Vector2(0.9, 1.7), 0.11) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(mouth, "scale", Vector2(1.2, 0.5), 0.10) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(mouth, "scale", Vector2(1.0, 1.2), 0.13) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	get_tree().create_timer(dur).timeout.connect(func():
-		if is_instance_valid(mouth):
-			mouth.queue_free())
-
-## Nachbilder der Waffe während eines schnellen Schwungs/Stoßes.
-func _weapon_trail(wp: Sprite2D, dur: float) -> void:
-	var steps := maxi(int(dur / 0.03), 2)
-	for i in steps:
-		await get_tree().create_timer(0.03).timeout
-		if not is_instance_valid(wp):
-			return
-		var g := Sprite2D.new()
-		g.texture = wp.texture
-		g.offset = wp.offset
-		g.modulate = Color(0.8, 0.9, 1.0, 0.5)
-		g.z_index = 1
-		add_child(g)
-		g.global_transform = wp.global_transform
-		var gt := g.create_tween()
-		gt.tween_property(g, "modulate:a", 0.0, 0.15)
-		gt.tween_callback(g.queue_free)
-
-## Kreuzschnitt: zwei gegenläufige Lichtklingen reißen über dem Ziel auf.
-func _cross_slash(pos: Vector2) -> void:
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	for ang in [-0.6, 0.65]:
-		var blade := Polygon2D.new()
-		blade.polygon = PackedVector2Array([
-			Vector2(-78, -4), Vector2(0, -7), Vector2(78, -4),
-			Vector2(78, 4), Vector2(0, 7), Vector2(-78, 4)])
-		blade.color = Color(1, 1, 1, 0.95)
-		blade.material = mat
-		blade.position = pos
-		blade.rotation = ang
-		blade.scale = Vector2(0.15, 1.0)
-		add_child(blade)
-		var bt := create_tween()
-		bt.tween_property(blade, "scale", Vector2(1.25, 1.0), 0.09) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		bt.tween_property(blade, "modulate:a", 0.0, 0.22)
-		bt.tween_callback(blade.queue_free)
-	_flash_screen(Color(1, 1, 1, 0.30))
-	_burst(pos, Color(1.0, 0.98, 0.85), 14, 190)
-	_spell_light(pos, Color(1.0, 0.95, 0.7), 200.0, 0.4)
-
-## Violette Sternenfunken, die beim Klingentanz aufblitzen.
-func _star_sparks(pos: Vector2) -> void:
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	var p := Sprite2D.new()
-	p.texture = SpriteFactory.particle("star_07")
-	p.position = pos + Vector2(randf_range(-20, 20), randf_range(-24, 8))
-	p.scale = Vector2(0.10, 0.10)
-	p.modulate = Color(0.85, 0.70, 1.0, 0.9)
-	p.material = mat
-	p.z_index = 6
-	add_child(p)
-	var tw := create_tween()
-	tw.tween_property(p, "scale", Vector2(0.3, 0.3), 0.28) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(p, "rotation", 1.5, 0.28)
-	tw.parallel().tween_property(p, "modulate:a", 0.0, 0.28)
-	tw.tween_callback(p.queue_free)
-
-
-## Weltposition der Waffenspitze (Klinge, Stabkristall, Armkanone) im gerade
-## gezeigten Bild — die Helden stehen gespiegelt.
-func _hero_tip(h: Dictionary) -> Vector2:
-	var s: Sprite2D = h["sprite"]
-	var p := Figures.anchor(h["data"]["id"], h["anim"], h["frame"], "tip")
-	if s.flip_h:
-		p.x = -p.x
-	return s.global_position + p * s.scale
-
-## Wally holt fuer jede Aktion ein eigenes Geraet hervor (siehe
-## SpriteFactory.rax_weapon). Das Sprite haengt frei in der Szene — nicht als
-## Kind der Figur, denn die wird gespiegelt und mitgestaucht, was die Waffe
-## verzerren wuerde. Zurueck kommt es samt Meta "muzzle": dort tritt das
-## Geschoss aus, damit Muendungsfeuer und Bahn nicht mehr geraten sind.
-func _rax_equip(h: Dictionary, kind: String, at := Vector2.ZERO) -> Sprite2D:
-	var s: Sprite2D = h["sprite"]
-	var w := Sprite2D.new()
-	w.texture = SpriteFactory.rax_weapon(kind)
-	w.flip_h = true          # die Geraete zeigen nativ nach rechts
-	w.scale = Vector2(2.0, 2.0)
-	w.z_index = 3
-	# KIND der Figur, nicht Geschwister: nur so bleibt die Waffe bei jedem
-	# Schritt, Rückstoß und Zittern an der Hand. (flip_h der Figur wirkt sich
-	# nicht auf Kinder aus, deshalb spiegelt die Waffe sich selbst.)
-	# "at" ist die HAND, nicht die Bildmitte: das Sprite wird so verschoben, dass
-	# sein Griffpunkt dort landet. Die Waffe ist gespiegelt, deshalb kippt die
-	# x-Achse mit.
-	var hand: Vector2 = at if at != Vector2.ZERO else Vector2(-20, 6)
-	var t0 := w.texture
-	var grip: Vector2 = SpriteFactory.RAX_GRIP.get(kind,
-		Vector2(t0.get_width() * 0.5, t0.get_height() * 0.5))
-	var grip_off := Vector2(-(grip.x - t0.get_width() * 0.5),
-		grip.y - t0.get_height() * 0.5) * w.scale.x
-	w.position = hand - grip_off
-	s.add_child(w)
-	# Muendung aus der Texturkoordinate ableiten. Das Sprite ist zentriert und
-	# gespiegelt, deshalb die x-Achse umdrehen; die Skalierung kommt oben drauf.
-	var tex := w.texture
-	var m: Vector2 = SpriteFactory.RAX_MUZZLE.get(kind, Vector2(tex.get_width(), tex.get_height() * 0.5))
-	var local := Vector2(-(m.x - tex.get_width() * 0.5), m.y - tex.get_height() * 0.5)
-	w.set_meta("muzzle", local * w.scale.x)
-	# Rausholen statt Aufpoppen: Das Gerät kommt hinter dem Rücken hervor,
-	# schwingt nach vorn und rastet mit einem kurzen Rückschwung ein. Erst am
-	# Ende blitzt die Energiekante auf.
-	var ziel := w.position
-	w.position = ziel + Vector2(30, 16)   # hinter der rechten Schulter
-	w.rotation = 1.05
-	w.scale = Vector2(1.2, 1.2)
-	w.modulate = Color(1, 1, 1, 0.0)
-	var tw := create_tween()
-	tw.tween_property(w, "modulate:a", 1.0, 0.10)
-	tw.parallel().tween_property(w, "position", ziel + Vector2(-8, -3), 0.22) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(w, "rotation", -0.14, 0.22) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(w, "scale", Vector2(2.1, 2.1), 0.22)
-	tw.tween_property(w, "position", ziel, 0.12) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(w, "rotation", 0.0, 0.12) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(w, "scale", Vector2(2.0, 2.0), 0.12)
-	tw.tween_callback(func():
-		if is_instance_valid(w):
-			var fl := w.create_tween()
-			fl.tween_property(w, "modulate", Color(1.7, 1.8, 1.9), 0.06)
-			fl.tween_property(w, "modulate", Color.WHITE, 0.14))
-	AudioManager.play_sfx("charge")
-	return w
-
-## Weltposition der Muendung eines hervorgeholten Geraets. Die Waffe haengt an
-## der Figur, deshalb ueber die globale Position rechnen statt ueber die lokale.
-func _rax_muzzle(w: Sprite2D) -> Vector2:
-	if w == null or not is_instance_valid(w):
-		return Vector2.ZERO
-	return w.global_position + (w.get_meta("muzzle", Vector2.ZERO) as Vector2)
-
-## Geraet wieder wegstecken.
-func _rax_stow(w: Sprite2D) -> void:
-	if w == null or not is_instance_valid(w):
-		return
-	var tw := create_tween()
-	tw.tween_property(w, "modulate:a", 0.0, 0.16)
-	tw.parallel().tween_property(w, "scale", w.scale * 0.7, 0.16)
-	tw.tween_callback(w.queue_free)
+	var w := float(Figures.picture(e["id"], "idle", 0).get_width())
+	return w * (0.30 if e.get("is_boss", false) else 0.24) + 44.0
 
 ## Leuchtender Energiestrahl von A nach B (additiv, kurzer Auf-/Abblendimpuls).
 func _beam(from: Vector2, to: Vector2, color: Color, width: float, hold: float) -> void:
@@ -509,7 +280,7 @@ func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
 		_hero_tex(h, "idle", 0))
 
 ## Posen, die einmal durchlaufen; Wert = höchstens so viele Bilder.
-const POSE_ONCE := {"attack": 99, "attack2": 99, "attack3": 99, "cast": 99, "hit": 99}
+const POSE_ONCE := {"attack": 99, "hit": 99}
 
 ## Körperhaltung: fährt "bend" (Oberkörper vor/zurück, in Kunstpixeln; positiv
 ## = zum Gegenüber) und "squash" (stauchen > 0, strecken < 0) durch die
@@ -545,94 +316,10 @@ const HERO_BODY := {
 	"attack": [[-3.0, 0.04, 0.05], [5.0, -0.04, 0.08], [0.0, 0.0, 0.22]],
 	"attack2": [[-3.0, 0.04, 0.05], [6.0, -0.05, 0.08], [0.0, 0.0, 0.22]],
 	"attack3": [[-4.0, 0.04, 0.06], [6.0, -0.05, 0.10], [0.0, 0.0, 0.22]],
-	"cast": [[2.0, 0.06, 0.18], [-3.0, -0.05, 0.30], [0.0, 0.0, 0.30]],
 	"hit": [[-6.0, 0.06, 0.05], [3.0, 0.0, 0.12], [0.0, 0.0, 0.14]],
 	"block": [[2.0, 0.07, 0.12], [1.0, 0.04, 0.16]],
 	"cheer": [[0.0, 0.08, 0.10], [0.0, -0.08, 0.12], [0.0, 0.0, 0.14]],
 }
-
-## Geisterbild der Kraft: ein blaues, durchscheinendes Ebenbild löst sich hinter
-## der Figur, begleitet von kreisenden Lichtbögen und aufsteigenden Funken.
-func _spirit(h: Dictionary, color: Color, dur := 1.3) -> void:
-	if auto_mode != "" or h.is_empty() or not is_instance_valid(h["sprite"]):
-		return
-	var s: Sprite2D = h["sprite"]
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	add.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	var tint := color.lerp(Color(0.35, 0.55, 1.0), 0.6)
-	var g := Sprite2D.new()
-	g.texture = SpriteFactory.hero_battle_frame(h["data"]["id"], 0, "attack")
-	g.flip_h = s.flip_h
-	g.material = Fx.spirit_material(tint)
-	g.modulate = Color(1, 1, 1, 0.0)
-	g.position = s.position + Vector2(20, -8)
-	g.z_index = -1
-	add_child(g)
-	var n := Figures.frames(h["data"]["id"], "attack")
-	var tw := g.create_tween()
-	tw.tween_property(g, "modulate:a", 0.85, 0.22)
-	tw.parallel().tween_property(g, "position", s.position + Vector2(52, -22), 0.45) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(g, "scale", Vector2(1.22, 1.22), 0.45)
-	tw.tween_method(func(f: float):
-		g.texture = SpriteFactory.hero_battle_frame(h["data"]["id"], int(f), "attack"),
-		0.0, float(n - 1), maxf(dur - 0.75, 0.25))
-	tw.tween_property(g, "modulate:a", 0.0, 0.30)
-	tw.parallel().tween_property(g, "position", s.position + Vector2(66, -46), 0.30)
-	tw.tween_callback(g.queue_free)
-	# Lichtbögen: drei Ringstücke kreisen auf flachen Bahnen um die Figur.
-	for i in 3:
-		var arc := Line2D.new()
-		arc.width = 5.0
-		var w := Curve.new()
-		w.add_point(Vector2(0, 0)); w.add_point(Vector2(0.6, 1)); w.add_point(Vector2(1, 0))
-		arc.width_curve = w
-		arc.default_color = color.lerp(Color(0.75, 0.95, 1.0), 0.6)
-		arc.material = add
-		arc.antialiased = true
-		var rad := 48.0 + i * 15.0
-		for k in 15:
-			arc.add_point(Vector2.from_angle(k / 14.0 * 1.7) * rad)
-		var holder := Node2D.new()
-		holder.position = s.position + Vector2(8, 14 - i * 22)
-		holder.scale = Vector2(1.0, 0.42)
-		holder.z_index = 3
-		holder.modulate.a = 0.0
-		holder.add_child(arc)
-		add_child(holder)
-		arc.rotation = i * 2.1
-		var at := holder.create_tween()
-		at.tween_interval(i * 0.08)
-		at.tween_property(holder, "modulate:a", 0.9, 0.18)
-		at.tween_interval(maxf(dur - 0.7, 0.1))
-		at.tween_property(holder, "modulate:a", 0.0, 0.30)
-		at.tween_callback(holder.queue_free)
-		arc.create_tween().tween_property(arc, "rotation", i * 2.1 + (5.5 if i % 2 == 0 else -5.5), dur + 0.3) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	var p := CPUParticles2D.new()
-	p.position = s.position + Vector2(14, 44)
-	p.amount = 22
-	p.lifetime = 0.9
-	p.one_shot = true
-	p.explosiveness = 0.35
-	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	p.emission_rect_extents = Vector2(56, 8)
-	p.direction = Vector2(0, -1)
-	p.spread = 10.0
-	p.gravity = Vector2(0, -70)
-	p.initial_velocity_min = 40.0
-	p.initial_velocity_max = 120.0
-	p.scale_amount_min = 0.4
-	p.scale_amount_max = 1.1
-	p.color = Color(0.45, 0.95, 1.0, 0.9)
-	p.texture = SpriteFactory.circle(3, Color.WHITE)
-	p.material = add
-	p.emitting = true
-	add_child(p)
-	get_tree().create_timer(dur + 1.2).timeout.connect(func():
-		if is_instance_valid(p):
-			p.queue_free())
 
 ## Weißer Trefferblitz über den Figuren-Shader.
 func _unit_flash(s: Sprite2D, amount := 0.9, dur := 0.16) -> void:
@@ -740,27 +427,6 @@ func _epose_step(f: float, e: Dictionary, name: String, n: int) -> void:
 	(e["sprite"] as Sprite2D).texture = tex
 	if is_instance_valid(e.get("refl")):
 		(e["refl"] as Sprite2D).texture = tex
-
-func _weapon_glint(wp: Sprite2D) -> void:
-	if wp == null or not is_instance_valid(wp):
-		return
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	var g := Sprite2D.new()
-	g.texture = SpriteFactory.particle("star_07")
-	g.modulate = Color(1.0, 1.0, 0.92, 0.0)
-	g.material = mat
-	g.scale = Vector2(0.06, 0.06)
-	g.position = Vector2(0, -26)  # nahe der Klingenspitze
-	g.z_index = 2
-	wp.add_child(g)
-	var tw := g.create_tween()
-	tw.tween_property(g, "modulate:a", 1.0, 0.08)
-	tw.parallel().tween_property(g, "scale", Vector2(0.22, 0.22), 0.16) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(g, "rotation", 1.2, 0.2)
-	tw.tween_property(g, "modulate:a", 0.0, 0.1)
-	tw.tween_callback(g.queue_free)
 
 ## Träge Idle-Kamera: minimales Atmen in Zoom und Position, wirkt „gefilmt".
 func _camera_idle() -> void:
@@ -903,17 +569,6 @@ func _float_text(pos: Vector2, text: String, color: Color, size := 30) -> void:
 	tw.parallel().tween_property(l, "position:x", l.position.x + drift, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.55)
 	tw.tween_callback(l.queue_free)
-
-func _slash_arc(pos: Vector2) -> void:
-	var arc := Polygon2D.new()
-	arc.polygon = PackedVector2Array([Vector2(-30, -34), Vector2(6, -6), Vector2(-26, 30), Vector2(-12, -4)])
-	arc.color = Color(1, 1, 1, 0.9)
-	arc.position = pos
-	add_child(arc)
-	var tw := create_tween()
-	tw.tween_property(arc, "rotation", 0.9, 0.18)
-	tw.parallel().tween_property(arc, "modulate:a", 0.0, 0.22)
-	tw.tween_callback(arc.queue_free)
 
 ## Explosion aus echten Partikeltexturen (Kenney CC0): Lichtblitz,
 ## rollender Feuerball, aufquellender Rauch, Trümmer und Brandfleck.
