@@ -2,7 +2,7 @@
 //   br  Atem -1..1 | wind Ausholen | str Schlag | cast Sammeln | rel Entladen
 //   rec Rückstoß | fall Zusammenbruch | roar Aufbäumen (alle 0..1) | t Zeit 0..1
 import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
-import { REST, mixPose, skeleton, boot, cape, ribbon, spikes, face } from './rig.mjs';
+import { REST, mixPose, skeleton, boot, cape, spikes, face } from './rig.mjs';
 import { M as H, arm, leg, ofuda } from './people.mjs';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max;

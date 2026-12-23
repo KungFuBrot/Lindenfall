@@ -75,17 +75,6 @@ export function cape(b, m, sk, o) {
     b.chain(m, pts, o.r ?? 3.4, (o.r ?? 3.4) * 0.75, { k: 3.2, bands: o.bands });
   }
 }
-/** Haarsträhnen vom Hinterkopf */
-export function locks(b, m, sk, o) {
-  for (let i = 0; i < o.n; i++) {
-    const u = o.n > 1 ? i / (o.n - 1) * 2 - 1 : 0; const pts = []; const R = sk.S.head;
-    for (let j = 0; j <= 4; j++) {
-      const f = j / 4; const w = Math.sin(o.t * Math.PI * 2 - f * 2.6 + i) * 1.4 * f;
-      pts.push(V.add(V.add(sk.head, sk.hf([u * R * (o.spread ?? 0.75), R * 0.15 - f * 2, -R * 0.62])), [u * 2 * f + w * 0.6, -f * o.len * (1 - Math.min((o.wind ?? 0) * 0.03, 0.6)) * (1 - 1.7 * (o.up ?? 0)), -f * (2 + (o.wind ?? 0)) - w * 0.4]));
-    }
-    b.chain(m, pts, o.r ?? 3.2, 0.9, { k: 2.4 });
-  }
-}
 /** Spitze Strähnen: list = [von, nach, Radius] in Kopfmaßen (1 = Kopfradius) */
 export function spikes(b, m, sk, list, o = {}) {
   const R = sk.S.head, at = v => V.add(sk.head, sk.hf(V.mul(v, R)));

@@ -1,6 +1,6 @@
 // Beschwörungen: Ifrit, Bahamut und Leviathan (Kopf, Glied und Schwanz einzeln,
 // das Spiel reiht sie entlang einer Kurve auf).
-import { Body, V, mat, rotX, rotZ, lerp, clamp } from './engine.mjs';
+import { Body, V, mat, rotX, clamp } from './engine.mjs';
 import { M as H, horn, claw } from './monsters.mjs';
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 const glow = r => mat(r, { glow: 1 });

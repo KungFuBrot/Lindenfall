@@ -2,8 +2,8 @@
 // Jede Aktion besteht aus Phasen (ansetzen, ausholen, zuschlagen, nachschwingen,
 // zurück). Das Spiel fährt sie über BattleFx._clip einzeln an, damit Bild und
 // Bewegung zusammenpassen.
-import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
-import { REST, keyed, mixPose, skeleton, boot, cape, locks, spikes, ribbon, face } from './rig.mjs';
+import { Body, V, mat, rotX, rotY, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
+import { REST, keyed, mixPose, skeleton, boot, cape, spikes, ribbon, face } from './rig.mjs';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 export const M = {

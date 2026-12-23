@@ -1,5 +1,5 @@
 // Klangbaukasten: kleine Bausteine (Rauschen, Filter, schwingende Körper, Saiten,
-// Hall), aus denen sounds.mjs die Angriffsgeräusche schichtet. Alles mono, 44,1 kHz.
+// Hall), aus denen bake.mjs die Angriffsgeräusche schichtet. Alles mono, 44,1 kHz.
 import fs from 'node:fs';
 export const SR = 44100, TAU = Math.PI * 2;
 export const buf = s => new Float32Array(Math.ceil(s * SR));

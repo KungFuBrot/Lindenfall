@@ -1,6 +1,7 @@
 // Backt die Angriffsgeräusche nach assets/sfx_own/ (eigene Werke, CC0).
 //   node tools/sounds/bake.mjs [name ...]      (ohne Namen: alle)
 //   node tools/sounds/bake.mjs --sheet bild.png name ...   zeigt Spektrogramme zum Prüfen
+// SFXOUT=<ordner>: Probelauf, schreibt nur dorthin.
 // Mehrere Fassungen eines Klangs heißen name_1, name_2 …; das Spiel wechselt ab.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { SR, buf, gen, noise, filt, env, decay, mix, drive, osc, modal, pluck, hall, master, writeWav, reseed, rnd, ran, lerp, glide, bell, clamp, loud, TAU } from './synth.mjs';
@@ -106,15 +107,69 @@ const S = {
 };
 
 // ---------- Ausgabe ----------
-const here = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(here, '../../assets/sfx_own'); const args = process.argv.slice(2), sheet = args[0] === '--sheet' ? args.splice(0, 2)[1] : null;
-const names = args.length ? args : Object.keys(S); const made = [];
-for (const n of names) { const [level, count, make] = S[n]; for (let k = 0; k < count; k++) { reseed([...n].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7) + k * 977); const x = master(make(k), level); made.push([count > 1 ? `${n}_${k + 1}` : n, x]); } }
-if (!sheet) { fs.mkdirSync(OUT, { recursive: true }); let kb = 0; for (const [n, x] of made) { writeWav(path.join(OUT, n + '.wav'), x); kb += x.length * 2 / 1024; } console.log(`${made.length} Klänge, ${Math.round(kb)} KB`); }
-for (const [n, x] of made) { let peak = 0, z = 0; for (let i = 0; i < x.length; i++) { peak = Math.max(peak, Math.abs(x[i])); if (!Number.isFinite(x[i])) z++; } if (z || peak < 0.05 || peak > 0.995) console.log('PRÜFEN', n, 'Spitze', peak.toFixed(2), 'kaputt', z); if (sheet) console.log(n.padEnd(16), (x.length / SR).toFixed(2) + ' s', 'Spitze', peak.toFixed(2), 'laut', loud(x).toFixed(1)); }
-if (sheet) {
-  const { writePng } = await import('../figures/engine.mjs'); const C = 6, w = 300, h = 150, rows = Math.ceil(made.length / C), W = C * w, H = rows * h, d = new Uint8Array(W * H * 4).fill(255); const N = 1024;
-  made.forEach(([n, x], m) => { for (let c = 0; c < w - 4; c++) { const at = Math.floor(c / (w - 4) * Math.max(x.length, SR * 0.5)); const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = (x[at + i] ?? 0) * (0.5 - 0.5 * Math.cos(TAU * i / N)); fft(re, im);
-    for (let r = 0; r < h - 4; r++) { const f = 40 * Math.pow(450, 1 - r / (h - 5)), k = Math.min(Math.round(f / SR * N), N / 2 - 1), v = clamp((20 * Math.log10(Math.hypot(re[k], im[k]) + 1e-6) + 45) / 80), o = ((Math.floor(m / C) * h + r) * W + (m % C) * w + c) * 4; d[o] = 255 * clamp(v * 2.2 - 0.6); d[o + 1] = 255 * clamp(v * 1.8 - 0.9); d[o + 2] = 255 * clamp(v < 0.5 ? v * 1.5 : 1.5 - v * 1.4); } } });
-  writePng(sheet, W, H, d);
+const here = path.dirname(fileURLToPath(import.meta.url)), OUT = process.env.SFXOUT ?? path.join(here, '../../assets/sfx_own');
+const args = process.argv.slice(2), sheet = args[0] === '--sheet' ? args.splice(0, 2)[1] : null;
+const seedOf = (name, take) => ([...name].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) + take * 977;
+
+const made = [];   // [Dateiname, Abtastwerte]
+for (const n of args.length ? args : Object.keys(S)) {
+  const [level, count, make] = S[n];
+  for (let k = 0; k < count; k++) {
+    reseed(seedOf(n, k));
+    made.push([count > 1 ? `${n}_${k + 1}` : n, master(make(k), level)]);
+  }
 }
-function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = -TAU / l; for (let i = 0; i < n; i += l) for (let k = 0; k < l / 2; k++) { const c = Math.cos(a * k), s = Math.sin(a * k), p = i + k, q = p + l / 2, x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c; re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y; } } }
+for (const [n, x] of made) {
+  const peak = x.reduce((a, v) => Math.max(a, Math.abs(v)), 0), broken = x.reduce((a, v) => a + !Number.isFinite(v), 0);
+  if (broken || peak < 0.05 || peak > 0.995) console.log('PRÜFEN', n, 'Spitze', peak.toFixed(2), 'kaputt', broken);
+  if (sheet) console.log(n.padEnd(16), (x.length / SR).toFixed(2) + ' s', 'Spitze', peak.toFixed(2), 'laut', loud(x).toFixed(1));
+}
+if (sheet) await drawSpectra(sheet);
+else {
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const [n, x] of made) writeWav(path.join(OUT, n + '.wav'), x);
+  console.log(`${made.length} Klänge, ${Math.round(made.reduce((kb, [, x]) => kb + x.length * 2 / 1024, 0))} KB`);
+}
+
+/** Bogen mit einem Spektrogramm je Klang: Zeit nach rechts, 40 Hz bis 18 kHz nach oben */
+async function drawSpectra(file) {
+  const { writePng } = await import('../figures/engine.mjs');
+  const C = 6, w = 300, h = 150, N = 1024, W = C * w, H = Math.ceil(made.length / C) * h;
+  const d = new Uint8Array(W * H * 4).fill(255);
+  made.forEach(([, x], m) => {
+    for (let c = 0; c < w - 4; c++) {
+      const at = Math.floor(c / (w - 4) * Math.max(x.length, SR * 0.5));
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let i = 0; i < N; i++) re[i] = (x[at + i] ?? 0) * (0.5 - 0.5 * Math.cos(TAU * i / N));
+      fft(re, im);
+      for (let r = 0; r < h - 4; r++) {
+        const f = 40 * Math.pow(450, 1 - r / (h - 5)), k = Math.min(Math.round(f / SR * N), N / 2 - 1);
+        const v = clamp((20 * Math.log10(Math.hypot(re[k], im[k]) + 1e-6) + 45) / 80);
+        const o = ((Math.floor(m / C) * h + r) * W + (m % C) * w + c) * 4;
+        d[o] = 255 * clamp(v * 2.2 - 0.6);
+        d[o + 1] = 255 * clamp(v * 1.8 - 0.9);
+        d[o + 2] = 255 * clamp(v < 0.5 ? v * 1.5 : 1.5 - v * 1.4);
+      }
+    }
+  });
+  writePng(file, W, H, d);
+}
+
+/** Schnelle Fouriertransformation an Ort und Stelle, Länge eine Zweierpotenz */
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let b = n >> 1;
+    for (; j & b; b >>= 1) j ^= b;
+    j ^= b;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; }
+  }
+  for (let l = 2; l <= n; l <<= 1) {
+    const a = -TAU / l;
+    for (let i = 0; i < n; i += l) for (let k = 0; k < l / 2; k++) {
+      const c = Math.cos(a * k), s = Math.sin(a * k), p = i + k, q = p + l / 2;
+      const x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c;
+      re[q] = re[p] - x; im[q] = im[p] - y; re[p] += x; im[p] += y;
+    }
+  }
+}

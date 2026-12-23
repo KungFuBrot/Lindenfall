@@ -1,8 +1,8 @@
 // Requisiten der Kampfeffekte, im selben Stil wie die Figuren gezeichnet.
 // Geschosse fliegen nach rechts; das Spiel dreht sie in ihre Flugrichtung.
-import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
+import { Body, V, mat, rotX, rotZ, lerp, smooth, enlarge, big } from './engine.mjs';
 import { M as H, ofuda as paper } from './people.mjs';
-import { M, claw, skull } from './monsters.mjs';
+import { M, skull } from './monsters.mjs';
 const FOX = mat('#6a2404 #b05a10 #e89a28 #ffcc58 #fff0b0', { lift: 0.10 });
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 const flame = (b, c, d, len, r, t, a = H.flash, z = M.ember) => { for (let i = 0; i < 4; i++) { const w = [0, sin(t * TAU + i * 2) * r * 0.5, cos(t * TAU + i * 1.7) * r * 0.4]; b.g().cap(i < 2 ? z : a, V.add(c, V.mul(w, 0.4)), V.add(V.add(c, V.mul(d, len * (1 - i * 0.2) * (0.85 + 0.15 * sin(t * TAU * 2 + i)))), w), r * (1 - i * 0.18), 0.4); } };
