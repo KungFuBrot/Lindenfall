@@ -32,8 +32,7 @@ func _summon_portal(pos: Vector2, color: Color) -> void:
 ## Augenband. Liefert die Kreise und die Abdunklung für _summon_close.
 func _summon_open(h: Dictionary, sm: Dictionary, sign_: String, color: Color, seal: Color, dim: float) -> Dictionary:
 	_say("%s summons %s!" % [h["data"]["name"], sm["name"]])
-	if h.get("bob") != null:
-		(h["bob"] as Tween).kill()
+	_pause_bob(h)
 	var veil := _dim_world(dim)
 	AudioManager.play_sfx("ult_charge")
 	var rite := await _cast_ritual(h, seal)
