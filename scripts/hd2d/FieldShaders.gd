@@ -188,15 +188,9 @@ uniform vec4 region = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float flip = 0.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float gain = 1.0;
-uniform float breathe = 0.0;
-uniform float phase = 0.0;
 void fragment() {
 	vec2 uv = UV;
 	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
-	vec2 size = region.zw * vec2(textureSize(tex, 0));
-	float up = 1.0 - uv.y;
-	uv.y += floor(breathe * (0.5 + 0.5 * sin(TIME * 2.4 + phase)) * smoothstep(0.2, 0.6, up) + 0.5) * 2.0 / size.y;
-	if (uv.y > 1.0) { discard; }
 	vec4 t = texture(tex, region.xy + uv * region.zw);
 	if (t.a < 0.5) { discard; }
 	ALBEDO = t.rgb * tint.rgb;

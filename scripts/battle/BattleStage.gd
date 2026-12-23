@@ -7,6 +7,8 @@ extends BattleAnime
 ## Standplätze der Gegner, in der Tiefe gestaffelt.
 const ENEMY_SPOTS := [Vector2(330, 160), Vector2(142, 206), Vector2(280, 284)]
 
+var later: Array = []    # Dateien, die in Menüpausen zu laden sind
+var breathing := false   # läuft der Leerlauf der Figuren?
 var arena: Arena3D   # 3D-Bühne hinter den Kämpfern
 
 ## Licht und Farbe der 2D-Ebene je Schauplatz: "ambient" ist das Grundlicht der
@@ -79,7 +81,7 @@ func _build_scene() -> void:
 		var hrefl := _attach_cast_shadow(s, foot_h)
 		add_child(s)
 		heroes.append({"data": data, "sprite": s, "home": home, "ult_used": false,
-			"frame": 0, "anim": "idle", "refl": hrefl})
+			"frame": 0.0, "anim": "idle", "lock": "", "pace": randf_range(0.85, 1.2), "refl": hrefl})
 
 	# Gegner-Skalierung: Am Anfang sind alle Dungeons gleich schwer — die höheren
 	# Grundwerte der späteren Dungeons werden über ihre `tier`-Stufe aufs
@@ -91,6 +93,33 @@ func _build_scene() -> void:
 		# In der Tiefe gestaffelt, damit alle Füße über der Menükante bleiben.
 		var spot: Vector2 = Vector2(222, 222) if boss_slot else ENEMY_SPOTS[i % ENEMY_SPOTS.size()]
 		enemies.append(_make_enemy(enemy_ids[i], spot))
+
+## Was der Kampf gleich braucht, lädt in der schwarzen Blende: alles vom Gegner,
+## von den Helden die häufigen Haltungen. Der Rest folgt Datei für Datei, während
+## ein Menü offen ist (_process), damit kein Angriff beim ersten Mal stockt.
+func _fetch_ahead() -> void:
+	var now := []
+	for e in enemies:
+		now += Figures.paths(e["id"])
+		if e["is_boss"]:
+			now.append(Figures.path("cut", e["id"]))
+	for h in heroes:
+		var id: String = h["data"]["id"]
+		for anim in ["idle", "run", "attack", "hit", "block"]:
+			now.append(Figures.path(id, anim))
+		later += Figures.paths(id) + [Figures.path("cut", id)]
+		for sm: Dictionary in h["data"].get("summons", []):
+			if GameState.skill_unlocked(sm):
+				later += Figures.paths(sm["id"])
+	if enemy_ids.has("boss4"):
+		later += Figures.paths("grauschemen")   # ruft sie zur Verstärkung
+	later += Figures.paths("fx")
+	for dir: String in [GLYPHS, SpriteFactory.PARTICLES, AudioManager.OWN_DIR]:
+		for f in ResourceLoader.list_directory(dir):
+			if f.get_extension() in ["png", "wav"]:
+				later.append(dir + f)
+	for file: String in now:
+		Fx.fetch(file)
 
 ## Weicher Schatten unter einem Kämpfer (als Kind, skaliert also mit).
 func _attach_shadow(s: Sprite2D, rx: int, ry: int, foot_y: float) -> void:
@@ -340,36 +369,20 @@ func _add_theme_weather() -> void:
 
 ## Lebendiger Leerlauf: alle Figuren durchlaufen ihre Atembilder.
 func _start_idle_animations() -> void:
-	# Jede Figur taktet ihre Frames eigenständig und leicht unterschiedlich
-	# schnell — im globalen Gleichtakt wirkte die Szene wie ein starres GIF.
-	for e in enemies:
-		_start_enemy_ticker(e)
-	for h in heroes:
-		_unit_ticker(randf_range(0.13, 0.19), func():
-			# Läuft gerade eine Einmal-Pose (Schlag, Zauber, Treffer), taktet
-			# die ihre Bilder selbst — der Ticker hält sich heraus.
-			if String(h.get("lock", "")) != "" and h["lock"] == h["anim"]:
-				return
-			if h["data"]["hp"] > 0:
-				# Wie bei den Kreaturen: ruhiges Atmen, volles Tempo im Kampf.
-				if h["anim"] == "idle":
-					h["tick"] = int(h.get("tick", 0)) + 1
-					if int(h["tick"]) % 3 != 0:
-						return
-				h["frame"] = (h["frame"] + 1) % Figures.frames(h["data"]["id"], h["anim"])
-				_hero_tex(h, h["anim"], h["frame"]))
+	breathing = true
 	# Drohgebärde: alle paar Sekunden richtet sich eine wartende Kreatur auf
 	# und lehnt sich vor. Sonst steht die Gegnerseite zwischen den Zügen nur
 	# atmend herum.
 	var menace := Timer.new()
-	menace.wait_time = 3.4
+	menace.wait_time = 3.4 if boss_def.is_empty() else 7.0
 	menace.autostart = true
 	menace.timeout.connect(func():
 		var idle_ones := enemies.filter(func(e: Dictionary) -> bool:
 			return e["alive"] and e.get("anim", "idle") == "idle")
 		if idle_ones.is_empty():
 			return
-		_epose(idle_ones[randi() % idle_ones.size()], "taunt", 0.95))
+		var one: Dictionary = idle_ones[randi() % idle_ones.size()]
+		_epose(one, "taunt", 1.5 if one["is_boss"] else 0.95))
 	add_child(menace)
 	var glint_timer := Timer.new()
 	glint_timer.wait_time = 2.6
@@ -391,14 +404,6 @@ func _start_idle_animations() -> void:
 		tw.tween_property(glint, "modulate:a", 0.0, 0.22)
 		tw.tween_callback(glint.queue_free))
 	add_child(glint_timer)
-
-## Eigener Frame-Ticker pro Figur (leicht versetzte Perioden = organisches Bild).
-func _unit_ticker(period: float, cb: Callable) -> void:
-	var t := Timer.new()
-	t.wait_time = period
-	t.autostart = true
-	t.timeout.connect(cb)
-	add_child(t)
 
 ## Idle-Wippen zentral anhalten/neustarten — verhindert, dass ein laufender
 ## Bob-Loop in Dash-/Teleport-Animationen hineinpfuscht oder doppelt stapelt.
@@ -608,25 +613,6 @@ func _rim_color() -> Color:
 	var c: Color = THEME_STYLE[arena_theme]["banner"]
 	return Color(c.r, c.g, c.b, 0.34)
 
-## Bild-Ticker eines Gegners (auch für nachträglich gerufene Verstärkung).
-func _start_enemy_ticker(e: Dictionary) -> void:
-	_unit_ticker(randf_range(0.13, 0.19), func():
-		# Auch Gefallene takten weiter — sonst friert der Zusammenbruch
-		# mitten in der Bewegung ein.
-		var anim: String = e.get("anim", "idle")
-		if not e["alive"] and anim != "down":
-			return
-		if String(e.get("lock", "")) != "" and e["lock"] == anim:
-			return
-		# Atmen läuft auf einem Drittel des Takts: mit voller Rate wirkte
-		# es hektisch. Aktionen (Angriff, Treffer) behalten das Tempo.
-		if anim == "idle":
-			e["tick"] = int(e.get("tick", 0)) + 1
-			if int(e["tick"]) % 3 != 0:
-				return
-		e["frame"] = (e["frame"] + 1) % Figures.frames(e["id"], anim)
-		_set_picture(e, Figures.picture(e["id"], anim, e["frame"])))
-
 ## Baut einen Gegner samt Schatten und Aura und liefert seinen
 ## Kampf-Eintrag. Eigene Funktion, damit Bosse mitten im Kampf Verstärkung
 ## rufen können (Die Stille, siehe BattleBossCine._boss4_phase).
@@ -682,10 +668,10 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 	s.modulate = tint
 	s.set_meta("tint", tint)
 	add_child(s)
-	return {"anim": "idle", "name": def["name"], "hp": e_hp, "max_hp": e_hp,
+	return {"anim": "idle", "lock": "", "pace": randf_range(0.85, 1.2), "name": def["name"], "hp": e_hp, "max_hp": e_hp,
 		"atk": e_atk, "def": e_def, "gold": e_gold, "xp": e_xp,
 		"sprite": s, "home": home, "alive": true, "is_boss": is_boss,
-		"id": def["sprite"], "frame": 0, "acts": 0, "enraged": false, "refl": refl,
+		"id": def["sprite"], "frame": 0.0, "acts": 0, "enraged": false, "refl": refl,
 		"proj": def.get("proj", ""), "mist": mist,
 		"attack_line": def.get("attack_line", ""),
 		"special": def.get("special", {}),
@@ -693,7 +679,28 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 		# Goldschild (absorbiert Schaden), Mauer (Treffer bis zum Bruch).
 		"key": id, "charge": "", "sig": 0, "shield": 0, "wall": 0}
 
+## Bildnummern je Sekunde: ruhiges Atmen und Schleifen in Aktion (Deckung, Jubel).
+const BREATH_PACE := 2.1
+const LOOP_PACE := 6.5
+
+## Lässt eine Figur atmen, jede in ihrem eigenen Takt ("pace"). Bildfolgen mit
+## eigenem Ablauf (Schlag, Treffer, Zusammenbruch) tragen sich in "lock" ein und
+## werden hier nicht angerührt.
+func _breathe(u: Dictionary, delta: float) -> void:
+	var anim: String = u["anim"]
+	if u["lock"] == anim or not is_instance_valid(u["sprite"]):
+		return
+	if u["data"]["hp"] <= 0 if u.has("data") else not u["alive"]:
+		return
+	var rate: float = u["pace"] * (BREATH_PACE if anim == "idle" else LOOP_PACE)
+	_show(u, anim, fposmod(u["frame"] + delta * rate, float(Figures.frames(_sheet_id(u), anim))))
+
 ## Die 3D-Bühne folgt jeder Kamerabewegung (Schwenk, Beben, Zoom).
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if arena != null and is_instance_valid(cam):
 		arena.follow(cam)
+	if breathing:
+		for u: Dictionary in heroes + enemies:
+			_breathe(u, delta)
+	if not later.is_empty() and ui_state in ["menu", "target"] and Engine.get_process_frames() % 2 == 0:
+		Fx.fetch(later.pop_front())

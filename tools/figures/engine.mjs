@@ -163,6 +163,8 @@ function scene(list, p, want) {
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16 - 0.5);
 
 /** Kampfbilder werden größer gezeichnet als Feldbilder: mehr Bildpunkte, gleiche Körper */
+/** Wert einer Tabelle zwischen den Einträgen: Bildnummern dürfen Zwischenbilder (3.5) sein */
+export const tab = (list, i) => { const k = Math.min(Math.floor(i), list.length - 1), f = i - k; return f > 0 && k + 1 < list.length ? list[k] * (1 - f) + list[k + 1] * f : list[k]; };
 export const BATTLE_ZOOM = 1.3;
 export function enlarge(cfg) {
   const w = Math.round(cfg.w * BATTLE_ZOOM / 2) * 2, h = Math.round(cfg.h * BATTLE_ZOOM / 2) * 2;

@@ -10,27 +10,40 @@ static var _cache := {}
 
 ## Partikelbild aus dem Kenney Particle Pack (CC0): Rauch, Feuer, Funken.
 static func particle(name: String) -> Texture2D:
-	var key := "particle_" + name
-	if not _cache.has(key):
-		_cache[key] = load(PARTICLES + name + ".png")
-	return _cache[key]
+	return Fx.fetch(PARTICLES + name + ".png")
 
 ## Kreis, der zum Rand hin ausläuft.
 static func circle(radius: int, color: Color) -> Texture2D:
 	var key := "circle_%d_%s" % [radius, color.to_html()]
 	if _cache.has(key):
 		return _cache[key]
-	var s := radius * 2
-	var img := _img(s, s)
-	for y in s:
-		for x in s:
-			var d := Vector2(x - radius + 0.5, y - radius + 0.5).length()
-			if d < radius:
-				var c := color
-				c.a *= clamp(1.0 - d / radius, 0.0, 1.0)
-				img.set_pixel(x, y, c)
-	var t := _tex(img)
+	var t: Texture2D
+	if radius > 8:
+		t = radial(radius, [0.0, 1.0], [color, Color(color, 0.0)])
+	else:   # so kleine Punkte setzt der Verlauf der Engine neben die Mitte
+		var img := _img(radius * 2, radius * 2)
+		for y in radius * 2:
+			for x in radius * 2:
+				var d := Vector2(x - radius + 0.5, y - radius + 0.5).length()
+				if d < radius:
+					img.set_pixel(x, y, Color(color, color.a * (1.0 - d / radius)))
+		t = _tex(img)
 	_cache[key] = t
+	return t
+
+## Kreisförmiger Verlauf von der Mitte (0) zum Rand (1); hard = ohne Übergänge.
+static func radial(radius: int, stops: Array, colors: Array, hard := false) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT if hard else Gradient.GRADIENT_INTERPOLATE_LINEAR
+	g.offsets = PackedFloat32Array(stops)
+	g.colors = PackedColorArray(colors)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.width = radius * 2
+	t.height = radius * 2
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
 	return t
 
 ## Vertikaler Farbverlauf für stimmungsvolle Hintergründe.

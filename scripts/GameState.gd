@@ -200,6 +200,7 @@ const ENCOUNTERS := {
 
 ## Nutzer-Einstellungen (überleben Neustarts via user://settings.cfg).
 var touch_pad := true  # Bildschirm-Tasten (D-Pad) anzeigen — Standard: an
+var thrift := 0  # zuletzt nötige Sparstufe des Bildes (Kit3D.LEVELS)
 var debug_mode := false  # schaltet alle Fähigkeiten und Dungeons frei — Standard: aus
 
 func _ready() -> void:
@@ -211,12 +212,14 @@ func _load_settings() -> void:
 	if cfg.load("user://settings.cfg") == OK:
 		touch_pad = cfg.get_value("input", "touch_pad", true)
 		debug_mode = cfg.get_value("debug", "enabled", false)
+		thrift = clampi(cfg.get_value("video", "thrift", 0), 0, Kit3D.LEVELS.size() - 1)
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://settings.cfg")  # bestehende Werte bewahren
 	cfg.set_value("input", "touch_pad", touch_pad)
 	cfg.set_value("debug", "enabled", debug_mode)
+	cfg.set_value("video", "thrift", thrift)
 	cfg.save("user://settings.cfg")
 
 func set_touch_pad(value: bool) -> void:
@@ -227,6 +230,10 @@ func set_touch_pad(value: bool) -> void:
 
 func set_debug_mode(value: bool) -> void:
 	debug_mode = value
+	_save_settings()
+
+func remember_thrift(level: int) -> void:
+	thrift = level
 	_save_settings()
 
 ## Kompletter Neustart (nach dem Abspann): alles zurück auf Anfang.

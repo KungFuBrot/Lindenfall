@@ -1,6 +1,6 @@
 // Requisiten der Kampfeffekte, im selben Stil wie die Figuren gezeichnet.
 // Geschosse fliegen nach rechts; das Spiel dreht sie in ihre Flugrichtung.
-import { Body, V, mat, rotX, rotZ, lerp, smooth, enlarge, big } from './engine.mjs';
+import { Body, V, mat, rotX, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
 import { M as H, ofuda as paper } from './people.mjs';
 import { M, skull } from './monsters.mjs';
 const FOX = mat('#6a2404 #b05a10 #e89a28 #ffcc58 #fff0b0', { lift: 0.10 });
@@ -25,7 +25,7 @@ const P = {
   // Goldener Fuchsgeist
   fox: [104, 60, 4, (b, t) => { const w = sin(t * TAU); b.g().ell(M.goldG, [22, 4, 0], [13, 11, 9]).cap(M.goldG, [28, 1, 0], [42, -3, 0], 6, 1.6, { k: 3 }); for (const s of [-1, 1]) b.cap(M.goldG, [16, 11, s * 5], [9, 25, s * 7], 4.4, 0.6, { k: 1 }); b.g().cap(M.rust, [25, 6, 8], [31, 4.4, 7], 1.4, 0.8); for (let i = 0; i < 5; i++) b.g().chain(i % 2 ? M.goldD : M.goldG, [[12, 2, 0], [-6, w * 5 + i * 2 - 4, 0], [-26, -w * 7 + i * 4 - 8, 0], [-44, w * 8 + i * 6 - 12, 0]], 6.4 - i * 0.5, 0.6, { k: 2 }); }],
   // Fuchsschweif: dünn aus dem Boden, bauschig, weiße Spitze; er peitscht im Bogen
-  tail: [132, 196, 7, (b, _, i) => { const r = [0.15, 0.62, 1, 1.03, 1, 0.7, 0.2][i], L = 172 * r, bend = [0.2, 0.7, 1, 0.75, 0.55, 0.5, 0.3][i], N = 14;
+  tail: [132, 196, 7, (b, _, i) => { const r = tab([0.15, 0.62, 1, 1.03, 1, 0.7, 0.2], i), L = 172 * r, bend = tab([0.2, 0.7, 1, 0.75, 0.55, 0.5, 0.3], i), N = 14;
     const p = q => [sin(q * 4.4 - 0.5) * 24 * bend * q + q * q * 14 * bend, q * L - 6, 0], w = q => 21 * (q < 0.62 ? 0.28 + 0.72 * smooth(q / 0.62) : Math.max(0.04, 1 - ((q - 0.62) / 0.40) ** 1.5));
     b.g(); for (let j = 0; j < N; j++) { const q = j / N, m = q > 0.66 ? M.porcelain : FOX; b.cap(m, p(q), p(q + 1 / N), w(q), w(q + 1 / N), { k: 7 }); }
     // Fellbüschel an beiden Flanken, zur Spitze gestrichen
@@ -38,5 +38,5 @@ const P = {
   page: [36, 40, 6, (b, t) => { const a = t * TAU, f = rotX(sin(a) * 0.8), ax = [f([cos(a * 0.5), 0, -sin(a * 0.5)]), f([0, 1, 0]), f([sin(a * 0.5), 0, cos(a * 0.5)])]; b.g().box(H.paper, [0, 0, 0], [9, 12, 0.6], { ax, rd: 0.4 }); const at = (x, y) => V.add(V.add(V.mul(ax[0], x), V.mul(ax[1], y)), V.mul(ax[2], 1)); b.g(); for (const x of [-4.6, -1.4, 1.8]) b.cap(M.coal, at(x, 8), at(x, -4), 0.8); b.g().box(H.seal, at(4.6, -7), [2.4, 2.4, 0.5], { ax }); }],
   scrap: [44, 44, 6, (b, t) => { const f = v => rotZ(t * TAU)(rotX(t * TAU * 0.5)(v)); b.g().ring(M.rust, [0, 0, 0], f([0, 0, 1]), 10, 3.4); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; b.ball(M.rust, f([cos(a) * 14, sin(a) * 14, 0]), 2.8); } b.g().cap(M.iron, f([-4, 0, 0]), f([4, 0, 3]), 3.6); }],
 };
-export const jobs = () => Object.entries(P).map(([anim, [w, h, n]]) => ({ id: 'fx', anim, n, w: big(w), h: big(h), rows: 1 }));
+export const jobs = () => Object.entries(P).map(([anim, [w, h, n]]) => ({ id: 'fx', anim, n, w: big(w), h: big(h), rows: 1, loop: anim !== 'hand' && anim !== 'tail' }));
 export function frame(_, anim, i) { const [w, h, n, draw, foot] = P[anim], b = new Body(); draw(b, i / n, i); return [b, enlarge({ w, h, ox: w / 2, oy: foot ?? h / 2, yaw: anim === 'torii' || anim === 'wall' ? 0.30 : 0, pitch: 0.10, rim: '#c0b0ff' })]; }

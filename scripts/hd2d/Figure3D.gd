@@ -15,7 +15,7 @@ var _shown: Texture2D
 static func create(parent: Node3D, pitch: float, shadow_w := 0.95) -> Figure3D:
 	var f := Figure3D.new()
 	f._stretch = 1.0 / cos(deg_to_rad(pitch))
-	f._mat = Fx.material(FieldShaders.FIGURE, {"phase": randf() * TAU})
+	f._mat = Fx.material(FieldShaders.FIGURE)
 	f.mesh = f._quad
 	f.material_override = f._mat
 	parent.add_child(f)
@@ -29,26 +29,31 @@ func show_frame(tex: Texture2D) -> void:
 	if tex == null or tex == _shown:
 		return
 	_shown = tex
-	var size := tex.get_size()
-	var region := Rect2(Vector2.ZERO, Vector2.ONE)
-	var sheet := tex
-	if tex is AtlasTexture:
-		sheet = (tex as AtlasTexture).atlas
-		var whole := sheet.get_size()
-		region = Rect2((tex as AtlasTexture).region.position / whole, (tex as AtlasTexture).region.size / whole)
-	_mat.set_shader_parameter("tex", sheet)
-	_mat.set_shader_parameter("region", Vector4(region.position.x, region.position.y, region.size.x, region.size.y))
-	var s := Vector2(size.x, size.y * _stretch) * UNIT
-	if _quad.size != s:
-		_quad.size = s
-		_quad.center_offset = Vector3(0, Figures.foot(tex) * _stretch * UNIT, 0)
+	var at := tex as AtlasTexture
+	var whole := at.atlas.get_size()
+	_mat.set_shader_parameter("tex", at.atlas)
+	_mat.set_shader_parameter("region", Vector4(at.region.position.x / whole.x, at.region.position.y / whole.y,
+		at.region.size.x / whole.x, at.region.size.y / whole.y))
+	_fit()
+
+## Größe und Lage der Karte: das Blatt enthält nur den bemalten Ausschnitt.
+func _fit() -> void:
+	var at := _shown as AtlasTexture
+	var off := at.margin.position + at.region.size * 0.5 - at.get_size() * 0.5
+	var size := Vector2(at.region.size.x, at.region.size.y * _stretch) * UNIT
+	var place := Vector3(-off.x if flip_h else off.x, (Figures.foot(at) - off.y) * _stretch, 0) * UNIT
+	if _quad.size != size:
+		_quad.size = size
+	if _quad.center_offset != place:
+		_quad.center_offset = place
 
 func _set_flip(v: bool) -> void:
+	if v == flip_h:
+		return
 	flip_h = v
 	_mat.set_shader_parameter("flip", 1.0 if v else 0.0)
-
-func param(key: String, value: Variant) -> void:
-	_mat.set_shader_parameter(key, value)
+	if _shown != null:
+		_fit()
 
 ## Kleiner Hüpfer (Kind, Freude, Schreck).
 func hop(height := 0.22, times := 1) -> void:

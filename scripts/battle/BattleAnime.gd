@@ -10,7 +10,8 @@ extends BattleFx
 func _sheet_id(u: Dictionary) -> String:
 	return u["data"]["id"] if u.has("data") else u["id"]
 
-func _show(u: Dictionary, sheet: String, f: int) -> void:
+## Zeigt ein Bild; gebrochene Nummern sind Zwischenbilder.
+func _show(u: Dictionary, sheet: String, f: float) -> void:
 	if u.is_empty() or not is_instance_valid(u["sprite"]):
 		return
 	u["frame"] = f
@@ -26,22 +27,22 @@ func _stop_loop(u: Dictionary) -> void:
 	u["loop"] = null
 
 ## Spielt die Bilder a bis b eines Blattes in "dur" Sekunden und bleibt auf b
-## stehen. So bestimmt die Bewegung im Raum, welche Phase gerade läuft.
+## stehen. So bestimmt die Bewegung im Raum, welche Phase gerade läuft. Schließt
+## der Abschnitt an den vorigen an (… bis 5, dann ab 6), läuft er von dort durch,
+## damit zwischen Ausholen und Treffer kein Bild fehlt.
 func _clip(u: Dictionary, sheet: String, a: int, b: int, dur: float) -> void:
 	_stop_loop(u)
+	var from := float(a)
+	if u["anim"] == sheet and u["lock"] == sheet and absf(float(u["frame"]) - from) <= 1.01 and dur > 0.0:
+		from = u["frame"]
 	u["anim"] = sheet
 	u["lock"] = sheet
-	_show(u, sheet, a)
+	_show(u, sheet, from)
 	if dur <= 0.0:
 		return
 	var tw := create_tween()
 	u["loop"] = tw
-	var steps := absi(b - a)
-	for i in range(1, steps + 1):
-		tw.tween_interval(dur / steps)
-		tw.tween_callback(_show.bind(u, sheet, a + i * signi(b - a)))
-	if steps == 0:
-		tw.tween_interval(dur)
+	tw.tween_method(func(f: float): _show(u, sheet, f), from, float(b), dur)
 	await _wait(dur)
 
 ## Endlosschleife eines Blattes, bis die nächste Phase beginnt.
@@ -49,13 +50,10 @@ func _loop(u: Dictionary, sheet: String, fps := 12.0) -> void:
 	_stop_loop(u)
 	u["anim"] = sheet
 	u["lock"] = sheet
-	var n := Figures.frames(_sheet_id(u), sheet)
-	_show(u, sheet, 0)
+	var n := float(Figures.frames(_sheet_id(u), sheet))
 	var tw := create_tween().set_loops()
 	u["loop"] = tw
-	for i in n:
-		tw.tween_interval(1.0 / fps)
-		tw.tween_callback(_show.bind(u, sheet, (i + 1) % n))
+	tw.tween_method(func(f: float): _show(u, sheet, f), 0.0, n, n / fps)
 
 ## Zurück in die Ruhehaltung; der Leerlauf-Ticker übernimmt wieder.
 func _rest(u: Dictionary) -> void:
@@ -246,6 +244,8 @@ func _cut_in(id: String, title: String, sign_: String, color: Color, from_left :
 	await tw.finished
 	_say("")   # der Name stand im Band; oben ist jetzt Platz für den Angriff
 
+const GLYPHS := "res://assets/glyphs/"
+
 ## Schriftzeichen als Bildelement (Schnitt, Feuer, Groll …), nie als Spieltext.
 ## Gemalt mit Pinsel und Tusche (tools/bake_glyphs.gd); neue Zeichen dort backen.
 func _glyph(text: String, size: int, color: Color) -> Control:
@@ -255,7 +255,7 @@ func _glyph(text: String, size: int, color: Color) -> Control:
 	for i in text.length():
 		for layer: Array in [["_o", Color(0.02, 0.0, 0.03, color.a * 0.9)], ["", color]]:
 			var t := TextureRect.new()
-			t.texture = load("res://assets/glyphs/ink_%x%s.png" % [text.unicode_at(i), layer[0]])
+			t.texture = Fx.fetch(GLYPHS + "ink_%x%s.png" % [text.unicode_at(i), layer[0]])
 			t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			t.size = Vector2(size, size) * 1.12
@@ -430,23 +430,18 @@ func _prop(kind: String, pos: Vector2, fps := 12.0, z := 5) -> Sprite2D:
 	s.position = pos
 	s.z_index = z
 	add_child(s)
-	var n := Figures.frames("fx", kind)
-	if n > 1 and fps > 0.0:
-		var tw := s.create_tween().set_loops()
-		for i in n:
-			tw.tween_interval(1.0 / fps)
-			tw.tween_callback(func(): s.texture = Figures.picture("fx", kind, i + 1))
+	if fps > 0.0 and Figures.frames("fx", kind) > 1:
+		Figures.play(s, "fx", kind, fps)
 	return s
 
 ## Requisite einmal abspielen (Hand, Schweif), Fußpunkt auf "ground".
 func _prop_once(kind: String, ground: Vector2, dur: float, z := 4) -> Sprite2D:
 	var s := _prop(kind, ground, 0.0, z)
 	s.position.y = ground.y - Figures.foot(s.texture)
-	var n := Figures.frames("fx", kind)
+	var n := float(Figures.frames("fx", kind))
 	var tw := s.create_tween()
-	for i in n:
-		tw.tween_callback(func(): s.texture = Figures.picture("fx", kind, i))
-		tw.tween_interval(dur / n)
+	tw.tween_method(func(f: float): s.texture = Figures.picture("fx", kind, f), 0.0, n - 1.0, dur * (n - 1.0) / n)
+	tw.tween_interval(dur / n)
 	tw.tween_callback(s.queue_free)
 	return s
 

@@ -74,7 +74,6 @@ func _boss4_phase(e: Dictionary) -> void:
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		at.parallel().tween_property(asp, "modulate:a", 1.0, 0.5)
 		_burst(spot, Color(0.7, 0.75, 0.85), 10, 110)
-		_start_enemy_ticker(add)
 	await _wait(0.7)
 	for add2 in enemies:
 		if not add2["is_boss"] and add2["alive"] and add2.get("bob") == null:

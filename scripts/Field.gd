@@ -5,7 +5,9 @@ extends Node2D
 ## Die Welt selbst (Gelände, Häuser, Mauern, Licht, Kamera) baut Land3D,
 ## die Figuren sind Figure3D; dieser Knoten trägt nur Regeln und Oberfläche.
 
-const STEP_TIME := 0.18
+const STEP_TIME := 0.18      # Sekunden je Kachel in vollem Lauf
+const WALK_PACE := 13.3      # Bildnummern je Sekunde beim Gehen und im Stand
+const STAND_PACE := 2.0
 
 # Feld-Bosse: welcher Boss in welchem Dungeon thront (bis sein Flag gesetzt ist).
 const FIELD_BOSSES := {
@@ -28,8 +30,12 @@ var world: Land3D
 var player_tile: Vector2i
 var facing := Vector2i(0, 1)
 var moving := false
-var anim_frame := 0      # laufender Animationsindex (0..17) für Idle/Lauf
-var anim_accum := 0.0    # Zeitzähler für den Frame-Wechsel
+var stride := 0.0        # Fortschritt des laufenden Schritts, 0 bis 1
+var speed := 0.0         # Anteil des vollen Lauftempos
+var legs: Array = []     # [Figur, von, nach] für den laufenden Schritt
+var walk_phase := 0.0    # Stand der Gehbewegung
+var clock := 0.0         # Zeit seit dem Betreten, taktet das Atmen
+var boss_figure: Figure3D
 var idle_time := 0.0     # wie lange die Gruppe schon steht
 var steps_since_battle := 0
 var state := "move"  # move | dialogue | shop | locked (Übergang läuft)
@@ -39,6 +45,8 @@ var follower: Figure3D
 var follower_tile: Vector2i
 var follower2: Figure3D       # zweiter Begleiter (Roboter Rax)
 var follower2_tile: Vector2i
+var heading := Vector2i.ZERO    # Laufrichtungen der beiden Begleiter
+var heading2 := Vector2i.ZERO
 var npc_nodes := {}  # Vector2i -> npc dict
 var npc_sprites: Array = []  # [{s, id, pos}] — damit sich Dorfbewohner zur Gruppe drehen können
 
@@ -225,7 +233,7 @@ func _spawn_npcs() -> void:
 		s.show_frame(Figures.field(npc["id"], false, 0, "down"))
 		s.position = world.spot(npc["pos"])
 		npc_nodes[npc["pos"]] = npc
-		npc_sprites.append({"s": s, "id": npc["id"], "pos": npc["pos"], "next": randf_range(2.0, 6.0), "look": "", "until": 0.0})
+		npc_sprites.append({"s": s, "id": npc["id"], "pos": npc["pos"], "phase": randf() * 6.0, "next": randf_range(2.0, 6.0), "look": "", "until": 0.0})
 	# Boss thront hinten im Dungeon, bis er besiegt ist.
 	if FIELD_BOSSES.has(map_id):
 		var cfg: Dictionary = FIELD_BOSSES[map_id]
@@ -237,21 +245,12 @@ func _spawn_npcs() -> void:
 		var bs := Figure3D.create(world, world.pitch, 2.0)
 		bs.show_frame(Figures.picture(boss_id, "idle", 0))
 		bs.position = world.spot(boss_tile)
-		bs.param("breathe", 1.0)
 		# Glühen unter dem Boss macht schon von Weitem klar: Gefahr!
 		var ring := world.decal(Fx.light_texture(), bs.position, Vector2(3.4, 2.6), Color(glow, 0.55), true)
 		_breathe(ring, Vector3.ONE, Vector3(1.3, 1.3, 1.0), 0.9)
 		Kit3D.pulse(Kit3D.lamp(world, bs.position + Vector3(0, 1.2, 1.2), glow, 5.0, 1.8), 1.8)
 		Kit3D.motes(world, bs.position + Vector3(0, 0.8, 0), Vector3(1.2, 0.7, 0.6), Color(glow, 0.9), 16, 0.07, Vector3(0, 0.30, 0))
-		# Der thronende Boss atmet durch die Bilder seines Leerlaufs.
-		var af := {"i": 0}
-		var atimer := Timer.new()
-		atimer.wait_time = 0.18
-		atimer.autostart = true
-		atimer.timeout.connect(func():
-			af["i"] = (af["i"] + 1) % Figures.frames(boss_id, "idle")
-			bs.show_frame(Figures.picture(boss_id, "idle", af["i"])))
-		add_child(atimer)
+		boss_figure = bs
 		npc_nodes[boss_tile] = {"boss": true, "battle_id": boss_id,
 			"name": GameState.ENEMIES[boss_id]["name"], "pos": boss_tile}
 
@@ -316,10 +315,11 @@ func _update_sprites() -> void:
 	# Blickrichtung: nach oben/unten gibt es eigene Ansichten (Rücken bzw.
 	# Gesicht), seitwärts wird die Seitenansicht gespiegelt.
 	_show_walker(player, "serena", facing)
-	var fd := player_tile - follower_tile
+	# Das Gefolge schaut beim Gehen in seine Laufrichtung, im Stand zum Vordermann.
+	var fd := heading if moving else player_tile - follower_tile
 	if fd == Vector2i.ZERO:
 		fd = facing
-	var fd2 := follower_tile - follower2_tile
+	var fd2 := heading2 if moving else follower_tile - follower2_tile
 	if fd2 == Vector2i.ZERO:
 		fd2 = fd
 	_show_walker(follower, "milo", _glance(1, fd))
@@ -327,32 +327,52 @@ func _update_sprites() -> void:
 
 func _show_walker(f: Figure3D, id: String, d: Vector2i) -> void:
 	var view := _dir_name(d)
-	f.show_frame(Figures.field(id, moving, anim_frame, view))
+	f.show_frame(Figures.field(id, moving, walk_phase if moving else clock * STAND_PACE, view))
 	f.flip_h = view == "side" and d.x < 0
 
 func _process(delta: float) -> void:
+	clock += delta
 	idle_time = 0.0 if moving else idle_time + delta
 	_sync_moths()
+	if moving:
+		_walk(delta)
+	elif state == "move" and _held() != Vector2i.ZERO:
+		speed = 0.6   # aus dem Stand kurz anlaufen
+		_try_step(_held())
 	world.follow(player.position, delta, Vector3(facing.x, 0, facing.y) * (0.6 if moving else 0.0))
-	# Das Gehen taktet passend zur Schrittweite (sonst gleiten die Füße über
-	# den Boden), das Atmen im Stand dagegen ganz ruhig.
-	anim_accum += delta
-	var tick := 0.075 if moving else 0.5
-	if anim_accum >= tick:
-		anim_accum = 0.0
-		_npc_life(tick)
-		# 18 = gemeinsames Vielfaches von Gehen (9 Bilder) und Stehen (2 Bilder)
-		# der Figurenblätter; sonst springt der Gehzyklus beim Umlauf.
-		anim_frame = (anim_frame + 1) % 18
-		_update_sprites()
-	if state == "move" and not moving:
-		var dir := Vector2i.ZERO
-		if Input.is_action_pressed("move_up"): dir = Vector2i(0, -1)
-		elif Input.is_action_pressed("move_down"): dir = Vector2i(0, 1)
-		elif Input.is_action_pressed("move_left"): dir = Vector2i(-1, 0)
-		elif Input.is_action_pressed("move_right"): dir = Vector2i(1, 0)
-		if dir != Vector2i.ZERO:
-			_try_step(dir)
+	_npc_life(delta)
+	_update_sprites()
+	if boss_figure != null:
+		boss_figure.show_frame(Figures.picture(FIELD_BOSSES[map_id]["id"], "idle", clock * STAND_PACE * 1.2))
+
+## Richtung, in die gerade gedrückt wird.
+func _held() -> Vector2i:
+	if Input.is_action_pressed("move_up"): return Vector2i(0, -1)
+	if Input.is_action_pressed("move_down"): return Vector2i(0, 1)
+	if Input.is_action_pressed("move_left"): return Vector2i(-1, 0)
+	if Input.is_action_pressed("move_right"): return Vector2i(1, 0)
+	return Vector2i.ZERO
+
+## Führt den laufenden Schritt weiter. Bleibt die Taste gedrückt, geht der Rest
+## der Zeit nahtlos in den nächsten Schritt; sonst rollt die Gruppe aus.
+func _walk(delta: float) -> void:
+	var on := state == "move" and _held() != Vector2i.ZERO
+	speed = move_toward(speed, 1.0 if on else 0.6, delta * 5.0)
+	walk_phase += delta * WALK_PACE * speed
+	stride += delta * speed / STEP_TIME
+	while stride >= 1.0 and moving:
+		stride -= 1.0
+		for l: Array in legs:
+			(l[0] as Figure3D).position = l[2]
+		moving = false
+		_after_step()
+		if state == "move" and _held() != Vector2i.ZERO:
+			_try_step(_held())
+	if moving:
+		for l: Array in legs:
+			(l[0] as Figure3D).position = (l[1] as Vector3).lerp(l[2], stride)
+	else:
+		stride = 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("confirm"):
@@ -382,21 +402,15 @@ func _try_step(dir: Vector2i) -> void:
 		_update_sprites()
 		return
 	moving = true
-	var old := player_tile
-	var old_follower := follower_tile
-	player_tile = target
-	_update_sprites()
+	legs = [[player, player.position, _place(target, 0)], [follower, follower.position, _place(player_tile, 1)],
+		[follower2, follower2.position, _place(follower_tile, 2)]]
 	AudioManager.play_sfx("step")
-	_step_dust(_place(old, 0))
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(player, "position", _place(player_tile, 0), STEP_TIME)
-	tw.tween_property(follower, "position", _place(old, 1), STEP_TIME)
-	tw.tween_property(follower2, "position", _place(old_follower, 2), STEP_TIME)
-	await tw.finished
-	follower_tile = old
-	follower2_tile = old_follower
-	moving = false
-	_after_step()
+	_step_dust(player.position)
+	heading = player_tile - follower_tile
+	heading2 = follower_tile - follower2_tile
+	follower2_tile = follower_tile
+	follower_tile = player_tile
+	player_tile = target
 
 func _after_step() -> void:
 	for portal in map["portals"]:
@@ -468,15 +482,9 @@ func _build_ui() -> void:
 	ui.layer = 10
 	add_child(ui)
 
-	# Tilt-Shift-Tiefenunschärfe zuerst, damit HUD und Textboxen scharf bleiben.
-	ui.add_child(Fx.tilt_shift(4.5, 3.0, 0.5, 0.16))
-
-	# Filmisches Color-Grading + Vignette über der ganzen Karte
-	var g: Array = GRADES[map_id]
-	ui.add_child(Fx.screen_layer(SpriteFactory.gradient(8, 64, g[0], g[1])))
-	# Kräftige Vignette: sie drückt die Ränder zu und lenkt den Blick auf die
-	# Figur — das trägt die unheimliche Stimmung, ohne die Mitte zu verdunkeln.
-	ui.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135, 0.55)))
+	# Tiefenunschärfe, Farbstimmung und dunkler Rand zuerst, damit HUD und
+	# Textboxen scharf bleiben.
+	ui.add_child(Fx.finish([4.5, 3.0, 0.5, 0.16], GRADES[map_id]))
 
 	hud = Label.new()
 	hud.position = Vector2(12, 8)
@@ -559,13 +567,13 @@ func _close_shop() -> void:
 
 ## Dorfbewohner drehen sich in der Nähe zur Heldin; sonst schauen sie sich um,
 ## und Pia hüpft vor Ungeduld.
-func _npc_life(tick: float) -> void:
+func _npc_life(delta: float) -> void:
 	for n: Dictionary in npc_sprites:
 		var s: Figure3D = n["s"]
 		if not is_instance_valid(s):
 			continue
-		n["next"] -= tick
-		n["until"] -= tick
+		n["next"] -= delta
+		n["until"] -= delta
 		if n["next"] <= 0.0:
 			n["next"] = randf_range(2.5, 6.0)
 			n["until"] = randf_range(1.0, 2.4)
@@ -584,7 +592,7 @@ func _npc_life(tick: float) -> void:
 		elif n["until"] > 0.0 and n["look"] != "down":
 			dir = "side"
 			flip = n["look"] == "left"
-		s.show_frame(Figures.field(n["id"], false, anim_frame, dir))
+		s.show_frame(Figures.field(n["id"], false, clock * STAND_PACE + n["phase"], dir))
 		s.flip_h = flip
 
 ## Steht die Gruppe länger, schauen sich die Begleiter um, statt starr auf den

@@ -147,7 +147,7 @@ const botSheets = {
   spear_on: { n: 8, c: 256, keys: BOT.spear_on, gear: 'spear' }, spear_throw: { n: 12, c: 256, keys: BOT.spear_throw, gear: 'spear' }, call: { n: 9, c: 192, keys: BOT.call, gear: 'call' }, mend: { n: 9, c: 192, keys: BOT.mend, gear: 'mend' },
   aim: { n: 4, c: 224, pose: t => breath({ ...hold, c: 1 }, t), loop: 1, gear: 'gun' },
   // Waffe heben: Bild k zielt k Stufen nach oben; dazu Feuer und Laden in jeder Neigung (unten)
-  gun_aim: { n: 8, c: 256, pose: t => ({ ...lift(hold, Math.round(t * 8)), c: 1 }), loop: 1, gear: 'gun' }, rifle_aim: { n: 8, c: 256, pose: t => ({ ...lift(shoulder, Math.round(t * 8)), c: 1 }), loop: 1, gear: 'rifle' }, block: { n: 4, c: 192, pose: t => breath({ ...idleBot, hip: [0, -9, -3], lean: 0.18, twist: 0, headP: 0.1, hR: [5, 50, 21], hL: [-5, 53, 23], wep: [0.7, 0.7, 0.1] }, t), loop: 1 },
+  gun_aim: { n: 8, c: 256, pose: t => ({ ...lift(hold, t * 8), c: 1 }), loop: 1, gear: 'gun' }, rifle_aim: { n: 8, c: 256, pose: t => ({ ...lift(shoulder, t * 8), c: 1 }), loop: 1, gear: 'rifle' }, block: { n: 4, c: 192, pose: t => breath({ ...idleBot, hip: [0, -9, -3], lean: 0.18, twist: 0, headP: 0.1, hR: [5, 50, 21], hL: [-5, 53, 23], wep: [0.7, 0.7, 0.1] }, t), loop: 1 },
   attack: { n: 10, c: 192, keys: [[0, idleBot], [0.35, { ...idleBot, twist: -0.9, hip: [0, -5, -6], hR: [-20, 44, -16] }], [0.55, { ...idleBot, twist: 0.6, hip: [0, -8, 9], lean: 0.34, fL: [8, 0, 20], hR: [-3, 46, 38], hL: [18, 38, -4], wind: 14 }, 'snap'], [0.8, { ...idleBot, twist: 0.6, hip: [0, -8, 9], lean: 0.32, fL: [8, 0, 20], hR: [-3, 46, 36], hL: [18, 38, -4] }], [1, idleBot]] },
   cheer: { n: 6, c: 192, pose: cheerOf(idleBot), loop: 1 }, hit: { n: 5, c: 192, keys: hitOf(idleBot) }, down: { n: 8, c: 192, keys: downOf(idleBot) }, weak: { n: 6, pose: t => breath(kneel, t), loop: 1 },
 };
@@ -393,7 +393,7 @@ const CAST = { serena: [helen, swordSheets, '#8cc8ff'], milo: [janosch, mageShee
   npc_elder: [elder, npcSheets(mageSheets), '#8cc0d8'], npc_kid: [kid, npcSheets(botSheets), '#8cb0ff'], npc_shop: [greta, npcSheets(mageSheets), '#a0a8ff'] };
 const TRAIL = { serena: ['#41618c', '#a4c6de', '#ffffff'], milo: ['#5a3a94', '#a88ad4', '#ffffff'] };
 
-export const jobs = () => Object.entries(CAST).flatMap(([id, [, all]]) => Object.entries(all).map(([anim, s]) => ({ id, anim, n: s.n, w: s.dirs ? 128 : big(s.c ?? 128), h: s.dirs ? 128 : big(s.c ?? 128), rows: s.dirs ?? 1 })));
+export const jobs = () => Object.entries(CAST).flatMap(([id, [, all]]) => Object.entries(all).map(([anim, s]) => ({ id, anim, n: s.n, w: s.dirs ? 128 : big(s.c ?? 128), h: s.dirs ? 128 : big(s.c ?? 128), rows: s.dirs ?? 1, loop: !!s.loop })));
 export function frame(id, anim, i, row) {
   const [draw, all, rim] = CAST[id], s = all[anim], cell = s.c ?? 128; const time = i => { const t = s.loop ? i / s.n : i / (s.n - 1); return s.rev ? 1 - t : t; };
   const at = t => ({ ...REST, ...(s.keys ? keyed(s.keys, clamp(t)) : s.pose(t)) }); const t = time(i), p = at(t); p.t = i / s.n; if (id.startsWith('npc')) p.sheath = 0;

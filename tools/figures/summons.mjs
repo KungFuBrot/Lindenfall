@@ -91,7 +91,7 @@ const CAST = {
   ifrit: { idle: [ifrit, 8, 256, 256], attack: [ifrit, 9, 256, 256] }, bahamut: { idle: [bahamut, 8, 472, 336], attack: [bahamut, 8, 472, 336] },
   leviathan: { head: [levHead, 4, 224, 184], seg: [levSeg, 4, 112, 128], tail: [levTail, 4, 136, 112] },
 };
-export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(CAST[id]).map(anim => ({ id, anim, n: CAST[id][anim][1], w: CAST[id][anim][2], h: CAST[id][anim][3], rows: 1 })));
+export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(CAST[id]).map(anim => ({ id, anim, n: CAST[id][anim][1], w: CAST[id][anim][2], h: CAST[id][anim][3], rows: 1, loop: true })));
 export function frame(id, anim, i) {
   const [draw, n, w, h] = CAST[id][anim], b = new Body(), t = i / n; const act = anim !== 'attack' ? 0 : id === 'bahamut' ? 1 : clamp(Math.min(i / 3, (n - i) / 2));
   draw(b, { t, br: sin(t * TAU), act }); if (id === 'leviathan') return [b, { w, h, ox: w / 2 - (anim === 'head' ? 8 : anim === 'tail' ? -14 : 0), oy: h / 2, yaw: Math.PI / 2 - 0.12, pitch: 0.1, rim: '#90f0ff' }];

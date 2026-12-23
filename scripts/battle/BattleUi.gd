@@ -8,13 +8,10 @@ func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui_layer = layer
-	# Tilt-Shift-Tiefenunschärfe (nur die Bühne, UI kommt später obendrauf).
-	layer.add_child(Fx.tilt_shift(2.2, 1.6, 0.46, 0.28))
-	# Filmisches Color-Grading: warmes Licht oben, kühle Schatten unten.
+	# Tiefenunschärfe, Farbstimmung und dunkler Rand: nur die Bühne, die Fenster
+	# kommen später obendrauf.
 	var pal := _palette()
-	layer.add_child(Fx.screen_layer(SpriteFactory.gradient(8, 64, pal["grade_top"], pal["grade_bottom"])))
-	# Vignette für den Kino-Look
-	layer.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
+	layer.add_child(Fx.finish([2.2, 1.6, 0.46, 0.28], [pal["grade_top"], pal["grade_bottom"]]))
 	# Zwei getrennte Felder statt eines Kastens über die ganze Breite: der
 	# Boden der Arena bleibt dazwischen sichtbar.
 	var menu_panel := PanelContainer.new()

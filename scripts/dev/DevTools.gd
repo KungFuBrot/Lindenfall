@@ -171,6 +171,7 @@ func _auto_one(id: String, bot: String) -> Dictionary:
 		outcome["win"] = v)
 	main.add_child(battle)
 	main.current_screen = battle
+	battle.begin()
 	var started := Time.get_ticks_msec()
 	while not outcome["done"] and Time.get_ticks_msec() - started < 120000:
 		await get_tree().process_frame

@@ -179,8 +179,7 @@ func _pierce(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var core := _core(e)
 	var y := s.position.y
 	await _clip(h, "attack3", 1, 4, 0.20)
-	_loop(h, "attack3", 0.01)
-	_show(h, "attack3", 4)
+	_clip(h, "attack3", 4, 4, 0.0)
 	AudioManager.play_sfx("focus")
 	_gather(_anchor(h), Color(1.0, 0.92, 0.55), 0.35, 12, 60.0)
 	var lines := _focus_lines(core, Color(1.0, 0.90, 0.55, 0.75), 1)

@@ -18,15 +18,33 @@ static func material(code: String, params := {}) -> ShaderMaterial:
 		m.set_shader_parameter(k, params[k])
 	return m
 
-# Blur-Stärke wächst quadratisch mit dem Abstand zum Fokusband — oben (fern)
-# stärker als unten (nah), wie eine Miniatur-Diorama-Aufnahme.
-const TILT_SHADER_CODE := "
+static var _kept := {}
+
+## Lädt eine Datei und behält sie im Speicher. Laden kostet einige Millisekunden;
+## der Kampf ruft es für alles, was er brauchen könnte, vorab auf
+## (BattleStage._fetch_ahead), sonst stockt der erste Auftritt einer Bewegung.
+static func fetch(path: String) -> Resource:
+	if not _kept.has(path):
+		_kept[path] = load(path)
+	return _kept[path]
+
+# Nachbearbeitung der Bühne in EINEM Durchgang; jeder weitere kostet im Vollbild
+# mehrere Millisekunden, und der Kompatibilitäts-Renderer kopiert den Schirm je
+# Ebene ohnehin nur einmal:
+#   Unschärfe   wächst quadratisch mit dem Abstand zum Fokusband, oben (fern)
+#               stärker als unten (nah), wie bei einer Miniaturaufnahme
+#   Farbe       Entsättigung, Kontrast, kühle Schatten und warme Lichter, Filmkorn
+#   Stimmung    Farbverlauf grade_top -> grade_bottom, dann dunkler Rand
+const FINISH_SHADER_CODE := "
 shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float top_blur = 3.0;
 uniform float bottom_blur = 2.2;
 uniform float focus_center = 0.5;
 uniform float focus_width = 0.18;
+uniform vec4 grade_top : source_color = vec4(0.0);
+uniform vec4 grade_bottom : source_color = vec4(0.0);
+uniform float vignette = 0.55;
 uniform float desat : hint_range(0.0, 1.0) = 0.16;
 uniform float contrast = 1.06;
 uniform float grain = 0.02;
@@ -43,15 +61,13 @@ void fragment() {
 		vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064),
 		vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598)
 	};
-	vec4 col = texture(screen_tex, SCREEN_UV);
-	for (int i = 0; i < 12; i++) {
-		col += texture(screen_tex, SCREEN_UV + taps[i] * px);
+	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
+	if (radius > 0.25) {   // im Fokusband bleibt es bei einem Zugriff
+		for (int i = 0; i < 12; i++) {
+			c += texture(screen_tex, SCREEN_UV + taps[i] * px).rgb;
+		}
+		c /= 13.0;
 	}
-	vec3 c = (col / 13.0).rgb;
-	// Filmischer Grade im SELBEN Pass: der Kompatibilitäts-Renderer kopiert
-	// den Screen nur einmal pro Layer — ein zweiter Screen-Shader würde die
-	// Unschärfe wieder verwerfen. Also: Entsättigung, Kontrast, kühle
-	// Schatten/warme Lichter und feines animiertes Filmkorn direkt hier.
 	float lum = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(c, vec3(lum), desat);
 	c = (c - 0.5) * contrast + 0.5;
@@ -59,22 +75,27 @@ void fragment() {
 	float g = fract(sin(dot(floor(SCREEN_UV * vec2(960.0, 540.0))
 		+ vec2(TIME * 173.0, TIME * 311.0), vec2(127.1, 311.7))) * 43758.5453) - 0.5;
 	c += g * grain;
-	COLOR = vec4(c, 1.0);
+	vec4 tone = mix(grade_top, grade_bottom, SCREEN_UV.y);
+	c = mix(c, tone.rgb, tone.a);
+	float edge = clamp((length((SCREEN_UV - 0.5) * vec2(960.0, 540.0)) / 550.7 - 0.55) / 0.45, 0.0, 1.0);
+	COLOR = vec4(c * (1.0 - edge * edge * vignette), 1.0);
 }
 "
 
 static var _light_tex: ImageTexture
 
-## Vollbild-Rechteck mit Tiefenunschärfe; als erstes Kind der UI-CanvasLayer
-## einhängen, damit HUD und Textboxen scharf bleiben.
-static func tilt_shift(top := 3.0, bottom := 2.2, center := 0.5, width := 0.18) -> ColorRect:
+## Vollbild-Rechteck für die Nachbearbeitung; als erstes Kind der UI-CanvasLayer
+## einhängen, damit HUD und Textboxen scharf bleiben. blur = [oben, unten, Mitte
+## des Fokusbands, halbe Breite], grade = [Licht oben, Schatten unten].
+static func finish(blur: Array, grade: Array) -> ColorRect:
 	var rect := ColorRect.new()
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.material = material(TILT_SHADER_CODE, {"top_blur": top, "bottom_blur": bottom, "focus_center": center, "focus_width": width})
+	rect.material = material(FINISH_SHADER_CODE, {"top_blur": blur[0], "bottom_blur": blur[1],
+		"focus_center": blur[2], "focus_width": blur[3], "grade_top": grade[0], "grade_bottom": grade[1]})
 	return rect
 
-## Bild über den ganzen Schirm (Farbverlauf, Vignette), ohne Eingaben zu fangen.
+## Bild über den ganzen Schirm (Vignette), ohne Eingaben zu fangen.
 static func screen_layer(tex: Texture2D) -> TextureRect:
 	var r := TextureRect.new()
 	r.texture = tex
@@ -141,7 +162,7 @@ float hash(vec2 p) {
 
 void fragment() {
 	vec4 col = COLOR;
-	float n = hash(floor(UV * 22.0));
+	float n = hash(floor(UV / TEXTURE_PIXEL_SIZE / 7.0));
 	float d = n - progress * 1.15;
 	if (d < 0.0) {
 		col.a = 0.0;
@@ -178,7 +199,7 @@ void fragment() {
 	col.r = texture(screen_tex, uv - off * 1.6).r;
 	col.g = texture(screen_tex, uv - off).g;
 	col.b = texture(screen_tex, uv - off * 0.4).b;
-	COLOR = vec4(col, 1.0);
+	COLOR = vec4(col, smoothstep(0.0, 0.35, ring));   // nur der Ring, nicht das ganze Bild
 }
 "
 
@@ -192,7 +213,8 @@ void fragment() {
 	vec2 uv = SCREEN_UV;
 	uv.x += sin(uv.y * 70.0 + TIME * 9.0) * strength;
 	uv.y += cos(uv.x * 55.0 + TIME * 6.0) * strength * 0.5;
-	COLOR = texture(screen_tex, uv);
+	vec2 rim = smoothstep(vec2(0.0), vec2(0.18), UV) * smoothstep(vec2(0.0), vec2(0.18), 1.0 - UV);
+	COLOR = vec4(texture(screen_tex, uv).rgb, rim.x * rim.y);
 }
 "
 
@@ -265,8 +287,7 @@ static func pulse(l: PointLight2D, base_energy: float, period := 1.6) -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 # ---------- Figuren-Shader (Kampf) ----------
-# Ein Material je Kämpfer. Alles bleibt im Pixelraster — nichts wird gestreckt
-# oder weichgezeichnet:
+# Ein Material je Kämpfer:
 #   flash        weißer Trefferblitz (funktioniert auch im Web, wo es kein
 #                HDR-Überstrahlen gibt)
 #   rim_col      Kantenlicht in der Arenafarbe an der dem Licht zugewandten
@@ -275,9 +296,9 @@ static func pulse(l: PointLight2D, base_energy: float, period := 1.6) -> void:
 #   breathe, sway, hem, wobble, jitter   Eigenbewegung (BattleStage.UNIT_MOTION)
 #   bend, squash Haltung aus den Posen (BattleFx._body): Oberkörper lehnt sich
 #                um "bend" Kunstpixel vor, "squash" staucht (>0) oder streckt (<0)
-# Verschoben wird immer um GANZE Kunstpixel je Bildzeile — das wirkt wie
-# gezeichnete Zwischenbilder, nicht wie Gummi. PAD vergrößert die Zeichenfläche,
-# damit nichts am Bildrand abgeschnitten wird.
+# Verschoben wird jede Bildzeile für sich und stufenlos: im Vollbild sind das
+# feinere Schritte als ein Kunstpixel, die Pixel selbst bleiben scharf. PAD
+# vergrößert die Zeichenfläche, damit nichts am Bildrand abgeschnitten wird.
 # "texel" = Bildschirmpixel je Kunstpixel.
 const UNIT_SHADER_CODE := "
 shader_type canvas_item;
@@ -324,13 +345,13 @@ void fragment() {
 	shift += jitter * step(0.5, fract(TIME * 9.0 + phase)) * step(0.35, up);
 	float tall = squash + wobble * wave;
 	vec2 uv = UV;
-	uv.x -= floor(shift + 0.5) * px.x;
+	uv.x -= shift * px.x;
 	float wide = 1.0 + tall * 0.7;
 	float cx = r.x + r.z * 0.5;
 	uv.x = cx + (uv.x - cx) / wide;
 	float foot = r.y + r.w;
 	uv.y = foot - (foot - uv.y) / max(1.0 - tall, 0.2);
-	uv.y -= floor(breathe * (0.5 + 0.5 * wave) * smoothstep(0.15, 0.6, up) + 0.5) * px.y;
+	uv.y -= breathe * (0.5 + 0.5 * wave) * smoothstep(0.15, 0.6, up) * px.y;
 	vec4 tex = texture(TEXTURE, uv) * inside(uv, r);
 	vec4 col = tex * v_col;
 	if (rim_col.a > 0.0 && tex.a > 0.5) {
@@ -339,10 +360,11 @@ void fragment() {
 	}
 	col.rgb = mix(col.rgb, flash_col.rgb, flash * step(0.05, tex.a));
 	if (outline_col.a > 0.0 && tex.a < 0.1) {
-		float n = texture(TEXTURE, uv + vec2(px.x, 0.0)).a
-			+ texture(TEXTURE, uv - vec2(px.x, 0.0)).a
-			+ texture(TEXTURE, uv + vec2(0.0, px.y)).a
-			+ texture(TEXTURE, uv - vec2(0.0, px.y)).a;
+		vec2 e = vec2(px.x, 0.0), f = vec2(0.0, px.y);
+		float n = texture(TEXTURE, uv + e).a * inside(uv + e, r)
+			+ texture(TEXTURE, uv - e).a * inside(uv - e, r)
+			+ texture(TEXTURE, uv + f).a * inside(uv + f, r)
+			+ texture(TEXTURE, uv - f).a * inside(uv - f, r);
 		if (n > 0.5) {
 			col = outline_col;
 		}
@@ -459,15 +481,9 @@ static func crescent_material(tint: Color) -> ShaderMaterial:
 static func beam_material(tint: Color) -> ShaderMaterial:
 	return material(BEAM_SHADER_CODE, {"tint": tint})
 
-## Harte Scheibe ohne weichen Rand (Mond, Auge).
+## Harte Scheibe mit dunklem Rand (Mond, Auge).
 static func disc_texture(radius: int, color: Color) -> Texture2D:
-	var img := Image.create(radius * 2, radius * 2, false, Image.FORMAT_RGBA8)
-	for y in radius * 2:
-		for x in radius * 2:
-			var d := Vector2(x - radius + 0.5, y - radius + 0.5).length()
-			if d < radius:
-				img.set_pixel(x, y, color if d < radius - 3.0 else color.darkened(0.35))
-	return ImageTexture.create_from_image(img)
+	return SpriteFactory.radial(radius, [0.0, 1.0 - 3.0 / radius, 1.0], [color, color.darkened(0.35), Color(color, 0.0)], true)
 
 static var _petal_tex: Texture2D
 ## Kleines Blütenblatt (7x5) für Heilung und Wind.
@@ -491,6 +507,36 @@ static func set_motion(m: ShaderMaterial, motion: Dictionary) -> void:
 	for k: String in motion:
 		m.set_shader_parameter(k, motion[k])
 	m.set_shader_parameter("phase", randf())
+
+static var _warm := false
+
+## Lässt die Effekt-Shader einmal übersetzen, in der schwarzen Blende vor dem
+## ersten Kampf: sonst steht das Bild (vor allem im Browser) beim ersten Einsatz
+## jedes Effekts kurz still. Jede Art zu zeichnen ist eine eigene Fassung.
+static func warm_up(parent: Node2D) -> void:
+	if _warm:
+		return
+	_warm = true
+	var box := Node2D.new()
+	box.position = Vector2(480, 270)
+	parent.add_child(box)
+	for m: Material in [additive(), additive(true), focus_material(Vector2(0.5, 0.5), Color.WHITE, Color.BLACK),
+			crescent_material(Color.WHITE), beam_material(Color.WHITE), spirit_material(Color.WHITE),
+			dissolve_material(), water_material(), shockwave_material(), heat_haze_material()]:
+		var flat := Sprite2D.new()
+		flat.texture = petal_texture()
+		var shape := Polygon2D.new()
+		shape.polygon = PackedVector2Array([Vector2.ZERO, Vector2(3, 0), Vector2(0, 3)])
+		var dots := CPUParticles2D.new()
+		dots.texture = petal_texture()
+		dots.amount = 1
+		for n: CanvasItem in [flat, shape, dots]:
+			n.material = m
+			box.add_child(n)
+	box.add_child(point_light(Color.WHITE, 40.0))
+	for i in 3:
+		await parent.get_tree().process_frame
+	box.queue_free()
 
 # ---------- Flächen der 3D-Kulissen ----------
 # Flüssigkeit (Fluss, Giftrinne): zwei gegenläufige Wellenmuster aus der

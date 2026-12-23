@@ -58,10 +58,7 @@ func _summon_close(h: Dictionary, rite: Dictionary) -> void:
 func _summon_anim(s: Sprite2D, id: String, anim: String, step: float) -> void:
 	if s.has_meta("anim"):
 		(s.get_meta("anim") as Tween).kill()
-	var n := Figures.frames(id, anim)
-	var tw := s.create_tween().set_loops()
-	tw.tween_method(func(f: float): s.texture = Figures.picture(id, anim, int(f)), 0.0, n - 0.01, step * n)
-	s.set_meta("anim", tw)
+	s.set_meta("anim", Figures.play(s, id, anim, 1.0 / step))
 
 ## Strahl nach unten, in der Achse am hellsten und zu den Rändern auslaufend.
 ## Startet unsichtbar (modulate.a 0).
@@ -242,7 +239,7 @@ func _serpent_place(body: Node2D, t: float, p0: Vector2, p1: Vector2, p2: Vector
 		node.position = pos + Vector2(-dir.y, dir.x) * ripple
 		node.rotation = dir.angle()
 		node.flip_v = absf(node.rotation) > PI * 0.55
-		var f := int(t * 14.0 + i) % 4
+		var f := t * 14.0 + i
 		if i == 0:
 			node.texture = Figures.picture("leviathan", "head", f)
 		elif i == parts.size() - 1:

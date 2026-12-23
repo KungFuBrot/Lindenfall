@@ -13,17 +13,43 @@ const ROUGH := {"plate": 0.52, "marble": 0.28, "slate": 0.75, "kawara": 0.55, "f
 
 static var _mats := {}
 
-## Sparstufe für schwache Geräte: 1 ohne Schlagschatten (spart die meisten
-## Zeichenbefehle), 2 zusätzlich 3D in 70 % Auflösung, 3 in 50 % und ohne Glühen.
-static var thrift := 0
+## Sparstufen für schwache Grafikeinheiten, von voll bis sparsam: "scale" Auflösung
+## der 3D-Welt gegenüber dem Bild, "height" höchstens so viele Bildzeilen für alles
+## (nur im Web, 0 = so viele wie der Bildschirm hat), Schlagschatten, Glühen.
+const LEVELS := [
+	{"scale": 1.0, "height": 0, "shadow": true, "glow": true},
+	{"scale": 0.75, "height": 0, "shadow": true, "glow": true},
+	{"scale": 0.75, "height": 900, "shadow": false, "glow": true},
+	{"scale": 0.65, "height": 810, "shadow": false, "glow": true},
+	{"scale": 0.65, "height": 675, "shadow": false, "glow": false},
+	{"scale": 0.70, "height": 540, "shadow": false, "glow": false},
+]
+static var thrift := 0   # laufende Stufe
 
 static func save_power(tree: SceneTree, level: int) -> void:
 	thrift = level
-	tree.root.scaling_3d_scale = [1.0, 1.0, 0.7, 0.5][level]
+	tree.root.scaling_3d_scale = LEVELS[level]["scale"]
 	for l: DirectionalLight3D in tree.get_nodes_in_group("sun"):
 		_moonlight(l)
 	for e: WorldEnvironment in tree.get_nodes_in_group("air"):
-		e.environment.glow_enabled = level < 3
+		e.environment.glow_enabled = LEVELS[level]["glow"]
+	if OS.has_feature("web"):
+		_limit_canvas(LEVELS[level]["height"])
+
+## Die Engine richtet die Zeichenfläche nach window.devicePixelRatio. Wir geben
+## einen kleineren Wert zurück, wenn das Bild mehr Zeilen hätte als erlaubt; der
+## Browser vergrößert es dann weich auf das Fenster.
+static func _limit_canvas(height: int) -> void:
+	JavaScriptBridge.eval("""(() => {
+		if (window.lindenfallRatio === undefined) {
+			const own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+			window.lindenfallRatio = () => own && own.get ? own.get.call(window) : 1;
+			Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get() {
+				const r = window.lindenfallRatio(), max = window.lindenfallHeight;
+				return max && window.innerHeight * r > max ? max / window.innerHeight : r; } });
+		}
+		window.lindenfallHeight = %d;
+	})()""" % height, true)
 
 static func tex(name: String) -> Texture2D:
 	return load(DIR + name + ".png")
@@ -140,8 +166,9 @@ static func lamp(parent: Node3D, pos: Vector3, color: Color, reach: float, energ
 ## Licht mit Schatten zeichnet der Renderer in einem eigenen Durchgang und damit
 ## heller; ohne Schatten gleicht der Faktor (nachgemessen) das wieder aus.
 static func _moonlight(l: DirectionalLight3D) -> void:
-	l.shadow_enabled = thrift < 1
-	l.light_energy = float(l.get_meta("energy")) * (1.0 if thrift < 1 else 2.4)
+	var shadow: bool = LEVELS[thrift]["shadow"]
+	l.shadow_enabled = shadow
+	l.light_energy = float(l.get_meta("energy")) * (1.0 if shadow else 2.4)
 
 static func sun(parent: Node3D, dir_deg: Vector3, color: Color, energy: float, reach := 40.0) -> DirectionalLight3D:
 	var l := DirectionalLight3D.new()
@@ -380,7 +407,7 @@ static func environment(parent: Node3D, sky: Color, ambient: Color, ambient_ener
 		env.fog_light_color = fog
 		env.fog_density = fog_density
 		env.fog_sky_affect = 0.0
-	env.glow_enabled = thrift < 3
+	env.glow_enabled = LEVELS[thrift]["glow"]
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.04

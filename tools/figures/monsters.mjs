@@ -1,7 +1,7 @@
 // Gegner und Bosse als Yokai. Jede Zeichenfunktion bekommt den Antrieb d:
 //   br  Atem -1..1 | wind Ausholen | str Schlag | cast Sammeln | rel Entladen
 //   rec Rückstoß | fall Zusammenbruch | roar Aufbäumen (alle 0..1) | t Zeit 0..1
-import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
+import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big, tab } from './engine.mjs';
 import { REST, mixPose, skeleton, boot, cape, spikes, face } from './rig.mjs';
 import { M as H, arm, leg, ofuda } from './people.mjs';
 
@@ -26,10 +26,10 @@ function drive(anim, i, n) {
   const t = n > 1 ? i / (n - 1) : 0; const d = { br: 0, wind: 0, str: 0, cast: 0, rel: 0, rec: 0, fall: 0, roar: 0, t: i / n, anim, i };
   if (anim === 'idle') d.br = sin(i / n * TAU);
   // Bild 4/5 voll ausgeholt, Bild 6 Treffer, 7/8 Nachschwung, dann zurück
-  if (anim === 'attack') { d.wind = [0, 0.35, 0.75, 1, 1.06, 1.1, 0, 0, 0, 0, 0, 0][i]; d.str = [0, 0, 0, 0, 0, 0, 1, 1.08, 1, 0.72, 0.32, 0][i]; }
+  if (anim === 'attack') { d.wind = tab([0, 0.35, 0.75, 1, 1.06, 1.1, 0, 0, 0, 0, 0, 0], i); d.str = tab([0, 0, 0, 0, 0, 0, 1, 1.08, 1, 0.72, 0.32, 0], i); }
   // Bild 1-6 sammeln, Bild 7 entladen, dann zurück
-  if (anim === 'special') { d.cast = [0, 0.4, 0.8, 1, 1.04, 1, 1.06, 0, 0, 0, 0, 0][i]; d.rel = [0, 0, 0, 0, 0, 0, 0, 1, 1.06, 1, 0.6, 0][i]; d.br = sin(t * TAU * 2) * 0.4; }
-  if (anim === 'hit') d.rec = [0.75, 1, 0.8, 0.45, 0.1][i];
+  if (anim === 'special') { d.cast = tab([0, 0.4, 0.8, 1, 1.04, 1, 1.06, 0, 0, 0, 0, 0], i); d.rel = tab([0, 0, 0, 0, 0, 0, 0, 1, 1.06, 1, 0.6, 0], i); d.br = sin(t * TAU * 2) * 0.4; }
+  if (anim === 'hit') d.rec = tab([0.75, 1, 0.8, 0.45, 0.1], i);
   if (anim === 'down') d.fall = Math.pow(t, 0.85);
   if (anim === 'roar') { d.roar = pulse(t, 0, 0.35, 0.72, 1.001); d.br = sin(t * TAU * 3) * d.roar * 0.6; }
   d.go = max(d.str, d.rel); d.up = max(d.wind, d.cast, d.roar); return d;
@@ -351,11 +351,11 @@ const CAST = {
   hohlgaenger: [hohl, 184, 168, 0.72, '#d0b0ff', 0, ['#5a24b0', '#b070ff', '#ffffff']], grauschemen: [schemen, 144, 152, 0.62, '#c8e0ff', 0], namenlose: [namenlos, 168, 168, 0.60, '#d0c0ff', 0], boss4: [stille, 304, 296, 0.42, '#d0b0ff', 1],
 };
 const LEN = { idle: 8, attack: 12, special: 12, hit: 5, down: 8, roar: 10 }, WIDE = { attack: [96, 48], special: [72, 48] };
-export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(LEN).filter(a => a !== 'roar' || CAST[id][5]).map(anim => ({ id, anim, n: LEN[anim], w: big(CAST[id][1] + (WIDE[anim]?.[0] ?? 0)), h: big(CAST[id][2] + (WIDE[anim]?.[1] ?? 0)), rows: 1 })));
+export const jobs = () => Object.keys(CAST).flatMap(id => Object.keys(LEN).filter(a => a !== 'roar' || CAST[id][5]).map(anim => ({ id, anim, n: LEN[anim], w: big(CAST[id][1] + (WIDE[anim]?.[0] ?? 0)), h: big(CAST[id][2] + (WIDE[anim]?.[1] ?? 0)), rows: 1, loop: anim === 'idle' })));
 export function frame(id, anim, i) {
   const [draw, w0, h0, yaw, rim, boss, trail] = CAST[id], [dw, dh] = WIDE[anim] ?? [0, 0], b = new Body(); draw(b, drive(anim, i, LEN[anim])); const cfg = { w: w0 + dw, h: h0 + dh, ox: (w0 + dw) / 2 - 4, oy: h0 - (boss ? 24 : 14) + dh / 2, yaw, rim };
-  if (trail && anim === 'attack' && i >= 6 && i <= 8) {   // Bogen von der Ausholstellung bis hierher
-    const A = new Body(), Z = new Body(); draw(A, drive(anim, 5, 12)); cfg.trails = []; for (const [h, t] of [['hilt', 'blade'], ['hilt2', 'blade2']]) if (A.marks[h]) { const pts = []; const from = (i - 6) * 0.38; for (let k = 0; k <= 16; k++) { const u = from + (1 - from) * k / 16, d = drive(anim, 6, 12); d.wind = 1.1 * (1 - smooth(u)); d.str = d.go = smooth(u); d.up = d.wind; const q = new Body(); draw(q, d); pts.push([q.marks[h], q.marks[t]]); } cfg.trails.push({ pts, ramp: trail, fade: 1.4 + (i - 6) * 0.8, inner: 0.1 }); }
+  if (trail && anim === 'attack' && i > 5 && i <= 8) {   // Bogen von der Ausholstellung bis hierher
+    const A = new Body(), Z = new Body(); draw(A, drive(anim, 5, 12)); cfg.trails = []; for (const [h, t] of [['hilt', 'blade'], ['hilt2', 'blade2']]) if (A.marks[h]) { const pts = []; const from = Math.max(i - 6, 0) * 0.38, to = Math.min(i - 5, 1); for (let k = 0; k <= 16; k++) { const u = from + (to - from) * k / 16, d = drive(anim, 6, 12); d.wind = 1.1 * (1 - smooth(u)); d.str = d.go = smooth(u); d.up = d.wind; const q = new Body(); draw(q, d); pts.push([q.marks[h], q.marks[t]]); } cfg.trails.push({ pts, ramp: trail, fade: 1.4 + (i - 6) * 0.8, inner: 0.1 }); }
   }
   for (const k of ['hilt', 'blade', 'hilt2', 'blade2']) delete b.marks[k]; return [b, enlarge(cfg)];
 }

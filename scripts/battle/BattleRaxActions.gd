@@ -409,10 +409,7 @@ func _nuke_sky_sequence() -> void:
 	wb.rotation = (Vector2(-190.0, 480.0) - wb.position).angle()
 	wb.flip_v = true
 	sky.add_child(wb)
-	var flick := wb.create_tween().set_loops()
-	for i in 4:
-		flick.tween_interval(0.06)
-		flick.tween_callback(func(): wb.texture = Figures.picture("fx", "missile", i))
+	Figures.play(wb, "fx", "missile", 16.0)
 	var trail := CPUParticles2D.new()
 	trail.amount = 70
 	trail.lifetime = 1.2

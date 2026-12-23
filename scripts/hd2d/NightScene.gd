@@ -9,7 +9,7 @@ const LINDEN := Vector3(10.0, 0, 7.45)
 
 var land: Land3D
 var _figures: Array = []
-var _frame := 0
+var _time := 0.0
 
 ## stand: Plätze der drei Helden relativ zur Linde (x, z, Blick nach links?)
 static func create(from: Vector3, to: Vector3, secs: float, stand: Array) -> NightScene:
@@ -39,17 +39,12 @@ func _ready() -> void:
 		f.position = Vector3(at.x, land.height(at.x, at.z), at.z)
 		f.flip_h = p[2]
 		_figures.append([f, ids[i]])
-	_tick()
-	var t := Timer.new()
-	t.wait_time = 0.3
-	t.autostart = true
-	t.timeout.connect(_tick)
-	add_child(t)
+	_process(0.0)
 
-func _tick() -> void:
-	_frame += 1
-	for f: Array in _figures:
-		(f[0] as Figure3D).show_frame(Figures.field(f[1], false, _frame, "side"))
+func _process(delta: float) -> void:
+	_time += delta
+	for i in _figures.size():
+		(_figures[i][0] as Figure3D).show_frame(Figures.field(_figures[i][1], false, _time * 2.4 + i * 1.7, "side"))
 
 ## Lagerfeuer am Fuß der Linde.
 func campfire(x: float, z: float) -> void:

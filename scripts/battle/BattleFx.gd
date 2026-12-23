@@ -35,13 +35,12 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 	var s: Sprite2D = h["sprite"]
 	s.z_index = 2
 	h["anim"] = "run"
+	h["lock"] = "run"
 	var foot_y := Figures.foot(s.texture) * s.scale.y
 	_step_dust(s.position + Vector2(0, foot_y))
 	var frames := create_tween().set_loops()
-	frames.tween_interval(0.06)
-	frames.tween_callback(func():
-		h["frame"] = (h["frame"] + 1) % Figures.frames(h["data"]["id"], h["anim"])
-		_hero_tex(h, "run", h["frame"]))
+	var n := float(Figures.frames(h["data"]["id"], "run"))
+	frames.tween_method(func(f: float): _hero_tex(h, "run", f), 0.0, n, n * 0.06)
 	_ghost_trail(s, dur)
 	# Heimwärts dreht sich die Figur um.
 	var turned: bool = to.x > s.position.x + 30.0
@@ -66,7 +65,9 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_step_dust(to + Vector2(0, foot_y))
 	h["anim"] = "idle"
-	_hero_tex(h, "idle", h["frame"])
+	h["lock"] = ""
+	h["frame"] = 0.0
+	_hero_tex(h, "idle", 0.0)
 	if to.is_equal_approx(h["home"]):
 		s.z_index = 0
 
@@ -88,9 +89,9 @@ func _shockwave(pos: Vector2) -> void:
 	mat.set_shader_parameter("center", pos / Vector2(960, 540))
 	rect.material = mat
 	ui_layer.add_child(rect)
-	# Vor Panel/Text einsortieren (Kinder 0-2 sind Blur/Grade/Vignette),
-	# damit die UI nicht mitwabert.
-	ui_layer.move_child(rect, 3)
+	# Vor Panel/Text einsortieren (Kind 0 ist die Nachbearbeitung), damit die UI
+	# nicht mitwabert.
+	ui_layer.move_child(rect, 1)
 	var tw := create_tween()
 	tw.tween_method(func(r: float): mat.set_shader_parameter("radius", r), 0.0, 0.9, 0.5)
 	tw.tween_callback(func():
@@ -105,7 +106,7 @@ func _heat_haze(area: Rect2, dur: float) -> void:
 	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	haze.material = Fx.heat_haze_material()
 	ui_layer.add_child(haze)
-	ui_layer.move_child(haze, 3)
+	ui_layer.move_child(haze, 1)
 	_expire(haze, dur)
 
 ## Kurzlebiges Zauberlicht am Effektort: klingt über dur ab und räumt sich weg.
@@ -204,14 +205,14 @@ func _pose(h: Dictionary, sheet: String, dur := 0.30) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
 	h["anim"] = sheet
-	h["frame"] = 0
+	h["frame"] = 0.0
 	_body(h, HERO_BODY.get(sheet, [[0.0, 0.0, 0.12]]))
 	# Der Treffer läuft EINMAL von vorn durch, die anderen Posen taktet der
 	# Leerlauf-Ticker als Schleife.
 	if sheet == "hit":
 		h["lock"] = sheet
 		var n := Figures.frames(h["data"]["id"], sheet)
-		create_tween().tween_method(_play_once_step.bind(h, sheet, n), 0.0, float(n - 1),
+		create_tween().tween_method(_play_once_step.bind(h, sheet), 0.0, float(n - 1),
 			minf(dur * 0.9, n * 0.07))
 	else:
 		h["lock"] = ""
@@ -222,7 +223,7 @@ func _pose(h: Dictionary, sheet: String, dur := 0.30) -> void:
 			return
 		h["lock"] = ""
 		h["anim"] = "idle"
-		h["frame"] = 0
+		h["frame"] = 0.0
 		_hero_tex(h, "idle", 0))
 
 ## Körperhaltung: fährt "bend" (Oberkörper vor/zurück, in Kunstpixeln; positiv
@@ -283,7 +284,7 @@ func _clear_outlines() -> void:
 		_set_outline(e["sprite"], Color(0, 0, 0, 0))
 
 ## Setzt das Bild einer Heldenfigur.
-func _hero_tex(h: Dictionary, anim: String, frame := 0) -> void:
+func _hero_tex(h: Dictionary, anim: String, frame := 0.0) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
 	# Wer kaum noch steht, wartet auf einem Knie.
@@ -292,10 +293,32 @@ func _hero_tex(h: Dictionary, anim: String, frame := 0) -> void:
 	_set_picture(h, Figures.picture(h["data"]["id"], anim, frame))
 
 ## Bild und Schlagschatten zusammen: der Schatten ist ein eigenes Sprite mit
-## eigener Textur und bliebe sonst beim ersten Atembild stehen.
+## eigener Textur und bliebe sonst beim ersten Atembild stehen. Wechselt das
+## Blatt, blendet die alte Haltung kurz aus, statt umzuspringen.
 func _set_picture(u: Dictionary, tex: Texture2D) -> void:
-	(u["sprite"] as Sprite2D).texture = tex
+	var s: Sprite2D = u["sprite"]
+	var old := s.texture as AtlasTexture
+	if old == tex:
+		return
+	if old != null and old.atlas != (tex as AtlasTexture).atlas:
+		# Was nur ein Durchgangsstand im selben Bild war, hat niemand gesehen.
+		var now := Engine.get_process_frames()
+		if auto_mode == "" and int(u.get("sheet_since", -1)) != now:
+			_melt(s, old)
+		u["sheet_since"] = now
+	s.texture = tex
 	(u["refl"] as Sprite2D).texture = tex
+
+## Nachbild der alten Haltung über der neuen; läuft auch im Hit-Stop weiter.
+func _melt(s: Sprite2D, old: Texture2D) -> void:
+	var g := Sprite2D.new()
+	g.texture = old
+	g.flip_h = s.flip_h
+	g.use_parent_material = true
+	s.add_child(g)
+	var tw := g.create_tween().set_ignore_time_scale()
+	tw.tween_property(g, "modulate:a", 0.0, 0.09)
+	tw.tween_callback(g.queue_free)
 
 ## Spielt eine Heldenpose EINMAL durch; das letzte Bild bleibt stehen.
 ## Für den Zusammenbruch gedacht: der Idle-Ticker rührt Gefallene nicht mehr an,
@@ -307,32 +330,32 @@ func _play_once(h: Dictionary, sheet: String, dur := 0.42) -> void:
 	h["lock"] = sheet
 	var n: int = maxi(Figures.frames(h["data"]["id"], sheet), 1)
 	var tw := create_tween()
-	tw.tween_method(_play_once_step.bind(h, sheet, n), 0.0, float(n - 1), dur)
+	tw.tween_method(_play_once_step.bind(h, sheet), 0.0, float(n - 1), dur)
 
-func _play_once_step(f: float, h: Dictionary, sheet: String, n: int) -> void:
+func _play_once_step(f: float, h: Dictionary, sheet: String) -> void:
 	if not is_instance_valid(h["sprite"]) or h.get("anim", "") != sheet:
 		return
-	var i: int = clampi(int(round(f)), 0, n - 1)
-	h["frame"] = i
-	_hero_tex(h, sheet, i)
+	h["frame"] = f
+	_hero_tex(h, sheet, f)
 
 ## Pose eines Gegners (hit, taunt, down), danach zurück in den Leerlauf.
 ## "down" bleibt stehen.
 func _epose(e: Dictionary, sheet: String, dur := 0.45) -> void:
 	if e.is_empty() or not is_instance_valid(e["sprite"]):
 		return
-	e["anim"] = sheet
-	e["frame"] = 0
-	e["lock"] = ""
-	# Ohne eigenes Blatt für die Drohgebärde baut sich ein Boss brüllend auf.
-	if sheet == "taunt" and e.get("is_boss", false):
+	# Für die Drohgebärde gibt es kein eigenes Blatt: ein Boss baut sich brüllend
+	# auf, die anderen pumpen in ihrer Ruhehaltung.
+	if sheet == "taunt" and e["is_boss"]:
 		sheet = "roar"
+	e["anim"] = sheet
+	e["frame"] = 0.0
+	e["lock"] = ""
 	_set_picture(e, Figures.picture(e["id"], sheet, 0))
 	if sheet == "down":
 		_body(e, [[-4.0, -0.03, 0.08], [0.0, 0.12, 0.45]])
 		e["lock"] = sheet
 		var n_down := Figures.frames(e["id"], sheet)
-		create_tween().tween_method(_epose_step.bind(e, sheet, n_down), 0.0, float(n_down - 1), 0.5)
+		create_tween().tween_method(_epose_step.bind(e, sheet), 0.0, float(n_down - 1), 0.5)
 		return
 	_body(e, BODY.get(sheet, [[0.0, 0.0, 0.12]]))
 	# Angriff und Aufbäumen haben eigene Bildfolgen: einmal von vorn bis
@@ -341,8 +364,8 @@ func _epose(e: Dictionary, sheet: String, dur := 0.45) -> void:
 	if n > 1 and sheet != "idle":
 		e["lock"] = sheet
 		var run := create_tween()
-		run.tween_method(_epose_step.bind(e, sheet, n), 0.0, float(n - 1),
-			minf(dur * 0.9, n * 0.11))
+		run.tween_method(_epose_step.bind(e, sheet), 0.0, float(n - 1),
+			minf(dur * 0.9, n * 0.15))
 	var t := get_tree().create_timer(dur)
 	t.timeout.connect(func():
 		if e.get("anim", "") != sheet or not is_instance_valid(e["sprite"]):
@@ -351,14 +374,13 @@ func _epose(e: Dictionary, sheet: String, dur := 0.45) -> void:
 			return
 		e["lock"] = ""
 		e["anim"] = "idle"
-		e["frame"] = 0)
+		e["frame"] = 0.0)
 
-func _epose_step(f: float, e: Dictionary, sheet: String, n: int) -> void:
+func _epose_step(f: float, e: Dictionary, sheet: String) -> void:
 	if not is_instance_valid(e["sprite"]) or e.get("anim", "") != sheet:
 		return
-	var i: int = clampi(int(round(f)), 0, n - 1)
-	e["frame"] = i
-	_set_picture(e, Figures.picture(e["id"], sheet, i))
+	e["frame"] = f
+	_set_picture(e, Figures.picture(e["id"], sheet, f))
 
 ## Träge Idle-Kamera: minimales Atmen in Zoom und Position, wirkt „gefilmt".
 func _camera_idle() -> void:

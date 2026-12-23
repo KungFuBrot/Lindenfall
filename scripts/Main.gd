@@ -29,6 +29,10 @@ func _ready() -> void:
 	touch = TouchControls.new()
 	add_child(touch)
 	set_process(OS.has_feature("web"))
+	if OS.has_feature("web"):
+		# Eine Stufe über der zuletzt nötigen beginnen: so holt sich ein schnelleres
+		# Gerät das bessere Bild zurück.
+		Kit3D.save_power(get_tree(), maxi(GameState.thrift - 1, 0))
 	if DevTools.wanted():
 		var dev := DevTools.new()
 		add_child(dev)
@@ -36,30 +40,45 @@ func _ready() -> void:
 	else:
 		show_title()
 
-var _slow := 0
+var _slow := 0           # Sekunden in Folge zu langsam bzw. flüssig
+var _good := 0
 var _frames := 0
 var _span := 0.0
+var _fps_before := 0.0   # Bildrate vor dem letzten Herunterschalten
+var _useless := 0        # so oft hat es nichts gebracht
 
-## Nur im Web: läuft das Spiel dauerhaft unter 38 Bildern je Sekunde, spart die
-## 3D-Welt stufenweise (Kit3D.thrift). Schrift und Menüs bleiben scharf. Sehr
-## lange Bilder zählen nicht: Laden, anderer Tab, verdecktes Fenster (dort
-## drosselt der Browser auf ein bis zwei Bilder).
+## Nur im Web: läuft das Spiel zwei Sekunden lang unter 52 Bildern je Sekunde,
+## schaltet die Sparstufe hoch (Kit3D.LEVELS), bis es flüssig ist. Bringt das
+## dreimal nichts, bremst etwas anderes (etwa der Energiesparmodus des Browsers),
+## und das volle Bild kehrt zurück. Lange Bilder zählen nicht: Laden, anderer Tab,
+## verdecktes Fenster.
 func _process(delta: float) -> void:
-	if delta > 1.0:
+	if delta > 0.25:
 		_span = 0.0
 		_frames = 0
 		return
 	_span += delta
 	_frames += 1
-	if _span < 2.0:
+	if _span < 1.0:
 		return
 	var fps := _frames / _span
-	_slow = _slow + 1 if fps < 38.0 and fps > 4.0 else 0
 	_span = 0.0
 	_frames = 0
-	if _slow >= 2 and Kit3D.thrift < 3:
-		_slow = 0
+	_slow = _slow + 1 if fps < 52.0 else 0
+	_good = _good + 1 if fps >= 55.0 else 0
+	if _good == 10:   # diese Stufe genügt, auch beim nächsten Start
+		GameState.remember_thrift(Kit3D.thrift)
+	if _slow < 2 or Kit3D.thrift >= Kit3D.LEVELS.size() - 1:
+		return
+	_slow = 0
+	_useless = _useless + 1 if fps < _fps_before * 1.06 else 0
+	_fps_before = fps
+	if _useless >= 3:
+		Kit3D.save_power(get_tree(), 0)
+		set_process(false)
+	else:
 		Kit3D.save_power(get_tree(), Kit3D.thrift + 1)
+	GameState.remember_thrift(Kit3D.thrift)
 
 func goto_map(map_id: String, spawn_id: String, exact_pos := Vector2i(-1, -1)) -> void:
 	await _wipe(1, true, 0.3)
@@ -71,6 +90,7 @@ func goto_map(map_id: String, spawn_id: String, exact_pos := Vector2i(-1, -1)) -
 	add_child(field)
 	current_screen = field
 	AudioManager.play_music(map_id)
+	await _settle()
 	await _wipe(1, false, 0.4)
 
 ## Arena je Dungeon.
@@ -100,6 +120,8 @@ func start_battle(enemy_ids: Array, from_map: String, pos: Vector2i) -> void:
 	for id in enemy_ids:
 		song = GameState.ENEMIES[id].get("song", song)
 	AudioManager.play_music(song)
+	await battle.prepare()
+	battle.begin()
 	await _wipe(2, false, 0.45)
 
 func _on_battle_finished(victory: bool) -> void:
@@ -120,6 +142,7 @@ func _show_ending() -> void:
 	ending.restart.connect(_on_ending_restart)
 	add_child(ending)
 	current_screen = ending
+	await _settle()
 	await _fade(0.0, 0.8)
 
 func _on_ending_restart() -> void:
@@ -134,6 +157,7 @@ func show_title() -> void:
 	add_child(title)
 	current_screen = title
 	AudioManager.play_music("title")
+	await _settle()
 	await _fade(0.0, 0.5)
 
 func _on_title_start() -> void:
@@ -148,6 +172,7 @@ func show_intro() -> void:
 	intro.done.connect(_on_intro_done)
 	add_child(intro)
 	current_screen = intro
+	await _settle()
 	await _fade(0.0, 0.6)
 
 func _on_intro_done() -> void:
@@ -157,6 +182,13 @@ func clear_screen() -> void:
 	if is_instance_valid(current_screen):
 		current_screen.queue_free()
 	current_screen = null
+
+## Die ersten Bilder einer neuen Szene dauern lange (Aufbau, Shader). Sie sollen
+## unter der Blende liegen, sonst springt diese beim Aufgehen.
+func _settle() -> void:
+	for i in 3:
+		await get_tree().process_frame
+	_slow = 0
 
 func _fade(target_alpha: float, dur: float) -> void:
 	var tw := create_tween()

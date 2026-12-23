@@ -11,6 +11,15 @@ func _ready() -> void:
 			boss_def = GameState.ENEMIES[id]
 	_build_scene()
 	_build_ui()
+
+## Lädt in der schwarzen Blende, was sonst mitten im Kampf stocken würde.
+func prepare() -> void:
+	_fetch_ahead()
+	await Fx.warm_up(self)
+	await get_tree().process_frame
+
+## Beginnt den Kampf, sobald die Blende aufgeht (siehe Main.start_battle).
+func begin() -> void:
 	if BattleShowcase.wanted():
 		var film := BattleShowcase.new()
 		add_child(film)
