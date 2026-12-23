@@ -258,6 +258,7 @@ $env:BOSSSHOT = "$PWD\shots\film"; $env:BOSSKEY = "boss2"; godot --rendering-met
 # Ziel: "smart" 70-90 % Siege, "naive" (nur Angriff) unter 25 %.
 # Optional: AUTORUNS=30, AUTOBOT=smart|naive, AUTOLEVEL=-1, AUTOLOG=1 (Protokoll),
 # AUTOTUNE="hp=1.6,atk=1.2" (Werte probeweise überschreiben).
+# AUTOPLACE=0..2 stellt eine Plage an eine andere Stelle der Reihenfolge ("place" in BOSS_TUNING).
 $env:AUTOBATTLE = "all"; godot --headless --path .
 
 # Ganze Geschichte durchspielen (löst alle Rätsel, druckt Zeit und Stufe je

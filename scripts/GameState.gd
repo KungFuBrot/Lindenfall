@@ -31,10 +31,13 @@ const ITEMS := {
 ##   rage_atk Angriffsfaktor in der Wut-Phase
 ##   aoe      Angriffsfaktor des angekündigten Flächenangriffs
 ##   ult      Angriffsfaktoren der beiden Ultimates
+##   place    [LP, Angriff] je Platz in der Reihenfolge der drei Plagen, obendrauf:
+##            der Schlotbaron schlüge spät angetroffen sonst viel zu hart zu, der
+##            Monopolfürst fiele als erster zu leicht (messen mit AUTOPLACE)
 ##   gap      Runden Luft zwischen einem Großangriff und dem nächsten Aufladen
 const BOSS_TUNING := {
-	"boss":  {"hp": 1.25, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2},
-	"boss2": {"hp": 1.6, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.8, "ult": [2.8, 3.35], "gap": 2},
+	"boss":  {"hp": 1.25, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2, "place": [[1.0, 1.0], [1.0, 0.80], [1.25, 0.80]]},
+	"boss2": {"hp": 1.6, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.8, "ult": [2.8, 3.35], "gap": 2, "place": [[1.15, 1.2], [1.0, 1.0], [1.0, 1.0]]},
 	"boss3": {"hp": 2.6, "atk": 1.5, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.7, "ult": [2.7, 3.2], "gap": 2},
 	"boss4": {"hp": 2.6, "atk": 1.55, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2},
 }
@@ -449,13 +452,15 @@ const SIM_SETUP := {
 	"boss4": {"done": 3, "level": 10, "inv": {"Potion": 6, "Ether": 4, "Revive": 3, "Elixir": 3}},
 }
 
-func sim_setup(boss_id: String, level_delta := 0) -> void:
-	var cfg: Dictionary = SIM_SETUP[boss_id]
+## place = 0 bis 2 lässt den Boss an anderer Stelle der Reihenfolge antreten.
+func sim_setup(boss_id: String, level_delta := 0, place := -1) -> void:
+	var cfg: Dictionary = SIM_SETUP[boss_id if place < 0 else ["boss", "boss2", "boss3"][place]]
 	var done: int = cfg["done"]
-	boss_defeated = done >= 1
-	boss2_defeated = done >= 2
-	boss3_defeated = done >= 3
-	boss4_defeated = false
+	for id: String in ["boss", "boss2", "boss3", "boss4"]:
+		set(id + "_defeated", false)
+	for id: String in ["boss", "boss2", "boss3"]:
+		if id != boss_id and bosses_defeated_count() < done:
+			set(id + "_defeated", true)
 	debug_mode = false
 	reset_party()  # Grundwerte + Segnungen der bereits gefallenen Bosse
 	var target: int = maxi(int(cfg["level"]) + level_delta, 1)

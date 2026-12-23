@@ -146,6 +146,7 @@ func _snap(shot_name: String) -> void:
 ##   AUTOBOT=smart|naive                     nur ein Bot (Standard: beide)
 ##   AUTORUNS=20                             Läufe je Boss und Bot
 ##   AUTOLEVEL=-1                            Stufe relativ zur erwarteten
+##   AUTOPLACE=0..2                          Platz in der Reihenfolge der Plagen
 ##   AUTOSPEED=40                            Zeitraffer-Faktor
 ##   AUTOTUNE="hp=1.6,atk=1.1"               Stellschrauben überschreiben
 func _auto_series() -> void:
@@ -156,6 +157,7 @@ func _auto_series() -> void:
 		bots = [OS.get_environment("AUTOBOT")]
 	var runs := maxi(int(OS.get_environment("AUTORUNS")), 1) if OS.get_environment("AUTORUNS") != "" else 20
 	var delta := int(OS.get_environment("AUTOLEVEL"))
+	var place := int(OS.get_environment("AUTOPLACE")) if OS.get_environment("AUTOPLACE") != "" else -1
 	var speed := float(OS.get_environment("AUTOSPEED")) if OS.get_environment("AUTOSPEED") != "" else 40.0
 	Engine.time_scale = speed
 	for pair: String in OS.get_environment("AUTOTUNE").split(",", false):
@@ -171,7 +173,7 @@ func _auto_series() -> void:
 			var standing := 0
 			var boss_left := 0.0
 			for r in runs:
-				GameState.sim_setup(id, delta)
+				GameState.sim_setup(id, delta, place)
 				var res: Dictionary = await _auto_one(id, bot)
 				rounds_all += int(res["rounds"])
 				boss_left += float(res["boss_left"])

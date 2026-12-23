@@ -623,8 +623,9 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 	# Schwierigkeit: Bosse und normale Gegner bekommen ihren Faktor aus
 	# GameState.BOSS_TUNING bzw. MOB_TUNING obendrauf.
 	var tune: Dictionary = GameState.boss_tuning(id) if is_boss else GameState.MOB_TUNING
-	var e_hp: int = int(round(def["hp"] * mul * float(tune["hp"])))
-	var e_atk: int = int(round(def["atk"] * mul * float(tune["atk"])))
+	var place: Array = tune["place"][mini(GameState.bosses_defeated_count(), 2)] if tune.has("place") else [1.0, 1.0]
+	var e_hp: int = int(round(def["hp"] * mul * float(tune["hp"]) * float(place[0])))
+	var e_atk: int = int(round(def["atk"] * mul * float(tune["atk"]) * float(place[1])))
 	var e_def: int = int(round(def["def"] * mul))
 	var e_gold: int = int(round(def["gold"] * mul))
 	var e_xp: int = int(round(def.get("xp", 0) * mul))
