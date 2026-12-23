@@ -660,7 +660,7 @@ func _smokeworks_front(b: Kit3D.Builder) -> void:
 func _spire_front(b: Kit3D.Builder) -> void:
 	var face := solid("marble", Color(0.34, 0.33, 0.42))
 	var gold := solid("plate", Color(1.0, 0.76, 0.34), 0.35, 0.5)
-	var lit := Kit3D.plain(Color(1.0, 0.82, 0.46), 1.5)
+	var bright := Kit3D.plain(Color(1.0, 0.82, 0.46), 1.5)
 	var unlit := Kit3D.plain(Color(0.10, 0.12, 0.20), 0.0, 0.2)
 	var p := Vector3(18.5, 0, 2.28)
 	for s: Array in [[2.5, 0.0, 3.4], [1.8, 3.4, 2.6], [1.1, 6.0, 2.0]]:
@@ -677,7 +677,7 @@ func _spire_front(b: Kit3D.Builder) -> void:
 				var x: float = (c + 0.5) * s[0] / cols - half
 				if y0 == 0.0 and absf(x) < 0.62 and r < 4:
 					continue
-				b.box(lit if noise2(c + int(y0) * 7, r + 31) > 0.42 else unlit,
+				b.box(bright if noise2(c + int(y0) * 7, r + 31) > 0.42 else unlit,
 					p + Vector3(x, y0 + 0.34 + r * 0.44, 0.0), Vector3(0.21, 0.27, 0.05))
 	b.beam(gold, p + Vector3(0, 8.0, -0.5), p + Vector3(0, 9.6, -0.5), 0.09)
 	b.box(Kit3D.plain(Color(1.0, 0.86, 0.55), 1.1), p + Vector3(0, 0.62, 0.01), Vector3(0.86, 1.36, 0.05))

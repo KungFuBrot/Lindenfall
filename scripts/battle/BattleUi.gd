@@ -1,6 +1,6 @@
 class_name BattleUi
 extends BattleStage
-## Kampf-UI: Partyleiste, Bossleiste, Auswahlmenues, Zielwahl, Item-Menue,
+## Kampf-UI: Partyleiste, Bossleiste, Auswahlmenüs, Zielwahl, Item-Menü,
 ## Eingabe-Handling (_unhandled_input).
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
@@ -260,12 +260,13 @@ func _refresh_party() -> void:
 		var hp_ratio: float = float(d["hp"]) / float(d["max_hp"])
 		(h["hp_fill"] as ColorRect).color = Color(0.35, 0.95, 0.45) if hp_ratio > 0.5 \
 			else (Color(0.95, 0.8, 0.25) if hp_ratio > 0.25 else Color(0.95, 0.3, 0.2))
-		_slide_bar(h["hp_fill"], (BAR_W - 2) * hp_ratio)
-		_slide_bar(h["mp_fill"], (MP_BAR_W - 2) * float(d["mp"]) / float(d["max_mp"]))
+		_slide_bar(h["hp_fill"], BAR_W, hp_ratio)
+		_slide_bar(h["mp_fill"], MP_BAR_W, float(d["mp"]) / float(d["max_mp"]))
 
-## Fährt einen Balken auf seine neue Breite; der helle Rest dahinter (siehe
-## _make_bar) zieht verzögert nach.
-func _slide_bar(fill: ColorRect, wide: float) -> void:
+## Fährt einen Balken auf seinen neuen Füllstand (0 bis 1); der helle Rest
+## dahinter (siehe _make_bar) zieht verzögert nach.
+func _slide_bar(fill: ColorRect, full: int, share: float) -> void:
+	var wide := (full - 2) * clampf(share, 0.0, 1.0)
 	fill.create_tween().tween_property(fill, "size:x", wide, 0.35) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_lag_ghost(fill, wide)

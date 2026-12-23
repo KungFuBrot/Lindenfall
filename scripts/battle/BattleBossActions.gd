@@ -183,7 +183,7 @@ func _boss_aoe(e: Dictionary, targets: Array) -> void:
 		"void": await _aoe_grey_veil(targets)
 		_: await _aoe_flood(targets)
 	# Angekündigter Großangriff: ohne Deckung tut er richtig weh.
-	var aoe_mul: float = float(GameState.boss_tuning(e.get("key", "boss"))["aoe"])
+	var aoe_mul: float = float(GameState.boss_tuning(e["key"])["aoe"])
 	for t in targets:
 		var dmg := maxi(int(e["atk"] * aoe_mul * randf_range(0.92, 1.08)) - t["data"]["def"], 1)
 		_burst(t["sprite"].position, st["burst"], 8, 110)

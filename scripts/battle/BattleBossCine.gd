@@ -83,7 +83,7 @@ func _boss4_phase(e: Dictionary) -> void:
 ## Wut-Phase des Bosses: Aufschrei, Färbung, mehr Angriff (Farbe je Thema).
 func _boss_enrage(e: Dictionary) -> void:
 	e["enraged"] = true
-	e["atk"] = int(e["atk"] * float(GameState.boss_tuning(e.get("key", "boss"))["rage_atk"]))
+	e["atk"] = int(e["atk"] * float(GameState.boss_tuning(e["key"])["rage_atk"]))
 	# „Die Stille" wird nicht wütend — die Leere um sie herum vertieft sich nur.
 	if _theme() == "void":
 		await _boss4_phase(e)

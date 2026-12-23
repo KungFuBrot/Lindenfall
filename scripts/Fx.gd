@@ -1,7 +1,8 @@
 class_name Fx
-## Gemeinsame HD-2D-Bildeffekte im Octopath-Stil: Tilt-Shift-Tiefenunschärfe
-## als Screen-Space-Shader sowie weiche 2D-Punktlichter für Laternen,
-## Fackeln und Kristalle. Alles prozedural, keine Assets.
+extends RefCounted
+## Bildeffekte für das ganze Spiel: Shader (Tiefenunschärfe, Figuren, Zerfall,
+## Stoßwelle, Anime-Effekte, 3D-Flächen), 2D-Lampen und das Aussehen der
+## Oberfläche. material() baut aus einem Shader-Quelltext ein Material.
 
 static var _shaders := {}
 
@@ -353,7 +354,7 @@ void fragment() {
 static func unit_material(rim := Color(0, 0, 0, 0)) -> ShaderMaterial:
 	return material(UNIT_SHADER_CODE, {"rim_col": rim, "bend": 0.0, "squash": 0.0})
 
-## Geisterbild (BattleFx._spirit): Helligkeit wird zu leuchtendem Farbton, der
+## Geisterbild (BattleAnime._echo): Helligkeit wird zu leuchtendem Farbton, der
 ## Umriss glimmt, feine Streifen laufen aufwärts.
 const SPIRIT_SHADER_CODE := """
 shader_type canvas_item;
@@ -585,7 +586,7 @@ static func scenery_material(picture: Texture2D, dark: Color, mid: Color, light:
 		keep := 0.15, blur := 1.0) -> ShaderMaterial:
 	return material(SCENERY_SHADER_CODE, {"picture": picture, "c_dark": dark, "c_mid": mid, "c_light": light, "keep": keep, "blur": blur})
 
-# ---------- Oberfläche (Stufe 6) ----------
+# ---------- Oberfläche ----------
 
 static var _ui_font: Font
 static var _panel_tex := {}

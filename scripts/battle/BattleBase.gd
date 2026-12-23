@@ -1,9 +1,8 @@
 class_name BattleBase
 extends Node2D
-## Rundenbasierter Kampf im Seitenformat (Helden rechts, Gegner links).
-## Moderner Look: Partikel-Effekte, Hit-Stop, Geister-Trails, Kamerabeben,
-## HP-Leisten, animierter Höhlenhintergrund mit Fackeln und Nebel sowie
-## ein inszenierter Boss-Kampf (Kino-Balken, Wut-Phase, dramatischer Tod).
+## Fundament des Kampfes: Zustand, Aufstellung, Farben je Boss-Thema, Textband
+## und Kleinst-Helfer.
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 @warning_ignore("unused_signal")   # beide sendet erst eine spätere Klasse der Kette
 signal finished(victory: bool)

@@ -24,6 +24,7 @@ eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
 | Datei | Inhalt |
 |---|---|
 | `scripts/Main.gd` | Root: Szenenwechsel Feld/Kampf/Intro/Ende, Input-Map, Fades |
+| `scripts/dev/` | Prüfwerkzeuge, nur über Umgebungsvariablen: `DevTools` (Bildtour, Bot-Serien), `BattleShowcase` (Angriffsfilme), `BattleBot` (spielt Heldenzüge) |
 | `scripts/GameState.gd` | **Daten:** Party, Fähigkeiten, Items, ENEMIES (inkl. Boss-Dialoge), XP/Level |
 | `scripts/MapData.gd` | **Daten:** Karten (ASCII), Portale, NPC-Dialoge |
 | `scripts/Field.gd` | Erkundung: Karte, Bewegung, NPC/Shop, Zufallskämpfe |
@@ -31,8 +32,9 @@ eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
 | `scripts/Title.gd` | Titelbild, Menü, Einstellungen, Credits |
 | `scripts/DialogBand.gd` | Gesprächsband mit großem Porträt (Feld und Boss-Auftritt) |
 | `scripts/hd2d/` | 3D-Kulissen, siehe unten |
-| `scripts/AudioManager.gd` | Musik (Junkala-Tracks, Synth-Jingles) und Geräusche mit wechselnden Fassungen |
-| `scripts/Fx.gd` | Shader (Figuren, Wasser, Dissolve, Stoßwelle), Oberflächen-Stile |
+| `scripts/AudioManager.gd` | Musik aus Dateien, zwei Synth-Jingles (Sieg, Niederlage), Geräusche mit wechselnden Fassungen |
+| `scripts/Fx.gd` | Shader (Figuren, Wasser, Dissolve, Stoßwelle), Oberflächen-Stile, Schriftzeilen |
+| `scripts/SpriteFactory.gd` | Kleinteile: weiche Kreise, Verläufe, Vignette, Partikelbilder, drei Requisiten |
 | `scripts/TouchControls.gd` | Bildschirm-Pad für Mobile |
 
 ### Battle-Vererbungskette (`scripts/battle/` + `scripts/Battle.gd`)
@@ -52,10 +54,16 @@ selbst oder ihren Vorfahren (weiter oben) aufrufen**, nie nach unten:
 | 8 | `BattleHeroActions` | Helen- & Janosch-Skills |
 | 9 | `BattleRaxActions` | Finni: MG, Laser, Raketen, Nuke, Plasmalanze, Orbital |
 | 10 | `BattleSummons` | Ifrit, Leviathan, Bahamut |
-| 11 | `BattleEnemyActions` | Gegnerzüge, Boss-AoE/-Ultimates |
-| 12 | `Battle` | `_ready`, Rundenschleife, Fähigkeiten-Menü, Sieg/Niederlage, Filmaufnahmen |
+| 11 | `BattleEnemyActions` | Angriffe der Monster, gemeinsame Bausteine der Gegner |
+| 12 | `BattleBossActions` | Bosse: Angriff, Aufladen, Flächenangriff, Signaturzüge |
+| 13 | `BattleBossUltimates` | Die acht Ultimates |
+| 14 | `Battle` | `_ready`, Rundenschleife, Fähigkeiten-Menü, Gegnerzug mit Boss-Zuglogik, Sieg/Niederlage |
 
 Neue geteilte Helfer gehören nach `BattleFx`/`BattleAnime` (visuell) bzw. `BattleBase` (Zustand).
+Vor dem Neubau nachsehen, vieles gibt es schon: `_wait`, `_expire` (später
+löschen), `_banner`, `_heat_haze`, `_set_picture` (Bild samt Schatten),
+`_alive_enemies`, `_refuse` (Absage im Menü), dazu `Fx.additive()`,
+`Fx.material(code, werte)`, `Fx.headline`, `Fx.screen_layer`, `Fx.blink`.
 
 ### Aufbau eines Angriffs
 
@@ -148,8 +156,8 @@ Sparstufen `Kit3D.thrift` 1 bis 3 hoch (Schatten, Auflösung, Glühen).
 - Stellschrauben stehen zentral in `GameState.BOSS_TUNING` / `MOB_TUNING`
   (Faktoren auf die Grundwerte in `ENEMIES`). Nie von Hand raten — mit dem
   Bot nachmessen (`AUTOBATTLE`, siehe Befehle).
-- Bosse handeln 2× pro Runde (`Battle._run_battle`). `_boss_plan` in
-  `BattleEnemyActions` entscheidet: Großangriffe (Flächenangriff, Ultimates)
+- Bosse handeln 2× pro Runde (`Battle._run_battle`). `Battle._boss_plan`
+  entscheidet: Großangriffe (Flächenangriff, Ultimates)
   werden mit der LETZTEN Aktion einer Runde aufgeladen und mit der ERSTEN der
   nächsten entfesselt — die Helden haben immer eine Runde zum Verteidigen.
 - Signaturzüge (`_boss_signature`): Gift (Schlotbaron), MP-Steuer +
@@ -157,6 +165,8 @@ Sparstufen `Kit3D.thrift` 1 bis 3 hoch (Schatten, Auflösung, Glühen).
   Schweigen + zwei Schemen ab 50 % (Die Stille).
 - Helden-Status in `h["status"]` (`_add_status`, `_tick_status`,
   `_cure_poison` in `BattleUi`). „Defend" dämpft auf 35 % und gibt MP zurück.
+- Belohnungen stehen in Tabellen: `Battle.BOSS_REWARD` (Meldungen),
+  `GameState.BLESSINGS` (Werte).
 - Gefallene holt nur das Item „Revive" zurück. Nach einer Niederlage geht es
   mit dem Stand von vor dem Kampf weiter (`GameState.snapshot`/`restore`).
 
@@ -174,7 +184,8 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   `node tools/figures/bake.mjs serena boss/idle` backt Blätter und schreibt
   `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
   damit Godot die Bilder importiert. Alles neu dauert rund 15 Minuten; nach
-  einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter.
+  einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter, `FIGOUT`
+  (bei Klängen `SFXOUT`) leitet einen Probelauf in einen anderen Ordner.
 - Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
   schmale Augen, gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
   gezeichnet und mit `Body.resize` verkleinert (`k` in den Maßen); `ref` ist die
@@ -186,10 +197,6 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 Posen: alle Helden idle/stand/walk/run/aim/block/cheer/hit/down/weak, dazu je
 Held eigene Blätter für jeden Angriff (Liste in `people.mjs`). Gegner
 idle/attack/special/hit/down, Bosse zusätzlich roar.
-
-`SpriteFactoryLib` → `SpriteFactoryChars` → `SpriteFactory` liefert nur noch
-Kleinteile für Effekte (Partikel, Münzen, Finnis Waffen, Requisiten). Aufrufe von
-außen laufen über `SpriteFactory.*`.
 
 ## Befehle
 
@@ -222,6 +229,11 @@ $env:SHOT = "$PWD\shots\now"; godot --rendering-method gl_compatibility --path .
 # Einzelne Stationen: $env:SHOTONLY = "town,battle_toxic"
 # Vorher/Nachher-Montagen gegen shots/baseline/ + Anteil geänderter Pixel:
 godot --headless --path . --script tools/compare_shots.gd
+
+# Umbau ohne sichtbare Folgen? Mit festem Zufall und Takt sind zwei Läufe Bild
+# für Bild gleich: vorher und nachher aufnehmen, Dateien vergleichen (cmp).
+# Gilt für SHOT, SPELLSHOT, BOSSSHOT und AUTOBATTLE (mit AUTOLOG=1, AUTOSPEED=1).
+godot --rendering-method gl_compatibility --fixed-fps 30 --path . --script tools/fixed_run.gd
 
 # Fertiges Web-Paket prüfen (findet Dateien, die im Export fehlen): aus einem
 # LEEREN Ordner starten, sonst springen die Projektdateien ein.

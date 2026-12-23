@@ -1,6 +1,6 @@
 class_name BattleSummons
 extends BattleRaxActions
-## Beschwoerungen: Ifrit, Leviathan und Bahamut mit ihren Kino-Sequenzen.
+## Beschwörungen: Ifrit, Leviathan und Bahamut mit ihren Kino-Sequenzen.
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 ## Beschwörungsportal am Boden: doppelter Zauberkreis, Ring und aufsteigende Funken.
@@ -102,7 +102,7 @@ func _fire_pillar(pos: Vector2) -> void:
 	_spell_light(pos, Color(1.0, 0.55, 0.15), 260.0, 0.55, 1.5)
 
 ## Ifrit: Feuerportal, der Dämon steigt aus dem Boden, Höllenfeuer-Eruption
-## unter allen Gegnern. Wiederholbar (MP), freigeschaltet ab Stufe 3.
+## unter allen Gegnern.
 func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	var org := Color(1.0, 0.55, 0.15)
@@ -252,7 +252,7 @@ func _serpent_place(body: Node2D, t: float, p0: Vector2, p1: Vector2, p2: Vector
 			node.texture = Figures.picture("leviathan", "seg", f)
 
 ## Leviathan: die Arena flutet, die Seeschlange bricht aus dem Strudel und
-## fegt über die Gegner, dann begräbt eine Flutwelle alles. Ab Stufe 5.
+## fegt über die Gegner, dann begräbt eine Flutwelle alles.
 func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	var d: Dictionary = h["data"]
 	var blue := Color(0.4, 0.8, 1.0)

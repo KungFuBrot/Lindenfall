@@ -22,7 +22,7 @@ const ITEMS := {
 
 ## ---------- Schwierigkeit ----------
 ## Stellschrauben für das Balancing (per AUTOBATTLE-Bot eingemessen, siehe
-## docs/optik-und-bosse-plan.md, Stufe 1). Die Grundwerte in ENEMIES bleiben
+## docs/optik-und-bosse-plan.md). Die Grundwerte in ENEMIES bleiben
 ## unangetastet; hier wird nur multipliziert.
 ##   hp/atk   Faktor auf die (bereits dungeon-skalierten) Bosswerte
 ##   actions  Aktionen pro Runde

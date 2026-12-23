@@ -1,7 +1,7 @@
 class_name BattleDamage
 extends BattleBossCine
-## Schadensabwicklung fuer Helden und Gegner inkl. Ohnmacht, Gegner-Zerfall
-## und Ausloesen der Boss-Wutphase.
+## Schadensabwicklung für Helden und Gegner inkl. Ohnmacht, Gegner-Zerfall
+## und Auslösen der Boss-Wutphase.
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 func _damage_hero(target: Dictionary, dmg: int) -> void:

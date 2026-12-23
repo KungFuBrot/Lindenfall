@@ -41,7 +41,7 @@ func _boss_ultimate(e: Dictionary, targets: Array, idx := 0) -> void:
 		_:
 			if idx == 0: await _ult_black_sky(targets)
 			else: await _ult_meltdown(targets)
-	var ult_mul: Array = GameState.boss_tuning(e.get("key", "boss"))["ult"]
+	var ult_mul: Array = GameState.boss_tuning(e["key"])["ult"]
 	for t in targets:
 		var mul := float(ult_mul[clampi(idx, 0, 1)]) * randf_range(0.95, 1.08)
 		_damage_hero(t, maxi(int(e["atk"] * mul) - t["data"]["def"], 1))

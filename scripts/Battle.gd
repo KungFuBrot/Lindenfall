@@ -12,9 +12,9 @@ func _ready() -> void:
 	_build_scene()
 	_build_ui()
 	if BattleShowcase.wanted():
-		var show := BattleShowcase.new()
-		add_child(show)
-		show.run(self)
+		var film := BattleShowcase.new()
+		add_child(film)
+		film.run(self)
 	else:
 		_run_battle()
 
@@ -496,7 +496,7 @@ func _boss_plan(e: Dictionary, targets: Array, last: bool) -> bool:
 		return true
 	# Zwischen zwei Großangriffen liegt mindestens "gap" Runden Luft — sonst
 	# kämen die Helden aus der Deckung gar nicht mehr heraus.
-	var tune: Dictionary = GameState.boss_tuning(e.get("key", "boss"))
+	var tune: Dictionary = GameState.boss_tuning(e["key"])
 	if last and round_no - int(e.get("release_round", -1)) >= int(tune["gap"]):
 		var next := "aoe"
 		if e["enraged"] and not e.get("ult_used", false):
