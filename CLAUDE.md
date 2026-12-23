@@ -73,6 +73,16 @@ Jede Aktion folgt derselben Logik: ansetzen → ausholen → treffen → nachsch
 - `_clip(figur, blatt, von, bis, dauer)` spielt einen Bildbereich und bleibt auf
   dem letzten Bild stehen, `_loop` hält eine Schleife, `_rest` gibt an den
   Leerlauf zurück. Treffer, Ton und Beben gehören auf das Trefferbild.
+- Bildnummern sind Kommazahlen: zwischen 3 und 4 liegen gebackene Zwischenbilder
+  (`sub` in `tools/figures/modules.mjs`). Immer über `_clip`/`_loop`/`Figures.play`
+  oder einen Tween laufen lassen, nie Bild für Bild weiterschalten. Schließt ein
+  `_clip` an den vorigen an (bis 5, dann ab 6), läuft er nahtlos durch.
+- Wechselt das Blatt, blendet `_set_picture` die alte Haltung kurz aus.
+- Den Leerlauf treibt `BattleStage._breathe`; wer eine Figur selbst bewegt,
+  trägt sein Blatt in `lock` ein (machen `_clip` und `_loop` von allein).
+- Nichts mitten im Angriff laden: `BattleStage._fetch_ahead` holt Blätter, Zeichen
+  und Klänge vorab (Blende, Menüpausen), `Fx.warm_up` übersetzt die Shader. Neue
+  Dateien über `Fx.fetch(pfad)` laden, neue Effekt-Shader in `warm_up` eintragen.
 - `_anchor(figur)` ist die echte Klingenspitze, Mündung oder Hand im gezeigten
   Bild, `_feet` die Fußlinie: Geschosse und Strahlen immer dort beginnen lassen.
 - Gegnerblätter: attack 0–3 heben, 4–5 ausgeholt, 6 Treffer, 7–8 nachschwingen,
@@ -148,8 +158,12 @@ Auflösung: jeder kostet im Browser Prozessorzeit. Deshalb viele gleiche Dinge a
 ein MultiMesh (`_scatter`, `Cards`, `Kit3D.halos`), Materialien wiederverwenden;
 der `Builder` legt gleiche Oberflächen mit verschiedenen Tönen selbst zusammen;
 Leuchtendes über `Kit3D.ember` und im Feld in den gemeinsamen Sammler `Land3D._lit`.
-Läuft es im Web unter 38 Bildern je Sekunde, schaltet `Main._process` die
-Sparstufen `Kit3D.thrift` 1 bis 3 hoch (Schatten, Auflösung, Glühen).
+Auf dem schwachen Rechner des Nutzers (Intel UHD 620) bremst vor allem die Zahl
+der Bildpunkte. Unter 52 Bildern je Sekunde schaltet `Main._process` im Web die
+Sparstufen `Kit3D.LEVELS` hoch: erst 3D-Auflösung, dann Bildzeilen insgesamt
+(`_limit_canvas`), Schatten, Glühen; die Stufe wird in den Einstellungen gemerkt.
+Unschärfe, Farbstimmung und Randabdunklung laufen in EINEM Durchgang
+(`Fx.finish`); jede weitere bildfüllende Lage kostet im Vollbild 2 bis 6 ms.
 
 ### Boss-Mechanik und Schwierigkeit
 
@@ -183,13 +197,17 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   zeigt einzelne Bilder in Sekunden,
   `node tools/figures/bake.mjs serena boss/idle` backt Blätter und schreibt
   `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
-  damit Godot die Bilder importiert. Alles neu dauert rund 15 Minuten; nach
+  damit Godot die Bilder importiert. Alles neu dauert rund 30 Minuten; nach
   einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter, `FIGOUT`
   (bei Klängen `SFXOUT`) leitet einen Probelauf in einen anderen Ordner.
 - Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
   schmale Augen, gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
   gezeichnet und mit `Body.resize` verkleinert (`k` in den Maßen); `ref` ist die
   Rumpfhöhe, für die die Kleidung entworfen ist. Helen führt ein Katana.
+- Im Blatt steht nur der bemalte Ausschnitt (`cut`), `Figures.picture` ergänzt den
+  leeren Rand als `margin`. Größe, Mitte und Fußlinie stimmen dadurch weiter.
+- `frame(id, anim, bild)` muss gebrochene Bildnummern vertragen: Tabellen über
+  `tab(liste, i)` lesen, nie mit `[i]`.
 - Kampfbilder werden 1,3-fach gezeichnet (`BATTLE_ZOOM`), Feldbilder einfach.
 - Zugriff im Spiel nur über `Figures.picture / frames / foot / anchor`
   (`anchor(..., "tip")` = Klingen- oder Stabspitze).
