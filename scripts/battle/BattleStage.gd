@@ -4,6 +4,9 @@ extends BattleAnime
 ## Schatten/Waffen/Auren an Sprites, Idle-Animationen und -Macken.
 ## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
+## Standplätze der Gegner, in der Tiefe gestaffelt.
+const ENEMY_SPOTS := [Vector2(330, 160), Vector2(142, 206), Vector2(280, 284)]
+
 var arena: Arena3D   # 3D-Bühne hinter den Kämpfern
 
 ## Licht und Farbe der 2D-Ebene je Schauplatz: "ambient" ist das Grundlicht der
@@ -66,8 +69,7 @@ func _build_scene() -> void:
 		Fx.set_motion(hm, UNIT_MOTION.get(data["id"], {}))
 		s.material = hm
 		s.set_meta("unit_mat", true)
-		# Helden stehen fest auf dem Boden — ihr Atmen steckt in den Bildern,
-		# das starre Auf-und-ab-Schweben entfällt.
+		# Helden stehen fest auf dem Boden — ihr Atmen steckt in den Bildern.
 		s.set_meta("bob_amp", 0.0)
 		var home: Vector2 = BATTLE_FORMATION[data["id"]]
 		s.position = home + Vector2(340, 0)
@@ -86,9 +88,7 @@ func _build_scene() -> void:
 	# Reihenfolge man vorgeht. Boss inklusive, damit auch er mitskaliert.
 	for i in enemy_ids.size():
 		var boss_slot: bool = GameState.ENEMIES[enemy_ids[i]].get("boss", false)
-		# Aufstellung in der Tiefe gestaffelt: die Gegner sind bis zu 170 px
-		# hoch — in der alten Reihe (88 px Abstand) stand der dritte hinter dem
-		# Menüfeld. Jetzt bleiben alle Füße über der Menükante.
+		# In der Tiefe gestaffelt, damit alle Füße über der Menükante bleiben.
 		var spot: Vector2 = Vector2(222, 222) if boss_slot else ENEMY_SPOTS[i % ENEMY_SPOTS.size()]
 		enemies.append(_make_enemy(enemy_ids[i], spot))
 
@@ -338,7 +338,7 @@ func _add_theme_weather() -> void:
 			p.color = Color(0.55, 1.0, 0.30, 0.45)
 	add_child(p)
 
-## Lebendige Idles: Held*innen und Monster durchlaufen ihre 4-Frame-Animation.
+## Lebendiger Leerlauf: alle Figuren durchlaufen ihre Atembilder.
 func _start_idle_animations() -> void:
 	# Jede Figur taktet ihre Frames eigenständig und leicht unterschiedlich
 	# schnell — im globalen Gleichtakt wirkte die Szene wie ein starres GIF.
@@ -510,7 +510,7 @@ func _hero_antic(h: Dictionary) -> void:
 			tw.tween_property(s, "rotation", 0.05, 0.16).set_trans(Tween.TRANS_SINE)
 			tw.tween_property(s, "rotation", 0.0, 0.22).set_trans(Tween.TRANS_SINE)
 
-## Kurzer blauer Lichtwisch über Rax' Visor (er hat keine Waffe zum Wirbeln).
+## Kurzer blauer Lichtwisch über Rax' Visor.
 func _visor_glint(s: Sprite2D) -> void:
 	var g := Sprite2D.new()
 	g.texture = SpriteFactory.circle(4, Color(0.6, 0.95, 1.0))
@@ -584,8 +584,6 @@ func _boss_snort(e: Dictionary) -> void:
 	var tw := create_tween()
 	tw.tween_property(s, "rotation", -0.05, 0.1).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(s, "rotation", 0.0, 0.25).set_trans(Tween.TRANS_SINE)
-
-const ENEMY_SPOTS := [Vector2(330, 160), Vector2(142, 206), Vector2(280, 284)]
 
 ## Eigenbewegung je Figur, im Pixelraster gerechnet (Fx.UNIT_SHADER_CODE):
 ##   breathe  Heben und Senken des Körpers in Kunstpixeln, rate = Atemzüge/s

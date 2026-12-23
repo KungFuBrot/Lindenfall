@@ -10,7 +10,8 @@ signal finished(victory: bool)
 @warning_ignore("unused_signal")
 signal _choice_made
 
-const BAR_W := 170
+const BAR_W := 170      # Breite der LP- und MP-Leisten
+const MP_BAR_W := 110
 
 # Kampf-Aufstellung (Zickzack in der Tiefe): Serena vordere Reihe oben,
 # Milo hintere Reihe Mitte, Rax vordere Reihe unten; jeweils der Mittelpunkt.

@@ -91,7 +91,7 @@ func _build_ui() -> void:
 		bars.add_theme_constant_override("separation", 10)
 		col.add_child(bars)
 		h["hp_fill"] = _make_bar(bars, BAR_W, 10, Color(0.35, 0.95, 0.45))
-		h["mp_fill"] = _make_bar(bars, 110, 10, Color(0.35, 0.55, 1.0), Color(0.65, 0.75, 1.0, 0.85))
+		h["mp_fill"] = _make_bar(bars, MP_BAR_W, 10, Color(0.35, 0.55, 1.0), Color(0.65, 0.75, 1.0, 0.85))
 	msg_label = Label.new()
 	msg_label.position = Vector2(24, 58 if boss_def.is_empty() else 84)  # Bosse: unter Leiste und Zustandszeile
 	msg_label.visible = false
@@ -258,18 +258,17 @@ func _refresh_party() -> void:
 		h["hp_label"].add_theme_color_override("font_color",
 			Color(1, 0.4, 0.4) if d["hp"] <= d["max_hp"] / 4 else Color.WHITE)
 		var hp_ratio: float = float(d["hp"]) / float(d["max_hp"])
-		var hp_fill: ColorRect = h["hp_fill"]
-		var tw := hp_fill.create_tween()
-		tw.tween_property(hp_fill, "size:x", maxf((BAR_W - 2) * hp_ratio, 0.0), 0.35) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		hp_fill.color = Color(0.35, 0.95, 0.45) if hp_ratio > 0.5 \
+		(h["hp_fill"] as ColorRect).color = Color(0.35, 0.95, 0.45) if hp_ratio > 0.5 \
 			else (Color(0.95, 0.8, 0.25) if hp_ratio > 0.25 else Color(0.95, 0.3, 0.2))
-		_lag_ghost(hp_fill, maxf((BAR_W - 2) * hp_ratio, 0.0))
-		var mp_fill: ColorRect = h["mp_fill"]
-		var mp_tw := mp_fill.create_tween()
-		mp_tw.tween_property(mp_fill, "size:x", clampf(108.0 * d["mp"] / d["max_mp"], 0.0, 108.0), 0.35) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_lag_ghost(mp_fill, clampf(108.0 * d["mp"] / d["max_mp"], 0.0, 108.0))
+		_slide_bar(h["hp_fill"], (BAR_W - 2) * hp_ratio)
+		_slide_bar(h["mp_fill"], (MP_BAR_W - 2) * float(d["mp"]) / float(d["max_mp"]))
+
+## Fährt einen Balken auf seine neue Breite; der helle Rest dahinter (siehe
+## _make_bar) zieht verzögert nach.
+func _slide_bar(fill: ColorRect, wide: float) -> void:
+	fill.create_tween().tween_property(fill, "size:x", wide, 0.35) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_lag_ghost(fill, wide)
 
 ## Zieht die Ghost-Füllung eines Balkens mit Verzögerung nach.
 func _lag_ghost(fill: ColorRect, target_w: float) -> void:
@@ -287,6 +286,12 @@ func _refresh_boss_bar(e: Dictionary) -> void:
 	tw.tween_property(boss_bar_fill, "size:x", 418.0 * ratio, 0.4) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
+## Sagt ab: Meldung und Fehlerton. Liefert false = der Zug ist nicht verbraucht.
+func _refuse(text: String) -> bool:
+	_say(text)
+	AudioManager.play_sfx("error")
+	return false
+
 ## Auswahl-Einträge „Für <Name>" für alle Party-Mitglieder (beliebige Größe).
 func _ally_entries() -> Array:
 	var names := []
@@ -294,12 +299,15 @@ func _ally_entries() -> Array:
 		names.append("For " + hh["data"]["name"])
 	return names
 
+## Zeigt ein Auswahlmenü und wartet auf die Antwort: Nummer des Eintrags oder -1
+## für Zurück. dim_indices = gesperrte Einträge.
 func _menu(entries: Array, h: Dictionary, dim_indices: Array = []) -> int:
 	# Balancing-Bot: die Antwort steht schon in der Warteschlange.
 	if auto_mode != "":
 		await get_tree().process_frame
 		return int(auto_queue.pop_front()) if not auto_queue.is_empty() else -1
-	_highlight_hero(h, true)
+	if h["data"]["hp"] > 0:
+		(h["sprite"] as Sprite2D).modulate = Color.WHITE
 	current_menu = entries
 	menu_dim = dim_indices
 	# Vorauswahl ist immer die oberste AKTIVE (nicht gesperrte) Fähigkeit.
@@ -320,7 +328,6 @@ func _menu(entries: Array, h: Dictionary, dim_indices: Array = []) -> int:
 	fade.tween_property(menu_box, "modulate:a", 1.0, 0.15)
 	await _choice_made
 	_clear_menu()
-	_highlight_hero(h, false)
 	return choice
 
 ## Erster nicht gesperrter (aktiver) Menüeintrag — die Standard-Vorauswahl.
@@ -340,20 +347,8 @@ func _next_selectable(from: int, delta: int) -> int:
 		i += delta
 	return from
 
-## Wer am Zug ist, wird nicht mehr durch einen Pfeil markiert — das übernimmt
-## jetzt die Ausgrauung aller anderen (siehe _set_spent). Die Funktion bleibt
-## als Einstiegspunkt bestehen, damit die Aufrufer unverändert bleiben.
-func _highlight_hero(h: Dictionary, on: bool) -> void:
-	if h.is_empty() or not is_instance_valid(h["sprite"]):
-		return
-	if h["data"]["hp"] > 0 and on:
-		(h["sprite"] as Sprite2D).modulate = Color.WHITE
-
-## Kampfbereitschaft: Wenn ein Held am Zug ist, tritt er einen Schritt vor,
-## richtet sich auf und hebt die Waffe in Anschlag; danach entspannt er wieder.
-## Umschließt den ganzen Zug (in _run_battle), damit es nicht bei jedem Untermenü
-## zuckt. Nur Position:x/Scale/Waffenwinkel — Bob (position:y) bleibt unberührt.
 ## Verbrauchter Zug: die Figur wird leicht ausgegraut, bis die Runde herum ist.
+## Wer in voller Farbe steht, ist am Zug.
 ## Gefallene bleiben unberührt — die haben ihre eigene Einfärbung.
 func _set_spent(h: Dictionary, spent: bool) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
@@ -361,10 +356,13 @@ func _set_spent(h: Dictionary, spent: bool) -> void:
 	if h["data"]["hp"] <= 0:
 		return
 	var s: Sprite2D = h["sprite"]
-	var ziel := Color(0.62, 0.64, 0.74) if spent else Color.WHITE
-	s.create_tween().tween_property(s, "modulate", ziel, 0.25) \
+	var tone := Color(0.62, 0.64, 0.74) if spent else Color.WHITE
+	s.create_tween().tween_property(s, "modulate", tone, 0.25) \
 		.set_trans(Tween.TRANS_SINE)
 
+## Kampfbereitschaft: wer am Zug ist, tritt einen Schritt vor und richtet sich auf.
+## Umschließt den ganzen Zug (in _run_battle), damit es nicht bei jedem Untermenü
+## zuckt.
 func _ready_pose(h: Dictionary, on: bool) -> void:
 	if h["data"]["hp"] <= 0:
 		return
@@ -411,23 +409,13 @@ func _refresh_menu_highlight() -> void:
 
 ## Rollt den aktiven Eintrag exakt an den OBEREN Rand (beim Öffnen des Menüs).
 func _scroll_active_to_top() -> void:
-	if not is_instance_valid(menu_scroll_c):
-		return
-	if menu_index < 0 or menu_index >= menu_rows.size():
-		return
-	var row: Control = menu_rows[menu_index]
-	if is_instance_valid(row):
-		menu_scroll_c.scroll_vertical = int(row.position.y)
+	if menu_index < menu_rows.size():
+		menu_scroll_c.scroll_vertical = int((menu_rows[menu_index] as Control).position.y)
 
 ## Rollt minimal, damit der aktive Eintrag sichtbar bleibt (bei Navigation).
 func _scroll_keep_visible() -> void:
-	if not is_instance_valid(menu_scroll_c):
-		return
-	if menu_index < 0 or menu_index >= menu_rows.size():
-		return
-	var row: Control = menu_rows[menu_index]
-	if is_instance_valid(row):
-		menu_scroll_c.ensure_control_visible(row)
+	if menu_index < menu_rows.size():
+		menu_scroll_c.ensure_control_visible(menu_rows[menu_index])
 
 func _clear_menu() -> void:
 	ui_state = "none"
@@ -484,9 +472,7 @@ func _update_cursor() -> void:
 
 func _item_menu(h: Dictionary) -> bool:
 	if GameState.inventory.is_empty():
-		_say("No items!")
-		AudioManager.play_sfx("error")
-		return false
+		return _refuse("No items!")
 	var names := GameState.inventory.keys()
 	var entries := []
 	for n in names:
@@ -512,8 +498,7 @@ func _item_menu(h: Dictionary) -> bool:
 	elif fallen and not is_revive:
 		refuse = "%s has fallen — only a Revive can help now." % td["name"]
 	if refuse != "":
-		_say(refuse)
-		AudioManager.play_sfx("error")
+		_refuse(refuse)
 		await _wait(0.8)
 		return false
 	GameState.use_item(item_name)

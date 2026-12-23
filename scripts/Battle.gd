@@ -53,8 +53,7 @@ func _run_battle() -> void:
 				continue
 			# Gift zehrt, Statuszähler laufen ab — vor der Befehlswahl.
 			await _tick_status(h)
-			# Nur wer dran ist, steht in voller Farbe da — alle anderen sind
-			# ausgegraut. Das ersetzt den früheren Pfeil über der Figur.
+			# Nur wer dran ist, steht in voller Farbe da.
 			for other in heroes:
 				_set_spent(other, other != h)
 			_ready_pose(h, true)
@@ -206,12 +205,6 @@ func _defend(h: Dictionary) -> void:
 	st.tween_property(shield, "modulate:a", 0.5, 0.5).set_trans(Tween.TRANS_SINE)
 	_burst(shield.position, Color(0.6, 0.85, 1.0), 10, 90)
 	await _wait(0.6)
-
-## Sagt ab: Meldung und Fehlerton. Liefert false = der Zug ist nicht verbraucht.
-func _refuse(text: String) -> bool:
-	_say(text)
-	AudioManager.play_sfx("error")
-	return false
 
 ## Untermenü: Fähigkeiten, Beschwörungen (Milo) oder die Ultimative wählen.
 func _ability_menu(h: Dictionary) -> bool:
@@ -422,9 +415,8 @@ func _boss_reward(id: String) -> void:
 			_say(line)
 			await _wait(2.4)
 
-## Verkündet die gerade freigeschaltete Fähigkeits-Stufe. Da die Siegel jetzt
-## nach ANZAHL der Bosssiege fallen (nicht nach bestimmtem Boss), richtet sich
-## die Meldung nach dem neuen Zählerstand — egal welcher Dungeon zuerst fiel.
+## Verkündet die gerade freigeschaltete Fähigkeits-Stufe. Die Siegel fallen nach
+## der ANZAHL der Bosssiege, egal welcher Dungeon zuerst fiel.
 func _announce_unlocked_tier() -> void:
 	var n: int = GameState.bosses_defeated_count()
 	var names := {

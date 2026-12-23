@@ -316,9 +316,8 @@ func _play_once_step(f: float, h: Dictionary, sheet: String, n: int) -> void:
 	h["frame"] = i
 	_hero_tex(h, sheet, i)
 
-## Dasselbe für Gegner. Sie haben kein Skelett, ihre Animation läuft über
-## Stauchen, Vorschnellen und Kippen (Tweens in BattleFx/BattleEnemyActions).
-## "down" bleibt stehen — der Zusammenbruch fällt nicht auf idle zurück.
+## Pose eines Gegners (hit, taunt, down), danach zurück in den Leerlauf.
+## "down" bleibt stehen.
 func _epose(e: Dictionary, sheet: String, dur := 0.45) -> void:
 	if e.is_empty() or not is_instance_valid(e["sprite"]):
 		return

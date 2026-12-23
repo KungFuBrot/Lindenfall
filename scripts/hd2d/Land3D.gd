@@ -127,9 +127,9 @@ func aware(m: ShaderMaterial) -> ShaderMaterial:
 	return m
 
 ## Flach auf dem Boden liegendes Bild (Riss, Knochen, Lichtfleck).
-func decal(tex: Texture2D, at: Vector3, size: Vector2, tint := Color.WHITE, additive := false,
+func decal(tex: Texture2D, place: Vector3, size: Vector2, tint := Color.WHITE, additive := false,
 		pixelig := false) -> MeshInstance3D:
-	var q := Kit3D.quad(self, at + Vector3(0, 0.035 + rng.randf() * 0.01, 0), size,
+	var q := Kit3D.quad(self, place + Vector3(0, 0.035 + rng.randf() * 0.01, 0), size,
 		Kit3D.picture(tex, tint, additive, pixelig))
 	q.rotation.x = -PI * 0.5
 	return q

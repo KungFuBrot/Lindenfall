@@ -1,6 +1,5 @@
 extends Node
 ## Globaler Spielzustand: Party, Gold, Inventar, Item-/Gegner-Definitionen.
-## Bewusst simpel gehalten, damit später Story/Level-System andocken können.
 
 var main: Main = null
 var gold := 120
@@ -443,7 +442,7 @@ func random_encounter(map_id: String) -> Array:
 
 ## ---------- Kampf-Schnappschuss ----------
 ## Vor jedem Kampf wird der Stand gemerkt. Nach einer Niederlage geht es von
-## dort weiter (statt wie früher mit Stufe 1 in der Stadt): verbrauchte Items
+## dort weiter: verbrauchte Items
 ## kommen zurück, und jede*r steht mit mindestens halben LP/MP wieder auf.
 func snapshot() -> Dictionary:
 	return {"party": party.duplicate(true), "inventory": inventory.duplicate(true), "gold": gold}

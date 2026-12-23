@@ -460,8 +460,6 @@ const GRADES := {
 	"dungeon": [Color(0.60, 0.95, 0.35, 0.08), Color(0.04, 0.12, 0.03, 0.20)],
 	"dungeon2": [Color(1.0, 0.88, 0.50, 0.09), Color(0.12, 0.08, 0.02, 0.16)],
 	"dungeon3": [Color(1.0, 0.45, 0.30, 0.08), Color(0.10, 0.02, 0.02, 0.20)],
-	# Die Leere: kaltes, entsättigtes Grau statt des warmen Weltkarten-Tons,
-	# auf den sie mangels Eintrag bisher zurückfiel.
 	"dungeon4": [Color(0.72, 0.78, 0.92, 0.07), Color(0.05, 0.06, 0.12, 0.18)],
 }
 
@@ -474,7 +472,7 @@ func _build_ui() -> void:
 	ui.add_child(Fx.tilt_shift(4.5, 3.0, 0.5, 0.16))
 
 	# Filmisches Color-Grading + Vignette über der ganzen Karte
-	var g: Array = GRADES.get(map_id, GRADES["world"])
+	var g: Array = GRADES[map_id]
 	ui.add_child(Fx.screen_layer(SpriteFactory.gradient(8, 64, g[0], g[1])))
 	# Kräftige Vignette: sie drückt die Ränder zu und lenkt den Blick auf die
 	# Figur — das trägt die unheimliche Stimmung, ohne die Mitte zu verdunkeln.
