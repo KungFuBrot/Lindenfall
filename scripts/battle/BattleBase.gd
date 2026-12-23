@@ -5,7 +5,9 @@ extends Node2D
 ## HP-Leisten, animierter Höhlenhintergrund mit Fackeln und Nebel sowie
 ## ein inszenierter Boss-Kampf (Kino-Balken, Wut-Phase, dramatischer Tod).
 
+@warning_ignore("unused_signal")   # beide sendet erst eine spätere Klasse der Kette
 signal finished(victory: bool)
+@warning_ignore("unused_signal")
 signal _choice_made
 
 const BAR_W := 170
@@ -21,7 +23,7 @@ const BATTLE_FORMATION := {
 }
 
 var enemy_ids: Array = []
-var arena_theme := "toxic"  # "toxic" | "gold" | "hate" — von Main anhand der Karte gesetzt
+var arena_theme := "toxic"  # "toxic" | "gold" | "hate" | "void" — von Main anhand der Karte gesetzt
 
 # Inszenierungs-Farben je Boss-Thema (Banner, Blitze, Wut-Phase, Auren).
 const THEME_STYLE := {
@@ -48,9 +50,6 @@ const THEME_STYLE := {
 		"burst": Color(0.80, 0.85, 0.92)},
 }
 
-## Stil des aktuellen Boss-Themas (Fallback: Arena-Thema).
-func _style() -> Dictionary:
-	return THEME_STYLE.get(boss_def.get("theme", arena_theme), THEME_STYLE["toxic"])
 var boss_def := {}         # ENEMIES-Definition des Bosses in diesem Kampf (falls vorhanden)
 var heroes := []   # {data, sprite, home, hp_label, hp_fill, mp_fill}
 var enemies := []  # {name, hp, max_hp, atk, def, gold, sprite, home, alive, ...}
@@ -90,6 +89,21 @@ var auto_queue: Array = []
 ##   isolated kann weder geheilt noch wiederbelebt werden
 ##   silenced Fähigkeiten-Menü gesperrt
 const STATUS_TAG := {"poison": "PSN", "isolated": "CUT", "silenced": "MUTE"}
+
+## Thema des Bosses in diesem Kampf, ohne Boss das der Arena.
+func _theme() -> String:
+	return boss_def.get("theme", arena_theme)
+
+## Farben des aktuellen Themas.
+func _style() -> Dictionary:
+	return THEME_STYLE[_theme()]
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+## Löscht einen Effekt nach "sec" Sekunden (Partikel ausklingen lassen).
+func _expire(n: Node, sec: float) -> void:
+	get_tree().create_timer(sec).timeout.connect(n.queue_free)
 
 func _has_status(h: Dictionary, st: String) -> bool:
 	return int((h.get("status", {}) as Dictionary).get(st, 0)) > 0
@@ -132,8 +146,5 @@ func _mark_once_used(h: Dictionary, ab: Dictionary) -> void:
 	if not (ab["name"] in h["used_once"]):
 		h["used_once"].append(ab["name"])
 
-func _any_enemy_alive() -> bool:
-	for e in enemies:
-		if e["alive"]:
-			return true
-	return false
+func _alive_enemies() -> Array:
+	return enemies.filter(func(e: Dictionary) -> bool: return e["alive"])

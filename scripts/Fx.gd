@@ -3,6 +3,20 @@ class_name Fx
 ## als Screen-Space-Shader sowie weiche 2D-Punktlichter für Laternen,
 ## Fackeln und Kristalle. Alles prozedural, keine Assets.
 
+static var _shaders := {}
+
+## Material zu einem Shader-Quelltext; jeder Shader wird nur einmal übersetzt.
+static func material(code: String, params := {}) -> ShaderMaterial:
+	if not _shaders.has(code):
+		var sh := Shader.new()
+		sh.code = code
+		_shaders[code] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _shaders[code]
+	for k: String in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
 # Blur-Stärke wächst quadratisch mit dem Abstand zum Fokusband — oben (fern)
 # stärker als unten (nah), wie eine Miniatur-Diorama-Aufnahme.
 const TILT_SHADER_CODE := "
@@ -48,26 +62,46 @@ void fragment() {
 }
 "
 
-static var _tilt_shader: Shader
 static var _light_tex: ImageTexture
 
 ## Vollbild-Rechteck mit Tiefenunschärfe; als erstes Kind der UI-CanvasLayer
 ## einhängen, damit HUD und Textboxen scharf bleiben.
 static func tilt_shift(top := 3.0, bottom := 2.2, center := 0.5, width := 0.18) -> ColorRect:
-	if _tilt_shader == null:
-		_tilt_shader = Shader.new()
-		_tilt_shader.code = TILT_SHADER_CODE
 	var rect := ColorRect.new()
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = _tilt_shader
-	mat.set_shader_parameter("top_blur", top)
-	mat.set_shader_parameter("bottom_blur", bottom)
-	mat.set_shader_parameter("focus_center", center)
-	mat.set_shader_parameter("focus_width", width)
-	rect.material = mat
+	rect.material = material(TILT_SHADER_CODE, {"top_blur": top, "bottom_blur": bottom, "focus_center": center, "focus_width": width})
 	return rect
+
+## Bild über den ganzen Schirm (Farbverlauf, Vignette), ohne Eingaben zu fangen.
+static func screen_layer(tex: Texture2D) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = tex
+	r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+## Zentrierte Schriftzeile über die ganze Breite, mit Umriss.
+static func headline(text: String, size: int, color: Color, y: float, edge := 6, edge_color := Color.BLACK) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", edge_color)
+	l.add_theme_constant_override("outline_size", edge)
+	l.custom_minimum_size = Vector2(960, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.position = Vector2(0, y)
+	return l
+
+## Endloses, ruhiges Blinken eines Hinweises.
+static func blink(n: CanvasItem) -> void:
+	var tw := n.create_tween().set_loops()
+	for a: float in [0.35, 1.0]:
+		tw.tween_property(n, "modulate:a", a, 0.9) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 # Wasser-Shimmer: helle Wellenlinien wandern in Weltkoordinaten über alle
 # Wasserkacheln hinweg (nicht pro Kachel wiederholt), plus leichtes Wogen.
@@ -117,18 +151,9 @@ void fragment() {
 }
 "
 
-static var _dissolve_shader: Shader
-
 ## Pro sterbender Figur ein eigenes Material (progress wird pro Instanz getweent).
 static func dissolve_material(edge := Color(1.0, 0.62, 0.25)) -> ShaderMaterial:
-	if _dissolve_shader == null:
-		_dissolve_shader = Shader.new()
-		_dissolve_shader.code = DISSOLVE_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _dissolve_shader
-	m.set_shader_parameter("progress", 0.0)
-	m.set_shader_parameter("edge_color", edge)
-	return m
+	return material(DISSOLVE_SHADER_CODE, {"progress": 0.0, "edge_color": edge})
 
 # Radiale Screen-Stoßwelle mit chromatischer Aberration auf dem Ring.
 const SHOCKWAVE_SHADER_CODE := "
@@ -170,45 +195,33 @@ void fragment() {
 }
 "
 
-static var _shock_shader: Shader
-static var _haze_shader: Shader
-
 ## Pro Stoßwelle ein eigenes Material (center/radius werden getweent).
 static func shockwave_material() -> ShaderMaterial:
-	if _shock_shader == null:
-		_shock_shader = Shader.new()
-		_shock_shader.code = SHOCKWAVE_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _shock_shader
-	return m
+	return material(SHOCKWAVE_SHADER_CODE)
 
 static func heat_haze_material() -> ShaderMaterial:
-	if _haze_shader == null:
-		_haze_shader = Shader.new()
-		_haze_shader.code = HAZE_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _haze_shader
-	return m
+	return material(HAZE_SHADER_CODE)
 
-static var _water_shader: Shader
 static var _water_mat: ShaderMaterial
 
 ## Gemeinsames Wasser-Material (einmalig erzeugt) für alle Wasserkacheln.
 static func water_material() -> ShaderMaterial:
 	if _water_mat == null:
-		_water_shader = Shader.new()
-		_water_shader.code = WATER_SHADER_CODE
-		_water_mat = ShaderMaterial.new()
-		_water_mat.shader = _water_shader
+		_water_mat = material(WATER_SHADER_CODE)
 	return _water_mat
 
-## „Heiße" HDR-Farbe: RGB über 1.0 geboostet, damit echtes 2D-Bloom anspringt.
-## Im Web (gl_compatibility, kein HDR-2D) bleibt die Farbe unverändert — die
-## vorhandenen additiven Fake-Glows sind dort weiterhin der Look.
-static func hot(c: Color, boost := 1.8) -> Color:
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		return c
-	return Color(c.r * boost, c.g * boost, c.b * boost, c.a)
+static var _additive := {}
+
+## Gemeinsames Material für alles, was sein Licht auf das Bild dahinter addiert.
+## lit: von den 2D-Lampen mitbeleuchtet, sonst immer gleich hell.
+static func additive(lit := false) -> CanvasItemMaterial:
+	if not _additive.has(lit):
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		if not lit:
+			m.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		_additive[lit] = m
+	return _additive[lit]
 
 ## Weiche radiale Falloff-Textur für PointLight2D (smoothstep, 128 px).
 static func light_texture() -> Texture2D:
@@ -337,18 +350,8 @@ void fragment() {
 }
 "
 
-static var _unit_shader: Shader
-
 static func unit_material(rim := Color(0, 0, 0, 0)) -> ShaderMaterial:
-	if _unit_shader == null:
-		_unit_shader = Shader.new()
-		_unit_shader.code = UNIT_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _unit_shader
-	m.set_shader_parameter("rim_col", rim)
-	m.set_shader_parameter("bend", 0.0)    # Startwerte, damit Tweens greifen
-	m.set_shader_parameter("squash", 0.0)
-	return m
+	return material(UNIT_SHADER_CODE, {"rim_col": rim, "bend": 0.0, "squash": 0.0})
 
 ## Geisterbild (BattleFx._spirit): Helligkeit wird zu leuchtendem Farbton, der
 ## Umriss glimmt, feine Streifen laufen aufwärts.
@@ -369,15 +372,8 @@ void fragment() {
 	COLOR = vec4(c, t.a * v_col.a);
 }
 """
-static var _spirit_shader: Shader
 static func spirit_material(tint: Color) -> ShaderMaterial:
-	if _spirit_shader == null:
-		_spirit_shader = Shader.new()
-		_spirit_shader.code = SPIRIT_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _spirit_shader
-	m.set_shader_parameter("tint", tint)
-	return m
+	return material(SPIRIT_SHADER_CODE, {"tint": tint})
 
 # ---------- Anime-Effekte (BattleAnime) ----------
 # Fokuslinien im Zwölfer-Takt. mode 0: Strahlen zum Mittelpunkt, 1: Tempolinien.
@@ -453,26 +449,14 @@ void fragment() {
 	COLOR = vec4(c, clamp(hull * 0.6 + mid + core, 0.0, 1.0) * start);
 }
 """
-static var _anime_shaders := {}
-static func _anime(code: String, params: Dictionary) -> ShaderMaterial:
-	if not _anime_shaders.has(code):
-		var sh := Shader.new()
-		sh.code = code
-		_anime_shaders[code] = sh
-	var m := ShaderMaterial.new()
-	m.shader = _anime_shaders[code]
-	for k: String in params:
-		m.set_shader_parameter(k, params[k])
-	return m
-
 static func focus_material(center: Vector2, ray: Color, back: Color, mode := 0) -> ShaderMaterial:
-	return _anime(FOCUS_SHADER_CODE, {"center": center, "ray": ray, "back": back, "mode": mode})
+	return material(FOCUS_SHADER_CODE, {"center": center, "ray": ray, "back": back, "mode": mode})
 
 static func crescent_material(tint: Color) -> ShaderMaterial:
-	return _anime(CRESCENT_SHADER_CODE, {"tint": tint, "p": 0.0})
+	return material(CRESCENT_SHADER_CODE, {"tint": tint, "p": 0.0})
 
 static func beam_material(tint: Color) -> ShaderMaterial:
-	return _anime(BEAM_SHADER_CODE, {"tint": tint})
+	return material(BEAM_SHADER_CODE, {"tint": tint})
 
 ## Harte Scheibe ohne weichen Rand (Mond, Auge).
 static func disc_texture(radius: int, color: Color) -> Texture2D:
@@ -496,6 +480,10 @@ static func petal_texture() -> Texture2D:
 					img.set_pixel(x, y, Color(1, 1, 1) if y < 3 else Color(0.82, 0.76, 0.86))
 		_petal_tex = ImageTexture.create_from_image(img)
 	return _petal_tex
+
+## Trägt die Figur gerade den Figuren-Shader (nicht den Zerfall)?
+static func is_unit(m: Material) -> bool:
+	return m is ShaderMaterial and (m as ShaderMaterial).shader == _shaders.get(UNIT_SHADER_CODE)
 
 ## Eigenbewegung einer Figur setzen (siehe BattleStage.UNIT_MOTION).
 static func set_motion(m: ShaderMaterial, motion: Dictionary) -> void:
@@ -531,11 +519,7 @@ void fragment() {
 "
 
 static func liquid_material(murk: Color, crest: Color, flow := Vector2(0.25, 0.0)) -> ShaderMaterial:
-	var m := _spatial(LIQUID_SHADER_CODE)
-	m.set_shader_parameter("murk", murk)
-	m.set_shader_parameter("crest", crest)
-	m.set_shader_parameter("flow", flow)
-	return m
+	return material(LIQUID_SHADER_CODE, {"murk": murk, "crest": crest, "flow": flow})
 
 # Stoffbahn: hängt oben fest, unten weht sie; Saum und Zeichen in Gold,
 # unten zu zwei Zungen ausgeschnitten.
@@ -567,11 +551,7 @@ void fragment() {
 "
 
 static func cloth_material(tint: Color, sign_ := 0, ink := Color(0.95, 0.90, 0.80)) -> ShaderMaterial:
-	var m := _spatial(CLOTH_SHADER_CODE)
-	m.set_shader_parameter("tint", tint)
-	m.set_shader_parameter("sign_col", ink)
-	m.set_shader_parameter("sign_tex", Kit3D.rune_texture(sign_))
-	return m
+	return material(CLOTH_SHADER_CODE, {"tint": tint, "sign_col": ink, "sign_tex": Kit3D.rune_texture(sign_)})
 
 # Gemalte Fernkulisse: Farbleiter nach Helligkeit, dazu Unschärfe,
 # damit die Pixelbilder hinter der scharfen Bühne fern wirken.
@@ -603,25 +583,7 @@ void fragment() {
 
 static func scenery_material(picture: Texture2D, dark: Color, mid: Color, light: Color,
 		keep := 0.15, blur := 1.0) -> ShaderMaterial:
-	var m := _spatial(SCENERY_SHADER_CODE)
-	m.set_shader_parameter("picture", picture)
-	m.set_shader_parameter("c_dark", dark)
-	m.set_shader_parameter("c_mid", mid)
-	m.set_shader_parameter("c_light", light)
-	m.set_shader_parameter("keep", keep)
-	m.set_shader_parameter("blur", blur)
-	return m
-
-static var _spatial_shaders := {}
-
-static func _spatial(code: String) -> ShaderMaterial:
-	if not _spatial_shaders.has(code):
-		var sh := Shader.new()
-		sh.code = code
-		_spatial_shaders[code] = sh
-	var m := ShaderMaterial.new()
-	m.shader = _spatial_shaders[code]
-	return m
+	return material(SCENERY_SHADER_CODE, {"picture": picture, "c_dark": dark, "c_mid": mid, "c_light": light, "keep": keep, "blur": blur})
 
 # ---------- Oberfläche (Stufe 6) ----------
 
@@ -746,14 +708,5 @@ void fragment() {
 }
 "
 
-static var _wipe_shader: Shader
-
 static func wipe_material(mode: int) -> ShaderMaterial:
-	if _wipe_shader == null:
-		_wipe_shader = Shader.new()
-		_wipe_shader.code = WIPE_SHADER_CODE
-	var m := ShaderMaterial.new()
-	m.shader = _wipe_shader
-	m.set_shader_parameter("mode", mode)
-	m.set_shader_parameter("progress", 0.0)
-	return m
+	return material(WIPE_SHADER_CODE, {"mode": mode, "progress": 0.0})

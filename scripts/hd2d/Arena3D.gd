@@ -92,7 +92,7 @@ func _charms(seed_: int, per: int, posts: Array) -> Array:
 func _lilies(seed_: int, tint: Color, spots: Array) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_
-	var m := FieldShaders.make(FieldShaders.GRASS, {"tex": Kit3D.tex("lily"), "noise_tex": FieldShaders.noise(), "cloud": 0.0})
+	var m := Fx.material(FieldShaders.GRASS, {"tex": Kit3D.tex("lily"), "noise_tex": FieldShaders.noise(), "cloud": 0.0})
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_material(m)

@@ -28,7 +28,34 @@ func _summon_portal(pos: Vector2, color: Color) -> void:
 	motes.texture = SpriteFactory.circle(4, Color.WHITE)
 	add_child(motes)
 	motes.emitting = true
-	get_tree().create_timer(1.4).timeout.connect(motes.queue_free)
+	_expire(motes, 1.4)
+
+## Auftakt jeder Beschwörung: Bannritual im abgedunkelten Feld, dann der Name im
+## Augenband. Liefert die Kreise und die Abdunklung für _summon_close.
+func _summon_open(h: Dictionary, sm: Dictionary, sign_: String, color: Color, seal: Color, dim: float) -> Dictionary:
+	_say("%s summons %s!" % [h["data"]["name"], sm["name"]])
+	if h.get("bob") != null:
+		(h["bob"] as Tween).kill()
+	var veil := _dim_world(dim)
+	AudioManager.play_sfx("ult_charge")
+	var rite := await _cast_ritual(h, seal)
+	rite["veil"] = veil
+	_loop(h, "chant", 10.0)
+	await _cut_in("milo", sm["name"], sign_, color)
+	_say("")
+	return rite
+
+## Abschluss: das Ritual endet, Janosch gleitet an seinen Platz zurück.
+func _summon_close(h: Dictionary, rite: Dictionary) -> void:
+	var s: Sprite2D = h["sprite"]
+	s.modulate = Color.WHITE
+	_undim(rite["veil"])
+	await _cast_ritual_end(h, rite)
+	var back := create_tween()
+	back.tween_property(s, "position", h["home"], 0.3) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await back.finished
+	h["bob"] = _idle_bob(s, 2.0)
 
 ## Taktet eine Beschwörung durch eine Haltung (ersetzt die laufende).
 func _summon_anim(s: Sprite2D, id: String, anim: String, step: float) -> void:
@@ -53,22 +80,20 @@ func _soft_beam(top: float, bottom: float, length: float, color: Color) -> Polyg
 
 ## Feuersäule, die unter einem Gegner aus dem Boden bricht (Ifrits Höllenfeuer).
 func _fire_pillar(pos: Vector2) -> void:
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var col := Polygon2D.new()
 	var w := 30.0
 	col.polygon = PackedVector2Array([Vector2(-w * 0.5, 0), Vector2(w * 0.5, 0),
 		Vector2(w, -430), Vector2(-w, -430)])
-	col.color = Fx.hot(Color(1.0, 0.5, 0.12, 0.9))
+	col.color = Color(1.0, 0.5, 0.12, 0.9)
 	col.position = pos + Vector2(0, 34)
-	col.material = m
+	col.material = Fx.additive(true)
 	col.scale = Vector2(1, 0.04)
 	add_child(col)
 	var core := Polygon2D.new()
 	core.polygon = PackedVector2Array([Vector2(-w * 0.22, 0), Vector2(w * 0.22, 0),
 		Vector2(w * 0.4, -420), Vector2(-w * 0.4, -420)])
-	core.color = Fx.hot(Color(1.0, 0.9, 0.5, 0.95), 1.4)
-	core.material = m
+	core.color = Color(1.0, 0.9, 0.5, 0.95)
+	core.material = Fx.additive(true)
 	col.add_child(core)
 	var tw := create_tween()
 	tw.tween_property(col, "scale:y", 1.0, 0.12) \
@@ -82,17 +107,8 @@ func _fire_pillar(pos: Vector2) -> void:
 ## unter allen Gegnern. Wiederholbar (MP), freigeschaltet ab Stufe 3.
 func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	var d: Dictionary = h["data"]
-	var s: Sprite2D = h["sprite"]
 	var org := Color(1.0, 0.55, 0.15)
-	_say("%s summons %s!" % [d["name"], sm["name"]])
-	if h.get("bob") != null:
-		(h["bob"] as Tween).kill()
-	var dim := _dim_world(0.65)
-	AudioManager.play_sfx("ult_charge")
-	var ritual := await _cast_ritual(h, Color(1.0, 0.62, 0.25))
-	_loop(h, "chant", 10.0)
-	await _cut_in("milo", "Ifrit", "炎", org)
-	_say("")
+	var rite := await _summon_open(h, sm, "炎", org, Color(1.0, 0.62, 0.25), 0.65)
 	var gate := Vector2(455, 372)
 	_punch_zoom(0.10, gate + Vector2(0, -110))
 	_summon_portal(gate, org)
@@ -110,7 +126,7 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		stw.parallel().tween_property(shard, "modulate:a", 0.0, 0.5)
 		stw.tween_callback(shard.queue_free)
-	await get_tree().create_timer(0.55).timeout
+	await _wait(0.55)
 	# Ifrit steigt aus dem Feuer, Frames werden lebendig getickt
 	var ifr := Sprite2D.new()
 	ifr.texture = Figures.picture("ifrit", "idle", 0)
@@ -136,9 +152,7 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	var glow := Sprite2D.new()
 	glow.texture = SpriteFactory.circle(60, Color(1.0, 0.45, 0.12, 0.5))
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var gm := CanvasItemMaterial.new()
-	gm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = gm
+	glow.material = Fx.additive(true)
 	glow.position = ifr.position
 	glow.z_index = -1
 	glow.scale = Vector2(0.3, 0.3)
@@ -148,22 +162,12 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	var gtw := create_tween()
 	gtw.tween_property(glow, "scale", Vector2(3.2, 3.2), 0.55) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await get_tree().create_timer(0.55).timeout
-	_ult_banner("HELLFIRE", Color(1.0, 0.75, 0.25))
+	await _wait(0.55)
+	_banner("HELLFIRE", 42, Color(1.0, 0.75, 0.25), 120, 2.2, [0.18, 0.3, 1.0, 0.35])
 	glow.queue_free()
-	var alive := []
-	for e in enemies:
-		if e["alive"]:
-			alive.append(e)
+	var alive := _alive_enemies()
 	# Hitzeflimmern über der Gegnerzone, solange die Eruption tobt
-	var haze := ColorRect.new()
-	haze.position = Vector2(40, 120)
-	haze.size = Vector2(430, 300)
-	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	haze.material = Fx.heat_haze_material()
-	ui_layer.add_child(haze)
-	ui_layer.move_child(haze, 3)
-	get_tree().create_timer(1.8).timeout.connect(haze.queue_free)
+	_heat_haze(Rect2(40, 120, 430, 300), 1.8)
 	# Eruption: gestaffelte Feuersäulen unter jedem Gegner
 	for e in alive:
 		var pos: Vector2 = e["sprite"].position
@@ -172,8 +176,8 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 		_explosion(pos, 1.3)
 		AudioManager.play_sfx("eruption")
 		_shake_camera(1.4)
-		await get_tree().create_timer(0.14).timeout
-	await get_tree().create_timer(0.3).timeout
+		await _wait(0.14)
+	await _wait(0.3)
 	_flash_screen(Color(1.0, 0.55, 0.15, 0.6))
 	AudioManager.play_sfx("bigboom")
 	_shake_camera(2.2)
@@ -189,14 +193,7 @@ func _summon_ifrit(h: Dictionary, sm: Dictionary) -> void:
 	out.tween_property(ifr, "modulate", Color(1.6, 0.8, 0.4, 0.0), 0.5)
 	out.parallel().tween_property(ifr, "position:y", ifr.position.y - 60.0, 0.5)
 	out.tween_callback(ifr.queue_free)
-	s.modulate = Color.WHITE
-	_undim(dim)
-	await _cast_ritual_end(h, ritual)
-	var back := create_tween()
-	back.tween_property(s, "position", h["home"], 0.3) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await back.finished
-	h["bob"] = _idle_bob(s, 2.0)
+	await _summon_close(h, rite)
 
 ## Baut den modularen Schlangenkörper: Kopf, Segmente, Schwanz als Kinder.
 func _leviathan_body(scale_f: float) -> Node2D:
@@ -260,17 +257,8 @@ func _serpent_place(body: Node2D, t: float, p0: Vector2, p1: Vector2, p2: Vector
 ## fegt über die Gegner, dann begräbt eine Flutwelle alles. Ab Stufe 5.
 func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	var d: Dictionary = h["data"]
-	var s: Sprite2D = h["sprite"]
 	var blue := Color(0.4, 0.8, 1.0)
-	_say("%s summons %s!" % [d["name"], sm["name"]])
-	if h.get("bob") != null:
-		(h["bob"] as Tween).kill()
-	var dim := _dim_world(0.6)
-	AudioManager.play_sfx("ult_charge")
-	var ritual := await _cast_ritual(h, Color(0.55, 0.90, 1.0))
-	_loop(h, "chant", 10.0)
-	await _cut_in("milo", "Leviathan", "龍", blue)
-	_say("")
+	var rite := await _summon_open(h, sm, "龍", blue, Color(0.55, 0.90, 1.0), 0.6)
 	_punch_zoom(0.08, Vector2(400, 330))
 	# Die Arena läuft mit Wasser voll (echter Shimmer-Shader)
 	var water := Polygon2D.new()
@@ -290,7 +278,7 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	var pool := Vector2(260, 372)
 	_summon_portal(pool, blue)
 	_impact_ring(pool, Color(0.7, 0.95, 1.0))
-	await get_tree().create_timer(0.4).timeout
+	await _wait(0.4)
 	var serp := _leviathan_body(1.0)
 	add_child(serp)
 	AudioManager.play_sfx("roar")
@@ -300,10 +288,7 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	var p0 := pool + Vector2(-20, 40)
 	var p1 := Vector2(180, -70)
 	var p2 := Vector2(640, 430)
-	var alive := []
-	for e in enemies:
-		if e["alive"]:
-			alive.append(e)
+	var alive := _alive_enemies()
 	var hit_done := {}
 	var step := func(t: float) -> void:
 		_serpent_place(serp, t, p0, p1, p2)
@@ -322,7 +307,7 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	await sweep.finished
 	_burst(p2 + Vector2(0, -40), Color(0.75, 0.92, 1.0), 26, 220)
 	serp.queue_free()
-	await get_tree().create_timer(0.15).timeout
+	await _wait(0.15)
 	# Flutwellen-Finale: eine Wasserwand fegt von rechts über die Gegner
 	var wave := Polygon2D.new()
 	# Umriss: hohler Brecher nach links, langer Rücken nach rechts
@@ -341,19 +326,18 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 	wave.vertex_colors = tones
 	# Zwei Wellenrücken dahinter geben der Wand Tiefe
 	for k in [1, 2]:
-		var back := Polygon2D.new()
-		back.polygon = crest
-		back.vertex_colors = tones
-		back.material = wave.material
-		back.position = Vector2(46.0 * k, 0)
-		back.scale = Vector2(1.0 + k * 0.12, 1.0 - k * 0.20)
-		back.modulate = Color(0.55, 0.62, 0.80, 0.75)
-		back.show_behind_parent = true
-		wave.add_child(back)
+		var swell := Polygon2D.new()
+		swell.polygon = crest
+		swell.vertex_colors = tones
+		swell.position = Vector2(46.0 * k, 0)
+		swell.scale = Vector2(1.0 + k * 0.12, 1.0 - k * 0.20)
+		swell.modulate = Color(0.55, 0.62, 0.80, 0.75)
+		swell.show_behind_parent = true
+		wave.add_child(swell)
 	var rim := Line2D.new()
 	rim.points = crest.slice(8, 26)
 	rim.width = 14.0
-	rim.default_color = Fx.hot(Color(0.75, 0.95, 1.0, 0.8))
+	rim.default_color = Color(0.75, 0.95, 1.0, 0.8)
 	rim.joint_mode = Line2D.LINE_JOINT_ROUND
 	rim.begin_cap_mode = Line2D.LINE_CAP_ROUND
 	var taper := Curve.new()
@@ -389,7 +373,7 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	wtw.tween_property(wave, "position:x", -560.0, 0.5) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await get_tree().create_timer(0.45).timeout
+	await _wait(0.45)
 	_flash_screen(Color(0.5, 0.8, 1.0, 0.55))
 	AudioManager.play_sfx("bigboom")
 	_shake_camera(2.2)
@@ -407,31 +391,15 @@ func _summon_leviathan(h: Dictionary, sm: Dictionary) -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	drain.parallel().tween_property(water, "modulate:a", 0.0, 0.7)
 	drain.tween_callback(water.queue_free)
-	s.modulate = Color.WHITE
-	_undim(dim)
-	await _cast_ritual_end(h, ritual)
-	var back := create_tween()
-	back.tween_property(s, "position", h["home"], 0.3) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await back.finished
-	h["bob"] = _idle_bob(s, 2.0)
+	await _summon_close(h, rite)
 
 ## Bahamut (Milos 3. Beschwörung, nach dem 3. Bosssieg): Der Drachenkönig fährt
 ## über dem Gegnerfeld herab, lädt am Maul die „Megaflare" und entlädt einen
 ## gewaltigen Strahl über die gesamte Reihe. Milos stärkste Beschwörung.
 func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	var d: Dictionary = h["data"]
-	var s: Sprite2D = h["sprite"]
 	var gold := Color(1.0, 0.72, 0.3)
-	_say("%s summons %s!" % [d["name"], sm["name"]])
-	if h.get("bob") != null:
-		(h["bob"] as Tween).kill()
-	var dim := _dim_world(0.66)
-	AudioManager.play_sfx("ult_charge")
-	var ritual := await _cast_ritual(h, Color(1.0, 0.88, 0.55))
-	_loop(h, "chant", 10.0)
-	await _cut_in("milo", "Bahamut", "王", gold)
-	_say("")
+	var rite := await _summon_open(h, sm, "王", gold, Color(1.0, 0.88, 0.55), 0.66)
 	_punch_zoom(0.08, Vector2(360, 300))
 	# Drache fährt aus einem Portal hoch über dem Gegnerfeld herein.
 	var origin := Vector2(250, -200)
@@ -460,11 +428,9 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	# Fixer Ursprungspunkt des Strahls am Maul — bobbt bewusst NICHT mit,
 	# damit der Schwenk sich sauber nur am unteren Ende auffächert.
 	var maw := Vector2(256.0, 110.0)
-	var cmat := CanvasItemMaterial.new()
-	cmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var orb := Sprite2D.new()
 	orb.texture = SpriteFactory.particle("flare_01")
-	orb.material = cmat
+	orb.material = Fx.additive(true)
 	orb.position = maw
 	orb.scale = Vector2(0.05, 0.05)
 	orb.modulate = Color(1.0, 0.8, 0.4)
@@ -480,7 +446,7 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	for i in 14:
 		var sp := Sprite2D.new()
 		sp.texture = SpriteFactory.particle("spark_04")
-		sp.material = cmat
+		sp.material = Fx.additive(true)
 		sp.modulate = gold
 		sp.scale = Vector2(0.3, 0.3)
 		sp.position = maw + Vector2(randf_range(-90, 90), randf_range(-70, 70))
@@ -494,20 +460,17 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 	await charge.finished
 	hover.kill()
 	# Entladung: ein breiter Megaflare-Strahl bricht über das Gegnerfeld.
-	var alive := []
-	for e in enemies:
-		if e["alive"]:
-			alive.append(e)
+	var alive := _alive_enemies()
 	# Strahl entspringt am Maul (position = maw) und reicht weit übers Feld
 	# hinaus, damit er auch im geschwenkten Zustand voll deckt.
 	var beam := _soft_beam(26.0, 190.0, 600.0, Color(1.0, 0.72, 0.30))
 	beam.position = maw
-	beam.material = cmat
+	beam.material = Fx.additive(true)
 	beam.z_index = 7
 	add_child(beam)
-	var core_beam := _soft_beam(12.0, 84.0, 600.0, Fx.hot(Color(1.0, 0.95, 0.82)))
+	var core_beam := _soft_beam(12.0, 84.0, 600.0, Color(1.0, 0.95, 0.82))
 	core_beam.position = maw
-	core_beam.material = cmat
+	core_beam.material = Fx.additive(true)
 	core_beam.z_index = 8
 	add_child(core_beam)
 	AudioManager.play_sfx("beam")
@@ -556,11 +519,4 @@ func _summon_bahamut(h: Dictionary, sm: Dictionary) -> void:
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	leave.parallel().tween_property(drag, "modulate:a", 0.0, 0.6)
 	leave.tween_callback(drag.queue_free)
-	s.modulate = Color.WHITE
-	_undim(dim)
-	await _cast_ritual_end(h, ritual)
-	var back := create_tween()
-	back.tween_property(s, "position", h["home"], 0.3) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await back.finished
-	h["bob"] = _idle_bob(s, 2.0)
+	await _summon_close(h, rite)

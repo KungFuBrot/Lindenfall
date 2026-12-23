@@ -9,9 +9,6 @@ extends BattleFx
 
 # ---------- Bildphasen ----------
 
-func _wait(sec: float) -> void:
-	await get_tree().create_timer(sec).timeout
-
 ## Name des Blattes für Helden und Gegner.
 func _sheet_id(u: Dictionary) -> String:
 	return u["data"]["id"] if u.has("data") else u["id"]
@@ -23,10 +20,7 @@ func _show(u: Dictionary, sheet: String, f: int) -> void:
 	if u.has("data"):
 		_hero_tex(u, sheet, f)
 		return
-	var tex := Figures.picture(u["id"], sheet, f)
-	(u["sprite"] as Sprite2D).texture = tex
-	if is_instance_valid(u.get("refl")):
-		(u["refl"] as Sprite2D).texture = tex
+	_set_picture(u, Figures.picture(u["id"], sheet, f))
 
 func _stop_loop(u: Dictionary) -> void:
 	var tw: Variant = u.get("loop")
@@ -121,14 +115,6 @@ func _echo(u: Dictionary, dur: float, color := Color(0.45, 0.75, 1.0), n := 5) -
 
 # ---------- Bildwirkung ----------
 
-static var _add_mat: CanvasItemMaterial
-func _additive() -> CanvasItemMaterial:
-	if _add_mat == null:
-		_add_mat = CanvasItemMaterial.new()
-		_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		_add_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	return _add_mat
-
 ## Fokuslinien hinter den Kämpfern: mode 0 strahlenförmig, 1 waagerecht.
 func _focus_lines(center: Vector2, color: Color, mode := 0, back := Color(0.02, 0.02, 0.06, 0.82)) -> ColorRect:
 	var r := ColorRect.new()
@@ -170,7 +156,7 @@ func _impact_frame(color := Color.WHITE, dur := 0.06) -> void:
 	var mats: Array[ShaderMaterial] = []
 	for u: Dictionary in heroes + enemies:
 		var s: Sprite2D = u["sprite"]
-		if is_instance_valid(s) and s.visible and s.material is ShaderMaterial and (s.material as ShaderMaterial).shader == Fx._unit_shader:
+		if is_instance_valid(s) and s.visible and Fx.is_unit(s.material):
 			mats.append(s.material)
 	for k in 2:
 		for m in mats:
@@ -333,7 +319,7 @@ func _cut_line(from: Vector2, to: Vector2, color: Color, width := 9.0, hold := 0
 	p.polygon = PackedVector2Array([Vector2.ZERO, Vector2(d.length() * 0.5, -width * 0.5), Vector2(d.length(), 0), Vector2(d.length() * 0.5, width * 0.5)])
 	p.position = from
 	p.rotation = d.angle()
-	p.material = _additive()
+	p.material = Fx.additive()
 	p.color = Color.WHITE
 	p.scale = Vector2(0.0, 0.5)
 	p.z_index = 7
@@ -367,11 +353,11 @@ func _spark_fan(pos: Vector2, dir: Vector2, color: Color, n := 14, speed := 320.
 	p.particle_flag_align_y = true
 	p.color = color
 	p.texture = SpriteFactory.particle("spark_04")
-	p.material = _additive()
+	p.material = Fx.additive()
 	p.z_index = 6
 	p.emitting = true
 	add_child(p)
-	get_tree().create_timer(0.9).timeout.connect(p.queue_free)
+	_expire(p, 0.9)
 
 ## Bannkreis mit Runen; flat < 1 legt ihn auf den Boden. Bleibt, bis er gelöscht wird.
 func _seal_circle(pos: Vector2, size: float, color: Color, flat := 0.32, z := -1) -> Node2D:
@@ -382,9 +368,9 @@ func _seal_circle(pos: Vector2, size: float, color: Color, flat := 0.32, z := -1
 	add_child(holder)
 	for k in 2:
 		var c := Sprite2D.new()
-		c.texture = Kit3D._seal_texture()
+		c.texture = Kit3D.seal_texture()
 		c.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		c.material = _additive()
+		c.material = Fx.additive()
 		c.modulate = Color(color, 0.95 if k == 0 else 0.5)
 		c.scale = Vector2.ZERO
 		holder.add_child(c)
@@ -411,21 +397,21 @@ func _aura(u: Dictionary, color: Color, dur: float) -> void:
 	p.particle_flag_align_y = true
 	p.color = color
 	p.texture = SpriteFactory.particle("flame_05")
-	p.material = _additive()
+	p.material = Fx.additive()
 	p.z_index = 1
 	add_child(p)
 	_spell_light(_feet(u) - Vector2(0, 50), color, 210.0, dur + 0.3, 1.2)
 	await _wait(dur)
 	if is_instance_valid(p):
 		p.emitting = false
-		get_tree().create_timer(0.8).timeout.connect(p.queue_free)
+		_expire(p, 0.8)
 
 ## Lichtteilchen strömen in einen Punkt (Aufladen).
 func _gather(pos: Vector2, color: Color, dur: float, n := 16, radius := 90.0) -> void:
 	for i in n:
 		var s := Sprite2D.new()
 		s.texture = SpriteFactory.particle("spark_04")
-		s.material = _additive()
+		s.material = Fx.additive()
 		s.modulate = Color(color, 0.0)
 		var dir := Vector2.from_angle(randf() * TAU)
 		s.position = pos + dir * randf_range(radius * 0.5, radius)
@@ -441,28 +427,28 @@ func _gather(pos: Vector2, color: Color, dur: float, n := 16, radius := 90.0) ->
 		tw.tween_callback(s.queue_free)
 
 ## Requisite aus tools/figures/props.mjs, läuft in ihrer Bildfolge.
-func _prop(name: String, pos: Vector2, fps := 12.0, z := 5) -> Sprite2D:
+func _prop(kind: String, pos: Vector2, fps := 12.0, z := 5) -> Sprite2D:
 	var s := Sprite2D.new()
-	s.texture = Figures.picture("fx", name, 0)
+	s.texture = Figures.picture("fx", kind, 0)
 	s.position = pos
 	s.z_index = z
 	add_child(s)
-	var n := Figures.frames("fx", name)
+	var n := Figures.frames("fx", kind)
 	if n > 1 and fps > 0.0:
 		var tw := s.create_tween().set_loops()
 		for i in n:
 			tw.tween_interval(1.0 / fps)
-			tw.tween_callback(func(): s.texture = Figures.picture("fx", name, i + 1))
+			tw.tween_callback(func(): s.texture = Figures.picture("fx", kind, i + 1))
 	return s
 
 ## Requisite einmal abspielen (Hand, Schweif), Fußpunkt auf "ground".
-func _prop_once(name: String, ground: Vector2, dur: float, z := 4) -> Sprite2D:
-	var s := _prop(name, ground, 0.0, z)
+func _prop_once(kind: String, ground: Vector2, dur: float, z := 4) -> Sprite2D:
+	var s := _prop(kind, ground, 0.0, z)
 	s.position.y = ground.y - Figures.foot(s.texture)
-	var n := Figures.frames("fx", name)
+	var n := Figures.frames("fx", kind)
 	var tw := s.create_tween()
 	for i in n:
-		tw.tween_callback(func(): s.texture = Figures.picture("fx", name, i))
+		tw.tween_callback(func(): s.texture = Figures.picture("fx", kind, i))
 		tw.tween_interval(dur / n)
 	tw.tween_callback(s.queue_free)
 	return s
@@ -493,7 +479,7 @@ func _trail_of(s: Node2D, tex: String, color: Color, size := 0.25, life := 0.45,
 	p.color = color
 	p.texture = SpriteFactory.particle(tex)
 	if add:
-		p.material = _additive()
+		p.material = Fx.additive()
 	p.show_behind_parent = true
 	s.add_child(p)
 	return p
@@ -509,7 +495,7 @@ func _ground_crack(pos: Vector2, size: float, color: Color, hold := 0.8) -> void
 		var l := Line2D.new()
 		l.width = 7.0
 		l.default_color = color
-		l.material = _additive()
+		l.material = Fx.additive()
 		var c := Curve.new()
 		c.add_point(Vector2(0, 1)); c.add_point(Vector2(1, 0))
 		l.width_curve = c
@@ -570,4 +556,4 @@ func _petals(pos: Vector2, color: Color, n := 26) -> void:
 	p.z_index = 6
 	p.emitting = true
 	add_child(p)
-	get_tree().create_timer(2.8).timeout.connect(p.queue_free)
+	_expire(p, 2.8)

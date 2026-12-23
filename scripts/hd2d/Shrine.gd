@@ -184,7 +184,7 @@ static func ofuda(parent: Node3D, spots: Array) -> void:
 		return
 	var q := QuadMesh.new()
 	q.size = Vector2(0.42, 1.0)
-	q.material = FieldShaders.make(PAPER, {"tex": Kit3D.tex("charm")})
+	q.material = Fx.material(PAPER, {"tex": Kit3D.tex("charm")})
 	if parent is Land3D:
 		(parent as Land3D).aware(q.material)
 	var items := []

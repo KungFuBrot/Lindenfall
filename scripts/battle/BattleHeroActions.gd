@@ -10,9 +10,6 @@ const STEEL := Color(0.62, 0.82, 0.96)      # Helens Klingenlicht
 const FOX := Color(1.0, 0.52, 0.16)        # Fuchsfeuer
 const SPELL := Color(0.74, 0.50, 1.0)      # Janoschs Bannlicht
 
-func _alive_enemies() -> Array:
-	return enemies.filter(func(e: Dictionary) -> bool: return e["alive"])
-
 ## Mitte des Körpers (nicht des Bildes) eines Gegners.
 func _core(e: Dictionary) -> Vector2:
 	return _feet(e) - Vector2(0, 140.0 if e.get("is_boss", false) else 66.0)
@@ -160,7 +157,7 @@ func _storm_cut(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 func _glint(pos: Vector2, color := Color(1, 1, 1)) -> void:
 	var g := Sprite2D.new()
 	g.texture = SpriteFactory.particle("star_07")
-	g.material = _additive()
+	g.material = Fx.additive()
 	g.modulate = color
 	g.position = pos
 	g.scale = Vector2(0.02, 0.02)
@@ -502,7 +499,7 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	var hand := _anchor(h, "hand") + Vector2(-26, -6)
 	var ball := Sprite2D.new()
 	ball.texture = SpriteFactory.particle("fire_01")
-	ball.material = _additive()
+	ball.material = Fx.additive()
 	ball.modulate = Color(1.0, 0.60, 0.22)
 	ball.position = hand
 	ball.scale = Vector2(0.03, 0.03)
@@ -510,7 +507,7 @@ func _fireball(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
 	add_child(ball)
 	var heart := Sprite2D.new()
 	heart.texture = SpriteFactory.particle("flare_01")
-	heart.material = _additive()
+	heart.material = Fx.additive()
 	heart.scale = Vector2(0.5, 0.5)
 	ball.add_child(heart)
 	ball.create_tween().set_loops().tween_property(ball, "rotation", -TAU, 0.8).as_relative()
@@ -566,10 +563,10 @@ func _flame_pillar(ground: Vector2, color: Color, height: float, dur := 0.55) ->
 	p.initial_velocity_max = height * 2.4
 	p.scale_amount_min = 0.35
 	p.scale_amount_max = 0.80
-	p.scale_amount_curve = Kit3D._fade_curve()
+	p.scale_amount_curve = Kit3D.fade_curve()
 	p.color = color
 	p.texture = SpriteFactory.particle("flame_05")
-	p.material = _additive()
+	p.material = Fx.additive()
 	p.z_index = 5
 	add_child(p)
 	_spell_light(ground - Vector2(0, 60), color, 280.0, dur + 0.3, 1.5)
@@ -577,7 +574,7 @@ func _flame_pillar(ground: Vector2, color: Color, height: float, dur := 0.55) ->
 	await _wait(dur)
 	if is_instance_valid(p):
 		p.emitting = false
-		get_tree().create_timer(0.6).timeout.connect(p.queue_free)
+		_expire(p, 0.6)
 
 ## Meteorregen: Stab hoch, Stampfen, am Himmel öffnet sich ein Siegel und
 ## spuckt brennende Brocken aus; der letzte ist gewaltig.
@@ -648,7 +645,7 @@ func _meteor(from: Vector2, to: Vector2, size: float, dur: float) -> void:
 	trail.emitting = false
 	smoke.emitting = false
 	m.self_modulate.a = 0.0
-	get_tree().create_timer(0.9).timeout.connect(m.queue_free)
+	_expire(m, 0.9)
 
 ## Heillicht: die Talismane umkreisen den Verbündeten, Kirschblüten fallen.
 func _heal_ally(h: Dictionary, ab: Dictionary, target: Dictionary) -> void:

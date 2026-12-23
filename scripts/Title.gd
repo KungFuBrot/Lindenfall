@@ -46,13 +46,7 @@ func _ready() -> void:
 func _build_ui() -> void:
 	ui = CanvasLayer.new()
 	add_child(ui)
-	var vig := TextureRect.new()
-	vig.texture = SpriteFactory.vignette(240, 135)
-	vig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vig.stretch_mode = TextureRect.STRETCH_SCALE
-	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(vig)
+	ui.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
 	# Dunkler Verlauf links trägt Logo und Menü
 	var shade := TextureRect.new()
 	var g := Gradient.new()
@@ -195,9 +189,7 @@ func _build_logo() -> void:
 	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.position = Vector2(-60, 20)
 	glow.size = Vector2(660, 230)
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = add
+	glow.material = Fx.additive(true)
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(glow)
 	# Buchstabe für Buchstabe gesetzt: die Schrift ist dicktengleich, im großen
@@ -217,7 +209,7 @@ func _build_logo() -> void:
 		var r := TextureRect.new()
 		r.texture = Kit3D.rune_texture(i)
 		r.modulate = Color(1.0, 0.42, 0.30, 0.9)
-		r.material = add
+		r.material = Fx.additive(true)
 		r.position = Vector2(70 + i * 46, 42)
 		ui.add_child(r)
 		var rt := r.create_tween().set_loops()

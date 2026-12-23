@@ -237,7 +237,7 @@ func _smoke_ball(pos: Vector2, color: Color, size: float) -> Sprite2D:
 	# Fahler Schein dahinter: grauer Qualm allein ginge im Dunkel unter.
 	var glow := Sprite2D.new()
 	glow.texture = Fx.light_texture()
-	glow.material = _additive()
+	glow.material = Fx.additive()
 	glow.modulate = Color(0.50, 0.38, 0.90, 0.42)
 	glow.scale = Vector2(5.0, 5.0)
 	glow.show_behind_parent = true
@@ -247,7 +247,7 @@ func _smoke_ball(pos: Vector2, color: Color, size: float) -> Sprite2D:
 		var eye := Sprite2D.new()
 		eye.texture = Fx.light_texture()
 		eye.modulate = Color(1.0, 0.5, 0.2)
-		eye.material = _additive()
+		eye.material = Fx.additive()
 		eye.scale = Vector2(0.85, 0.5)
 		eye.position = Vector2(s * 60.0, -20.0)
 		c.add_child(eye)
@@ -303,7 +303,6 @@ func _special_color(kind: String, proj: String) -> Color:
 				"coin": return Color(1.0, 0.85, 0.35)
 				"page": return Color(0.95, 0.95, 0.90)
 				_: return Color(1.0, 0.40, 0.30)  # hate
-	return Color.WHITE
 
 ## Benannte Spezialattacke (alle 3 Züge): Name, Sammeln mit Aura und Siegel,
 ## dann die Entladung je nach "kind".
@@ -459,7 +458,7 @@ func _special_drain(e: Dictionary, target: Dictionary) -> void:
 	for i in 18:
 		var w := Sprite2D.new()
 		w.texture = SpriteFactory.particle("light_01")
-		w.material = _additive()
+		w.material = Fx.additive()
 		w.modulate = cold
 		w.scale = Vector2(0.10, 0.10)
 		w.position = ts.position + Vector2(randf_range(-22, 22), randf_range(-40, 34))
@@ -487,7 +486,7 @@ func _wisp(w: Sprite2D, goal: Vector2) -> void:
 func _boss_attack(e: Dictionary, target: Dictionary) -> void:
 	var at: Vector2 = (target["sprite"] as Sprite2D).position
 	var dmg := maxi(int(e["atk"] * randf_range(0.85, 1.15)) - target["data"]["def"], 1)
-	match String(boss_def.get("theme", "toxic")):
+	match _theme():
 		"gold":
 			# Fächerhieb: eine goldene Sichel, in ihr jagen drei Fuchsgeister.
 			await _clip(e, "attack", 0, 5, 0.40)
@@ -599,7 +598,7 @@ func _seal_flash(e: Dictionary, color: Color) -> void:
 
 func _boss_aoe(e: Dictionary, targets: Array) -> void:
 	var st := _style()
-	var theme: String = boss_def.get("theme", "toxic")
+	var theme := _theme()
 	_say("%s winds up — %s!" % [e["name"], boss_def["aoe_name"]])
 	var dim := _dim_world(0.45)
 	_attack_banner("◆ %s ◆" % String(boss_def["aoe_name"]).to_upper(), st["banner"])
@@ -647,7 +646,7 @@ func _aoe_flood(targets: Array) -> void:
 	AudioManager.play_sfx("splat")
 	for t in targets:
 		_splash((t["sprite"] as Sprite2D).position, _feet(t), Color(0.55, 1.0, 0.30))
-	get_tree().create_timer(0.7).timeout.connect(wave.queue_free)
+	_expire(wave, 0.7)
 
 ## Brechende Wand aus Schlamm, Wasser oder Haar; bricht nach rechts.
 func _wave_wall(pos: Vector2, dark: Color, light: Color) -> Polygon2D:
@@ -736,7 +735,7 @@ func _aoe_grey_veil(targets: Array) -> void:
 			get_tree().create_timer(0.55 + k * 0.12).timeout.connect(func(): _prop_once("hand", _feet(t) + Vector2(-20 + k * 42, 8), 1.0, 4))
 	await _wait(1.20)
 	AudioManager.play_sfx("bones")
-	get_tree().create_timer(0.8).timeout.connect(wave.queue_free)
+	_expire(wave, 0.8)
 
 ## ---------- Bosse: Ultimates ----------
 
@@ -746,7 +745,7 @@ const ULT_SIGN := {"toxic": ["煙", "獄"], "gold": ["金", "崩"], "hate": ["�
 ## (Faktoren in GameState.BOSS_TUNING).
 func _boss_ultimate(e: Dictionary, targets: Array, idx := 0) -> void:
 	var st := _style()
-	var theme: String = boss_def.get("theme", "toxic")
+	var theme := _theme()
 	var ult_name: String = boss_def["ultimate_name"] if idx == 0 \
 		else boss_def.get("ultimate2_name", boss_def["ultimate_name"])
 	_say("%s unleashes: %s!" % [e["name"], ult_name])
@@ -845,7 +844,7 @@ func _ult_black_sky(targets: Array) -> void:
 		faces.add_child(hot)
 		var halo := Sprite2D.new()
 		halo.texture = Fx.light_texture()
-		halo.material = _additive()
+		halo.material = Fx.additive()
 		halo.modulate = Color(1.0, 0.36, 0.10, 0.75)
 		halo.position = mid
 		halo.scale = Vector2(2.0, 1.1) if shape.size() < 6 else Vector2(3.4, 1.2)
@@ -892,7 +891,7 @@ func _ult_meltdown(targets: Array) -> void:
 	var crack := Polygon2D.new()
 	crack.polygon = _crack_polygon(820.0)
 	crack.color = Color(1.0, 0.45, 0.10)
-	crack.material = _additive()
+	crack.material = Fx.additive()
 	crack.position = Vector2(90, y)
 	crack.scale = Vector2(0.0, 1.6)
 	crack.z_index = -2
@@ -987,7 +986,7 @@ func _ult_crash(targets: Array) -> void:
 		l.joint_mode = Line2D.LINE_JOINT_SHARP
 		l.z_index = 6
 		if w[0] > 30.0:
-			l.material = _additive()
+			l.material = Fx.additive()
 		l.add_point(pts[0])
 		add_child(l)
 		strokes.append(l)
@@ -1100,7 +1099,7 @@ func _ult_fault(e: Dictionary, targets: Array) -> void:
 		r.polygon = _crack_polygon(930.0 - start.x)
 		r.color = red if k == 0 else Color(0.05, 0.01, 0.03)
 		if k == 0:
-			r.material = _additive()
+			r.material = Fx.additive()
 		r.position = start
 		r.scale = Vector2(0.0, 2.6 if k == 0 else 1.3)
 		r.z_index = -2
@@ -1372,11 +1371,9 @@ func _boss_charge(e: Dictionary, kind: String) -> void:
 	_attack_banner("! %s INCOMING !" % nm.to_upper(), st["banner"])
 	_shake_camera(1.2)
 	var es: Sprite2D = e["sprite"]
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var aura := Sprite2D.new()
 	aura.texture = SpriteFactory.particle("light_01")
-	aura.material = mat
+	aura.material = Fx.additive(true)
 	var ac: Color = st["aura"]
 	aura.modulate = Color(ac.r, ac.g, ac.b, 0.0)
 	aura.position = es.position
@@ -1416,7 +1413,7 @@ func _sig_open(e: Dictionary, title: String, line: String) -> void:
 ##   Der Spalter   abwechselnd Mauer des Hasses und Isolation eines Helden
 ##   Die Stille    Schweigen (Fähigkeiten eines Helden versiegelt)
 func _boss_signature(e: Dictionary, targets: Array) -> void:
-	var theme: String = boss_def.get("theme", "toxic")
+	var theme := _theme()
 	var st := _style()
 	var target: Dictionary = targets[randi() % targets.size()]
 	var ts: Sprite2D = target["sprite"]

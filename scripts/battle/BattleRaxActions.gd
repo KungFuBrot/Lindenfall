@@ -75,7 +75,7 @@ func _rax_gun(h: Dictionary, e: Dictionary) -> void:
 		await _wait(0.05)
 	AudioManager.play_sfx("gun_stop")
 	casings.emitting = false
-	get_tree().create_timer(1.0).timeout.connect(casings.queue_free)
+	_expire(casings, 1.0)
 	_fade_out(lines)
 	if e["alive"]:
 		_rest(e)
@@ -97,7 +97,7 @@ func _tracer(from: Vector2, to: Vector2) -> void:
 	path.points = PackedVector2Array([from, to])
 	path.width = 3.0
 	path.default_color = Color(1.0, 0.62, 0.22, 0.55)
-	path.material = _additive()
+	path.material = Fx.additive()
 	path.z_index = 4
 	add_child(path)
 	var fade := path.create_tween()
@@ -110,7 +110,7 @@ func _tracer(from: Vector2, to: Vector2) -> void:
 	g.set_color(0, Color(1, 1, 0.9))
 	g.set_color(1, Color(1.0, 0.6, 0.15, 0.0))
 	l.gradient = g
-	l.material = _additive()
+	l.material = Fx.additive()
 	l.position = from + dir * 60.0
 	l.z_index = 5
 	add_child(l)
@@ -123,7 +123,7 @@ func _bullet_hit(at: Vector2) -> void:
 	var s := Sprite2D.new()
 	s.texture = SpriteFactory.particle("star_07")
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	s.material = _additive()
+	s.material = Fx.additive()
 	s.modulate = Color(1.0, 0.82, 0.45)
 	s.position = at
 	s.rotation = randf() * TAU
@@ -161,7 +161,7 @@ func _flare(at: Vector2, color: Color, size: float, dur: float) -> void:
 	var s := Sprite2D.new()
 	s.texture = Fx.light_texture()
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	s.material = _additive()
+	s.material = Fx.additive()
 	s.modulate = color
 	s.position = at
 	s.scale = Vector2(0.2, 0.2)
@@ -241,7 +241,7 @@ func _launch_rocket(from: Vector2, to: Vector2) -> void:
 	_shake_camera(1.3)
 	smoke.emitting = false
 	r.self_modulate.a = 0.0
-	get_tree().create_timer(1.4).timeout.connect(r.queue_free)
+	_expire(r, 1.4)
 
 ## Raketensalve: hinknien, Kästen klappen über die Schultern, Rohr für Rohr.
 func _rocket_all(h: Dictionary, ab: Dictionary) -> void:
@@ -331,14 +331,7 @@ func _nuke(h: Dictionary, ab: Dictionary) -> void:
 		_shockwave(center + Vector2(30, -50))
 		_explosion(center + Vector2(randf_range(-50, 50), randf_range(-60, -20)), 2.0)
 		_shake_camera(2.2))
-	var haze := ColorRect.new()
-	haze.position = Vector2(20, 90)
-	haze.size = Vector2(470, 330)
-	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	haze.material = Fx.heat_haze_material()
-	ui_layer.add_child(haze)
-	ui_layer.move_child(haze, 3)
-	get_tree().create_timer(2.0).timeout.connect(haze.queue_free)
+	_heat_haze(Rect2(20, 90, 470, 330), 2.0)
 	await _hitstop(0.2)
 	_rest(h)
 	for e: Dictionary in alive:
@@ -378,13 +371,11 @@ func _nuke_sky_sequence() -> void:
 		star.modulate.a = randf_range(0.15, 0.9)
 		sky.add_child(star)
 	# Großer Mond mit Hof
-	var add := CanvasItemMaterial.new()
-	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	for halo: Array in [[3.4, 0.20], [1.7, 0.35]]:
 		var glow := Sprite2D.new()
 		glow.texture = SpriteFactory.particle("light_01")
 		glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		glow.material = add
+		glow.material = Fx.additive(true)
 		glow.position = Vector2(740, 160)
 		glow.scale = Vector2.ONE * float(halo[0])
 		glow.modulate = Color(0.50, 0.70, 1.0, halo[1])
@@ -409,7 +400,7 @@ func _nuke_sky_sequence() -> void:
 	tin.tween_property(sky, "offset", Vector2.ZERO, 0.7) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tin.finished
-	await get_tree().create_timer(0.5).timeout
+	await _wait(0.5)
 	# Der Marschflugkörper zieht quer über den Mond, Nase in Flugrichtung.
 	var wb := Sprite2D.new()
 	wb.texture = Figures.picture("fx", "missile", 0)
@@ -441,7 +432,7 @@ func _nuke_sky_sequence() -> void:
 	var fly := create_tween()
 	fly.tween_property(wb, "position", Vector2(-190.0, 480.0), 1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	await fly.finished
-	await get_tree().create_timer(0.15).timeout
+	await _wait(0.15)
 	wb.queue_free()
 	# Schwenk zurück: der Himmel gleitet wieder hoch, das Schlachtfeld erscheint.
 	var tout := create_tween()
@@ -454,12 +445,10 @@ func _nuke_sky_sequence() -> void:
 ## Glutpartikel steigen — alles additiv und selbstaufräumend.
 ## `size` skaliert Höhe, Breite und Partikelmenge.
 func _mushroom_cloud(pos: Vector2, size := 1.0) -> void:
-	var addm := CanvasItemMaterial.new()
-	addm.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var stem := Sprite2D.new()
 	stem.texture = SpriteFactory.circle(24, Color(1.0, 0.62, 0.25, 0.75))
 	stem.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	stem.material = addm
+	stem.material = Fx.additive(true)
 	stem.position = pos
 	stem.scale = Vector2(1.2 * size, 0.4)
 	add_child(stem)
@@ -473,7 +462,7 @@ func _mushroom_cloud(pos: Vector2, size := 1.0) -> void:
 	for i in 6:
 		var puff := Sprite2D.new()
 		puff.texture = SpriteFactory.particle("smoke_04")
-		puff.material = addm
+		puff.material = Fx.additive(true)
 		puff.modulate = Color(1.0, lerpf(0.75, 0.45, i / 5.0), 0.2, 0.85)
 		puff.position = pos + Vector2(randf_range(-8, 8), -10)
 		puff.rotation = randf_range(0.0, TAU)
@@ -520,7 +509,7 @@ func _mushroom_cloud(pos: Vector2, size := 1.0) -> void:
 	emb.texture = SpriteFactory.circle(2, Color.WHITE)
 	emb.emitting = true
 	add_child(emb)
-	get_tree().create_timer(2.4).timeout.connect(emb.queue_free)
+	_expire(emb, 2.4)
 	_spell_light(pos, Color(1.0, 0.6, 0.2), 420.0 * size, 1.4, 2.0)
 
 ## Zielerfassungs-Fadenkreuz: leuchtender Ring + vier Striche, das aufploppt,
@@ -530,8 +519,6 @@ func _crosshair(pos: Vector2) -> void:
 	ch.position = pos
 	ch.z_index = 3
 	var col := Color(1.0, 0.12, 0.10)  # kräftiges Rot
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var ring := Line2D.new()
 	var pts := PackedVector2Array()
 	for k in 25:
@@ -540,14 +527,14 @@ func _crosshair(pos: Vector2) -> void:
 	ring.points = pts
 	ring.width = 2.6
 	ring.default_color = col
-	ring.material = m
+	ring.material = Fx.additive(true)
 	ch.add_child(ring)
 	for dir: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		var tick := Line2D.new()
 		tick.points = PackedVector2Array([dir * 14.0, dir * 39.0])
 		tick.width = 2.6
 		tick.default_color = col
-		tick.material = m
+		tick.material = Fx.additive(true)
 		ch.add_child(tick)
 	add_child(ch)
 	ch.scale = Vector2(1.8, 1.8)
@@ -566,26 +553,24 @@ func _orbital_beam_make(pos: Vector2) -> Node2D:
 	var beam := Node2D.new()
 	beam.position = pos
 	beam.z_index = 2
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var w := 30.0
 	var glow := Polygon2D.new()
 	glow.polygon = PackedVector2Array([Vector2(-w, -560), Vector2(w, -560),
 		Vector2(w * 0.35, 0), Vector2(-w * 0.35, 0)])
 	glow.color = Color(0.5, 0.9, 1.0, 0.5)
-	glow.material = m
+	glow.material = Fx.additive(true)
 	beam.add_child(glow)
 	var core := Polygon2D.new()
 	core.polygon = PackedVector2Array([Vector2(-w * 0.4, -560), Vector2(w * 0.4, -560),
 		Vector2(w * 0.14, 0), Vector2(-w * 0.14, 0)])
 	core.color = Color(1, 1, 1, 0.95)
-	core.material = m
+	core.material = Fx.additive(true)
 	beam.add_child(core)
 	var base := Sprite2D.new()
 	base.texture = SpriteFactory.circle(20, Color(0.75, 0.97, 1.0))
 	base.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	base.scale = Vector2(2.4, 1.0)
-	base.material = m
+	base.material = Fx.additive(true)
 	beam.add_child(base)
 	add_child(beam)
 	beam.scale = Vector2(0.1, 1.0)
@@ -611,13 +596,11 @@ func _molten_spot(pos: Vector2, depth: float) -> void:
 	sc.tween_property(scorch, "modulate:a", 0.0, 1.6)
 	sc.tween_callback(scorch.queue_free)
 	# Das glühende Metall selbst: additiver Fleck, der die Farbstufen durchläuft.
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var glow := Sprite2D.new()
 	glow.texture = SpriteFactory.circle(10, Color(1, 1, 1))
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	glow.position = pos
-	glow.material = m
+	glow.material = Fx.additive(true)
 	glow.z_index = 0
 	# Am Boden liegend: horizontal breiter als hoch, mit der Tiefe skaliert.
 	glow.scale = Vector2(1.5, 0.8) * depth
@@ -782,7 +765,7 @@ func _bolt(from: Vector2, to: Vector2, color: Color, width := 7.0) -> void:
 		var l := Line2D.new()
 		l.width = width if k == 0 else width * 0.4
 		l.default_color = color if k == 0 else Color.WHITE
-		l.material = _additive()
+		l.material = Fx.additive()
 		l.z_index = 6 + k
 		var n := 9
 		for i in n + 1:
@@ -812,7 +795,7 @@ func _repair_ally(h: Dictionary, ab: Dictionary, target: Dictionary) -> void:
 	for i in 26:
 		var n := Sprite2D.new()
 		n.texture = SpriteFactory.circle(2, Color(0.6, 0.97, 1.0))
-		n.material = _additive()
+		n.material = Fx.additive()
 		n.position = from
 		n.z_index = 5
 		add_child(n)

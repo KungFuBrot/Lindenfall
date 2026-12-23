@@ -15,7 +15,7 @@ var _shown: Texture2D
 static func create(parent: Node3D, pitch: float, shadow_w := 0.95) -> Figure3D:
 	var f := Figure3D.new()
 	f._stretch = 1.0 / cos(deg_to_rad(pitch))
-	f._mat = FieldShaders.make(FieldShaders.FIGURE, {"phase": randf() * TAU})
+	f._mat = Fx.material(FieldShaders.FIGURE, {"phase": randf() * TAU})
 	f.mesh = f._quad
 	f.material_override = f._mat
 	parent.add_child(f)

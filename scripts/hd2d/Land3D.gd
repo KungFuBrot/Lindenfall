@@ -30,9 +30,9 @@ var cam: Camera3D
 var focus := Vector3.ZERO      # geglätteter Blickpunkt
 var _aware: Array[ShaderMaterial] = []
 var _solid := {}
-var _glows: Array = []         # ruhige Lichthöfe, siehe Kit3D.halos
+var glows: Array = []         # ruhige Lichthöfe, siehe Kit3D.halos
 var _signs: Array = []         # Runen, siehe Cards.runes
-var _lit := Kit3D.Builder.new()   # leuchtende Teile (Lampions): ein Netz für die ganze Karte
+var lit := Kit3D.Builder.new()   # leuchtende Teile (Lampions): ein Netz für die ganze Karte
 var _hs := PackedFloat32Array()
 var _hw := 0
 var _hh := 0
@@ -113,13 +113,13 @@ func unveil() -> void:
 func solid(tex: String, tint := Color.WHITE, rough := -1.0, metal := 0.0) -> ShaderMaterial:
 	var key := "%s_%s_%.2f_%.2f" % [tex, tint.to_html(), rough, metal]
 	if not _solid.has(key):
-		var m := FieldShaders.make(FieldShaders.SOLID, {"tex": Kit3D.tex(tex), "tex_n": Kit3D.tex(tex + "_n"),
+		var m := Fx.material(FieldShaders.SOLID, {"tex": Kit3D.tex(tex), "tex_n": Kit3D.tex(tex + "_n"),
 			"tint": tint, "rough": float(Kit3D.ROUGH.get(tex, 0.95)) if rough < 0.0 else rough, "metal": metal})
 		m.set_meta("span", float(Kit3D.SPAN.get(tex, 2.0)))
 		_solid[key] = m
 		_aware.append(m)
 		if tint != Color.WHITE:
-			Kit3D._share(m, solid(tex, Color.WHITE, rough, metal), tint)
+			Kit3D.share_ink(m, solid(tex, Color.WHITE, rough, metal), tint)
 	return _solid[key]
 
 func aware(m: ShaderMaterial) -> ShaderMaterial:
@@ -230,7 +230,7 @@ func _build_terrain() -> void:
 			if map_id == "town" and z > h - 1.0:
 				y -= minf((z - h + 1.0) * 0.55, 3.2)   # das Dorf liegt auf einer Kuppe
 			_hs[j * _hw + i] = y
-	var mat := FieldShaders.make(FieldShaders.TERRAIN, {
+	var mat := Fx.material(FieldShaders.TERRAIN, {
 		"splat": _splat, "area": Vector4(-EDGE, -EDGE_N, cw, ch), "noise_tex": FieldShaders.noise(),
 		"grass_tex": Kit3D.tex("grass"), "dirt_tex": Kit3D.tex("dirt"), "rock_tex": Kit3D.tex("rock"),
 		"dirt_n": Kit3D.tex("dirt_n"), "rock_n": Kit3D.tex("rock_n"), "cloud": 0.30,
@@ -273,7 +273,7 @@ func _ground_cell(i0: int, j0: int, nx: int, nz: int, mat: Material) -> void:
 ## ---------- Pflanzen ----------
 
 func _foliage(tex: String) -> ShaderMaterial:
-	return aware(FieldShaders.make(FieldShaders.FOLIAGE, {"tex": Kit3D.tex(tex)}))
+	return aware(Fx.material(FieldShaders.FOLIAGE, {"tex": Kit3D.tex(tex)}))
 
 ## Eine Blattkarte: Mitte, zwei Halbachsen, Normale nach außen, Tönung.
 func _card(st: SurfaceTool, c: Vector3, u: Vector3, v: Vector3, n: Vector3, shade: float) -> void:
@@ -433,8 +433,8 @@ func _tuft_mesh(mat: Material, size: Vector2) -> ArrayMesh:
 	return st.commit()
 
 func _plant_grass() -> void:
-	var tall := aware(FieldShaders.make(FieldShaders.GRASS, {"tex": Kit3D.tex("tuft"), "noise_tex": FieldShaders.noise(), "cloud": 0.3}))
-	var bloom := aware(FieldShaders.make(FieldShaders.GRASS, {"tex": Kit3D.tex("bloom"), "noise_tex": FieldShaders.noise(), "cloud": 0.3}))
+	var tall := aware(Fx.material(FieldShaders.GRASS, {"tex": Kit3D.tex("tuft"), "noise_tex": FieldShaders.noise(), "cloud": 0.3}))
+	var bloom := aware(Fx.material(FieldShaders.GRASS, {"tex": Kit3D.tex("bloom"), "noise_tex": FieldShaders.noise(), "cloud": 0.3}))
 	var tufts := []
 	var reeds := []
 	var flowers := []
@@ -475,7 +475,7 @@ func _plant_grass() -> void:
 					var fs := rng.randf_range(0.7, 1.2)
 					flowers.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(fs, fs, fs)), fp), hue])
 	# Rote Spinnenlilien wachsen in Trupps am Waldsaum und an den Wegen der Toten.
-	var lily := aware(FieldShaders.make(FieldShaders.GRASS, {"tex": Kit3D.tex("lily"), "noise_tex": FieldShaders.noise(), "cloud": 0.1}))
+	var lily := aware(Fx.material(FieldShaders.GRASS, {"tex": Kit3D.tex("lily"), "noise_tex": FieldShaders.noise(), "cloud": 0.1}))
 	var lilies := []
 	for y in range(1, h):
 		for x in range(0, w):
@@ -590,7 +590,7 @@ func _house(b: Kit3D.Builder, x0: float, z: float, wide: float, deep: float, tal
 		if doors.has(i) or (doors.is_empty() and i == bays / 2):
 			b.box(beam, Vector3(mx, 0.62 * k, z + 0.02), Vector3(0.74 * k, 1.30 * k, 0.10))
 			# Schiebetür aus Papier, davor der geteilte Türvorhang
-			_lit.box(paper, Vector3(mx, 0.56 * k, z + 0.05), Vector3(0.60 * k, 1.08 * k, 0.07))
+			lit.box(paper, Vector3(mx, 0.56 * k, z + 0.05), Vector3(0.60 * k, 1.08 * k, 0.07))
 			for u in 4:
 				b.box(beam, Vector3(mx + (-0.30 + u * 0.20) * k, 0.56 * k, z + 0.095), Vector3(0.025, 1.08 * k, 0.02))
 			for u in 4:
@@ -603,7 +603,7 @@ func _house(b: Kit3D.Builder, x0: float, z: float, wide: float, deep: float, tal
 			var wy := tall * 0.56
 			b.box(beam, Vector3(mx, wy, z + 0.02), Vector3(0.60 * k, 0.62 * k, 0.09))
 			# Papierfenster mit feinem Gitter
-			_lit.box(glass, Vector3(mx, wy, z + 0.045), Vector3(0.52 * k, 0.52 * k, 0.07))
+			lit.box(glass, Vector3(mx, wy, z + 0.045), Vector3(0.52 * k, 0.52 * k, 0.07))
 			for u in 3:
 				b.box(beam, Vector3(mx + (u - 1) * 0.13 * k, wy, z + 0.085), Vector3(0.022, 0.52 * k, 0.02))
 				b.box(beam, Vector3(mx, wy + (u - 1) * 0.13 * k, z + 0.085), Vector3(0.52 * k, 0.022, 0.02))
@@ -695,7 +695,7 @@ func _fortress_front(b: Kit3D.Builder) -> void:
 	var p := Vector3(4.5, 0, 12.98)
 	b.box(dark, p + Vector3(0, 0.70, -0.95), Vector3(2.0, 1.9, 1.7))
 	Shrine.roof(b, solid, p + Vector3(0, 1.62, -0.75), 2.3, 1.9, 0.62, Color(0.42, 0.40, 0.46), 0.16, 0.35)
-	Shrine.lampions(_lit, p + Vector3(-0.62, 1.52, 0.30), p + Vector3(0.62, 1.52, 0.30), 3, 0.05, 0.10, _glows, 0)
+	Shrine.lampions(lit, p + Vector3(-0.62, 1.52, 0.30), p + Vector3(0.62, 1.52, 0.30), 3, 0.05, 0.10, glows, 0)
 	for sx in [-1.16, 1.16]:
 		var c := p + Vector3(sx, -0.2, -0.45)
 		b.lathe(stone, c, [Vector2(0.58, 0), Vector2(0.48, 0.5), Vector2(0.46, 2.1), Vector2(0.58, 2.25), Vector2(0.58, 2.55), Vector2(0, 2.55)], 14)
@@ -703,7 +703,7 @@ func _fortress_front(b: Kit3D.Builder) -> void:
 		b.box(solid("plaster", Color(0.80, 0.74, 0.70)), c + Vector3(0, 2.85, 0), Vector3(0.62, 0.46, 0.56))
 		b.box(Kit3D.plain(Color(1.0, 0.42, 0.16), 1.6), c + Vector3(0, 2.86, 0.285), Vector3(0.30, 0.20, 0.02))
 		Shrine.roof(b, solid, c + Vector3(0, 3.06, 0), 1.10, 1.00, 0.46, Color(0.46, 0.44, 0.50), 0.18, 0.55)
-		_banner(p + Vector3(sx, 1.55, 0.12), Vector2(0.44, 1.0), Color(0.72, 0.06, 0.06), 0 if sx < 0.0 else 7)
+		banner(p + Vector3(sx, 1.55, 0.12), Vector2(0.44, 1.0), Color(0.72, 0.06, 0.06), 0 if sx < 0.0 else 7)
 		var bowl := p + Vector3(sx * 0.66, 0, 0.34)
 		b.lathe(dark, bowl, [Vector2(0.10, -0.1), Vector2(0.05, 0.45), Vector2(0.19, 0.62), Vector2(0.15, 0.62), Vector2(0, 0.55)], 9)
 		Kit3D.fire(self, bowl + Vector3(0, 0.66, 0), Color(1.0, 0.42, 0.14), 0.42, 2.6, 1.2)
@@ -712,7 +712,7 @@ func _fortress_front(b: Kit3D.Builder) -> void:
 		b.box(solid("plate", Color(0.30, 0.26, 0.26)), p + Vector3(-0.36 + i * 0.18, 0.82, -0.05), Vector3(0.04, 0.82, 0.04))
 	b.box(stone, p + Vector3(0, 1.28, -0.02), Vector3(1.16, 0.18, 0.22))
 
-func _banner(top: Vector3, size: Vector2, tint: Color, sign_ := 0) -> void:
+func banner(top: Vector3, size: Vector2, tint: Color, sign_ := 0) -> void:
 	var pm := PlaneMesh.new()
 	pm.orientation = PlaneMesh.FACE_Z
 	pm.size = size
@@ -796,9 +796,9 @@ func _village() -> void:
 	var gate := Vector3(13.9, height(13.9, 6.2), 6.2) if staged else Vector3(10.5, height(10.5, 13.3), 13.35)
 	Shrine.torii(b, solid, gate, 1.75, 2.35, Shrine.VERMILION, -0.25 if staged else 0.0)
 	Shrine.rope(b, solid, gate + Vector3(-0.7, 1.78, 0.07), gate + Vector3(0.7, 1.78, 0.07), 0.12, 0.10)
-	Shrine.lampions(_lit, Vector3(7.2, 2.15, 4.15), Vector3(11.8, 2.15, 4.15), 6, 0.30, 0.13, _glows)
-	Shrine.lampions(_lit, Vector3(1.7, 1.95, 4.32), Vector3(7.2, 1.95, 4.32), 5, 0.10, 0.11, _glows, 0)
-	Shrine.lampions(_lit, Vector3(11.8, 1.95, 4.32), Vector3(17.2, 1.95, 4.32), 5, 0.10, 0.11, _glows, 2)
+	Shrine.lampions(lit, Vector3(7.2, 2.15, 4.15), Vector3(11.8, 2.15, 4.15), 6, 0.30, 0.13, glows)
+	Shrine.lampions(lit, Vector3(1.7, 1.95, 4.32), Vector3(7.2, 1.95, 4.32), 5, 0.10, 0.11, glows, 0)
+	Shrine.lampions(lit, Vector3(11.8, 1.95, 4.32), Vector3(17.2, 1.95, 4.32), 5, 0.10, 0.11, glows, 2)
 	for i in 5:
 		Shrine.jizo(b, solid, Vector3(7.55 + i * 0.30, height(7.5 + i * 0.3, 1.9), 1.92 + (i % 2) * 0.06), 0.62 + (i * 7 % 3) * 0.06, i)
 	b.commit(self)
@@ -812,7 +812,7 @@ func _village() -> void:
 func _lantern(b: Kit3D.Builder, p: Vector3) -> void:
 	p.y = height(p.x, p.z)
 	var f := Shrine.toro(b, solid, p, 0.92, Color(1.0, 0.70, 0.36), int(p.x + p.z * 3.0))
-	_glows.append([f + Vector3(0, 0, 0.15), Color(1.0, 0.66, 0.32, 0.42), 1.5])
+	glows.append([f + Vector3(0, 0, 0.15), Color(1.0, 0.66, 0.32, 0.42), 1.5])
 	Kit3D.lamp(self, f + Vector3(0, 0.25, 0.35), Color(1.0, 0.70, 0.40), 3.4, 1.0)
 
 ## Die alte Linde auf dem Dorfplatz, nach der Lindenhain heißt.
@@ -893,10 +893,10 @@ func _mystic() -> void:
 				b.cyl(stem, q, 0.018 * s, 0.14 * s, 5)
 				b.lathe(cap, q + Vector3(0, 0.12 * s, 0), [Vector2(0.075 * s, 0), Vector2(0.06 * s, 0.04 * s), Vector2(0, 0.065 * s)], 8)
 			var c := Vector3(x + 0.4, height(x + 0.4, y + 0.3) + 0.2, y + 0.35)
-			_glows.append([c, Color(tint, 0.26), 1.3])
+			glows.append([c, Color(tint, 0.26), 1.3])
 	b.commit(self)
-	_lit.commit(self, false)
-	Kit3D.halos(self, _glows)
+	lit.commit(self, false)
+	Kit3D.halos(self, glows)
 	Cards.runes(self, _signs)
 	# Irrlichter und Glühwürmchen
 	Kit3D.motes(self, Vector3(w * 0.5, 0.9, h * 0.55), Vector3(w * 0.48, 0.7, h * 0.42), Color(0.60, 1.0, 0.78, 1.0), 40, 0.09, Vector3(0.10, 0.05, 0.04))

@@ -206,19 +206,6 @@ void light() {
 }
 "
 
-static var _shaders := {}
-
-static func make(code: String, params := {}) -> ShaderMaterial:
-	if not _shaders.has(code):
-		var sh := Shader.new()
-		sh.code = code
-		_shaders[code] = sh
-	var m := ShaderMaterial.new()
-	m.shader = _shaders[code]
-	for k: String in params:
-		m.set_shader_parameter(k, params[k])
-	return m
-
 static var _noise: Texture2D
 ## Kachelbares Rauschen für Geländeränder und Wolkenschatten.
 static func noise() -> Texture2D:

@@ -77,7 +77,7 @@ static func runes(parent: Node3D, spots: Array) -> void:
 		for k in 8:
 			strip.blit_rect(Kit3D.rune_texture(k).get_image(), Rect2i(0, 0, 24, 32), Vector2i(24 * k, 0))
 		_rune_mesh = QuadMesh.new()
-		_rune_mesh.material = FieldShaders.make(RUNE, {"tex": ImageTexture.create_from_image(strip)})
+		_rune_mesh.material = Fx.material(RUNE, {"tex": ImageTexture.create_from_image(strip)})
 	var items := []
 	for s: Array in spots:
 		var turn := Basis(Vector3.RIGHT, -PI * 0.5) if s[4] else Basis.IDENTITY
@@ -88,7 +88,7 @@ static func runes(parent: Node3D, spots: Array) -> void:
 ## Träge ziehende Dunstbank aus einigen großen, weichen Karten.
 static func mist(parent: Node3D, pos: Vector3, width: float, color: Color, n: int, height: float) -> void:
 	var q := QuadMesh.new()
-	var m := FieldShaders.make(MIST, {"tex": SpriteFactory.particle("smoke_04"), "tint": color})
+	var m := Fx.material(MIST, {"tex": SpriteFactory.particle("smoke_04"), "tint": color})
 	m.render_priority = -1
 	q.material = m
 	var items := []
@@ -104,7 +104,7 @@ static func wings(parent: Node3D, spots: Array, span: float, chord: float, param
 	var q := QuadMesh.new()
 	q.size = Vector2(span, chord)
 	q.subdivide_width = 1
-	q.material = FieldShaders.make(WINGS, params)
+	q.material = Fx.material(WINGS, params)
 	var items := []
 	for s: Array in spots:
 		items.append([s[0], s[1], Color(0.0, randf() * TAU, 0.0, 0.0)])

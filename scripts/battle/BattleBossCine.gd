@@ -46,12 +46,10 @@ func _boss4_phase(e: Dictionary) -> void:
 		et.tween_property(ey, "modulate", Color(1.3, 0.7, 2.2, 1.0), 0.3)  # Augen lodern violett auf
 		et.parallel().tween_property(ey, "scale", Vector2(2.6, 1.0), 0.3)
 	# Splitter saugen einwärts — die Leere zieht sich enger um die Gestalt.
-	var vmat := CanvasItemMaterial.new()
-	vmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	for i in 18:
 		var sh := Sprite2D.new()
 		sh.texture = SpriteFactory.particle("spark_04")
-		sh.material = vmat
+		sh.material = Fx.additive(true)
 		sh.modulate = Color(0.68, 0.73, 0.85)
 		sh.scale = Vector2(0.4, 0.4)
 		var ang := randf() * TAU
@@ -64,7 +62,7 @@ func _boss4_phase(e: Dictionary) -> void:
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		cv.parallel().tween_property(sh, "scale", Vector2(0.05, 0.05), 0.5)
 		cv.tween_callback(sh.queue_free)
-	await get_tree().create_timer(1.1).timeout
+	await _wait(1.1)
 	# Aus dem Grau lösen sich zwei Schemen und stellen sich vor die Stille.
 	_say("Two shades peel themselves out of the gray.")
 	AudioManager.play_sfx("summon")
@@ -80,7 +78,7 @@ func _boss4_phase(e: Dictionary) -> void:
 		at.parallel().tween_property(asp, "modulate:a", 1.0, 0.5)
 		_burst(spot, Color(0.7, 0.75, 0.85), 10, 110)
 		_start_enemy_ticker(add)
-	await get_tree().create_timer(0.7).timeout
+	await _wait(0.7)
 	for add2 in enemies:
 		if not add2["is_boss"] and add2["alive"] and add2.get("bob") == null:
 			add2["bob"] = _idle_bob(add2["sprite"], 1.7)
@@ -90,7 +88,7 @@ func _boss_enrage(e: Dictionary) -> void:
 	e["enraged"] = true
 	e["atk"] = int(e["atk"] * float(GameState.boss_tuning(e.get("key", "boss"))["rage_atk"]))
 	# „Die Stille" wird nicht wütend — die Leere um sie herum vertieft sich nur.
-	if boss_def.get("theme", "") == "void":
+	if _theme() == "void":
 		await _boss4_phase(e)
 		return
 	AudioManager.play_sfx("charge")
@@ -98,7 +96,7 @@ func _boss_enrage(e: Dictionary) -> void:
 	var es: Sprite2D = e["sprite"]
 	var st := _style()
 	_cam_to(es.position + Vector2(30, 0), 1.22, 0.4)
-	await _cut_in(e["id"], "Enraged", RAGE_SIGN.get(boss_def.get("theme", "toxic"), "怒"), st["bar"], true)
+	await _cut_in(e["id"], "Enraged", RAGE_SIGN[_theme()], st["bar"], true)
 	_flash_screen(st["flash"])
 	var rage_col: Color = st["rage"]
 	# Bleibende Wut-Tönung: abgeschwächte Wutfarbe Richtung Weiß.
@@ -115,19 +113,19 @@ func _boss_enrage(e: Dictionary) -> void:
 		et.parallel().tween_property(ey, "scale", Vector2(2.0, 1.0), 0.3)
 	_burst(es.position, st["burst"], 22, 190)
 	_aura(e, rage_col, 2.4)
-	_stamp(RAGE_SIGN.get(boss_def.get("theme", "toxic"), "怒"), es.position + Vector2(150, -70), rage_col, 170, 0.6)
+	_stamp(RAGE_SIGN[_theme()], es.position + Vector2(150, -70), rage_col, 170, 0.6)
 	_ground_crack(_feet(e), 150.0, rage_col)
 	await _boss_roar(e, Color(rage_col, 0.6))
 	_cam_home()
 	# Der Monopolfürst kauft sich in der Not frei: ein Goldschild, das erst
 	# abgetragen werden muss.
-	if boss_def.get("theme", "") == "gold":
+	if _theme() == "gold":
 		e["shield"] = int(e["max_hp"] * 0.14)
 		_say("%s buys himself a Golden Parachute!" % e["name"])
 		AudioManager.play_sfx("coin")
 		_burst(es.position, Color(1.0, 0.85, 0.3), 26, 200)
 		_refresh_boss_note(e)
-		await get_tree().create_timer(1.0).timeout
+		await _wait(1.0)
 
 ## Inszenierter Boss-Tod: Impact-Bild, Lichtrisse im Körper, der Boss bricht in
 ## die Knie, dann zerfällt er zu Glut und Seelenlichtern.
@@ -168,7 +166,7 @@ func _boss_death(e: Dictionary) -> void:
 	for i in 14:
 		var w := Sprite2D.new()
 		w.texture = Fx.light_texture()
-		w.material = _additive()
+		w.material = Fx.additive()
 		w.modulate = Color(0.75, 0.92, 1.0, 0.0)
 		w.scale = Vector2(0.10, 0.16) * randf_range(0.8, 1.6)
 		w.position = s.position + Vector2(randf_range(-70, 70), randf_range(-30, 90))
@@ -215,7 +213,7 @@ func _boss_entrance() -> void:
 	for e in enemies:
 		if e["is_boss"]:
 			boss_e = e
-	await _boss_reveal(boss_e, boss_def.get("theme", "toxic"))
+	await _boss_reveal(boss_e, _theme())
 	boss_e["bob"] = _idle_bob(boss_e["sprite"], 1.9)
 	# Wortwechsel: der Boss stellt sich vor, die Helden antworten.
 	_say("")
@@ -224,14 +222,14 @@ func _boss_entrance() -> void:
 	for line: Array in boss_def.get("intro", []):
 		var foe: bool = line[0] == boss_def["name"]
 		band.say(line[0], line[1], DialogBand.NAMES.get(line[0], ""), not foe)
-		await get_tree().create_timer(2.6).timeout
+		await _wait(2.6)
 	band.queue_free()
 	# Kampfruf: Gebrüll, dann Augen und Name im schrägen Band.
 	_cam_to(Vector2(240, 220), 1.28, 0.5)
 	_flash_screen(st["flash"])
-	_stamp(BOSS_SIGN.get(boss_def.get("theme", "toxic"), "鬼"), Vector2(430, 190), st["banner"], 190, 0.7)
+	_stamp(BOSS_SIGN[_theme()], Vector2(430, 190), st["banner"], 190, 0.7)
 	await _boss_roar(boss_e, Color(st["banner"], 0.55))
-	await _cut_in(boss_e["id"], boss_def["name"], BOSS_SIGN.get(boss_def.get("theme", "toxic"), "鬼"), st["bar"], true)
+	await _cut_in(boss_e["id"], boss_def["name"], BOSS_SIGN[_theme()], st["bar"], true)
 	_cam_home()
 	# Balken raus, Boss-HP-Leiste rein
 	var out := create_tween().set_parallel(true)
@@ -329,12 +327,10 @@ func _boss_reveal(e: Dictionary, theme: String) -> void:
 			s.position = home
 			s.modulate = Color(1.8, 1.9, 2.1, 0.0)
 			AudioManager.play_sfx("ult_charge")
-			var vmat := CanvasItemMaterial.new()
-			vmat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 			for i in 24:
 				var sh := Sprite2D.new()
 				sh.texture = SpriteFactory.particle("spark_04")
-				sh.material = vmat
+				sh.material = Fx.additive(true)
 				sh.modulate = Color(0.70, 0.75, 0.86)
 				sh.scale = Vector2(0.45, 0.45)
 				var ang := randf() * TAU
@@ -395,4 +391,4 @@ func _boss_reveal(e: Dictionary, theme: String) -> void:
 			pf.tween_interval(0.8)
 			pf.tween_property(pool, "modulate:a", 0.0, 0.8)
 			pf.tween_callback(pool.queue_free)
-	await get_tree().create_timer(0.3).timeout
+	await _wait(0.3)

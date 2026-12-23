@@ -31,15 +31,15 @@ func _menu_showcase() -> void:
 		heroes[i]["bob"] = _idle_bob(heroes[i]["sprite"], 2.0)
 	# Milo hat die längste Liste (5? bzw. 2 aktiv + 3 gesperrte Summons + Ult + Zurück).
 	_ability_menu(heroes[1])  # bewusst NICHT awaiten: öffnet das Menü und wartet
-	await get_tree().create_timer(0.35).timeout
+	await _wait(0.35)
 	_snap(dir, "menu_top")
 	for i in 7:
 		_menu_move(1)
-		await get_tree().create_timer(0.16).timeout
+		await _wait(0.16)
 		_snap(dir, "menu_down_%d" % i)
 	for i in 7:
 		_menu_move(-1)
-		await get_tree().create_timer(0.16).timeout
+		await _wait(0.16)
 		_snap(dir, "menu_up_%d" % i)
 	get_tree().quit()
 
@@ -75,7 +75,7 @@ func _run_showcase(dir: String, acts: Dictionary) -> void:
 	_start_idle_animations()
 	for h in heroes:
 		h["data"]["mp"] = 99
-	await get_tree().create_timer(0.6).timeout
+	await _wait(0.6)
 	var only := OS.get_environment("SPELLONLY")
 	for key: String in acts:
 		if only != "" and not key in only.split(","):
@@ -89,9 +89,9 @@ func _run_showcase(dir: String, acts: Dictionary) -> void:
 			e["max_hp"] = 99999
 		_film(dir, key)
 		await (acts[key] as Callable).call()
-		await get_tree().create_timer(0.25).timeout
+		await _wait(0.25)
 		_filming = false
-		await get_tree().create_timer(0.35).timeout
+		await _wait(0.35)
 	get_tree().quit()
 
 func _boss_showcase() -> void:
@@ -159,7 +159,7 @@ func _snap(dir: String, shot_name: String) -> void:
 func _run_battle() -> void:
 	# Gestaffelter Einmarsch: alle gleiten nacheinander eingeblendet an ihre
 	# Position, dann beginnt das Idle-Wippen.
-	await get_tree().create_timer(0.15).timeout
+	await _wait(0.15)
 	var units: Array = heroes + enemies
 	for i in units.size():
 		var u: Dictionary = units[i]
@@ -170,7 +170,7 @@ func _run_battle() -> void:
 			s.position = u["home"]
 			continue
 		get_tree().create_timer(0.02 + i * 0.09).timeout.connect(_march_in.bind(u))
-	await get_tree().create_timer(0.75 + units.size() * 0.09).timeout
+	await _wait(0.75 + units.size() * 0.09)
 	for i in heroes.size():
 		heroes[i]["bob"] = _idle_bob(heroes[i]["sprite"], 2.0 + i * 0.3)
 	for i in enemies.size():
@@ -183,11 +183,11 @@ func _run_battle() -> void:
 		await _boss_entrance()
 	else:
 		_say("Monsters attack!")
-	await get_tree().create_timer(0.9).timeout
+	await _wait(0.9)
 	while true:
 		round_no += 1
 		for h in heroes:
-			if h["data"]["hp"] <= 0 or not _any_enemy_alive():
+			if h["data"]["hp"] <= 0 or _alive_enemies().is_empty():
 				continue
 			# Gift zehrt, Statuszähler laufen ab — vor der Befehlswahl.
 			await _tick_status(h)
@@ -202,7 +202,7 @@ func _run_battle() -> void:
 			if fled:
 				finished.emit(true)
 				return
-			if not _any_enemy_alive():
+			if _alive_enemies().is_empty():
 				await _victory()
 				return
 		# Die Gegner sind am Zug — dann ist kein Held mehr "verbraucht".
@@ -282,14 +282,14 @@ func _hero_turn(h: Dictionary) -> bool:
 				if used: return false
 			4:
 				_say("Trying to flee ...")
-				await get_tree().create_timer(0.6).timeout
+				await _wait(0.6)
 				if randf() < 0.6:
 					_say("Got away safely!")
 					AudioManager.play_sfx("flee")
-					await get_tree().create_timer(0.8).timeout
+					await _wait(0.8)
 					return true
 				_say("Couldn't escape!")
-				await get_tree().create_timer(0.7).timeout
+				await _wait(0.7)
 				return false
 	return false
 
@@ -318,8 +318,6 @@ func _defend(h: Dictionary) -> void:
 	tw.tween_property(s, "scale", base, 0.2).set_trans(Tween.TRANS_SINE)
 	# Schild vor dem Helden (zur Gegnerseite = links) — additives Wappenschild.
 	_end_defend_node(h)
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var shield := Node2D.new()
 	var pts := PackedVector2Array([Vector2(-11, -14), Vector2(11, -14),
 		Vector2(11, 4), Vector2(0, 16), Vector2(-11, 4)])
@@ -333,7 +331,7 @@ func _defend(h: Dictionary) -> void:
 	edge.width = 2.0
 	edge.default_color = Color(0.75, 0.9, 1.0)
 	shield.add_child(edge)
-	shield.material = mat
+	shield.material = Fx.additive(true)
 	shield.scale = Vector2(2.3, 2.3)
 	shield.modulate = Color(1, 1, 1, 0.0)
 	var fh := Figures.foot(s.texture) * s.scale.y
@@ -345,7 +343,13 @@ func _defend(h: Dictionary) -> void:
 	st.tween_property(shield, "modulate:a", 0.9, 0.5).set_trans(Tween.TRANS_SINE)
 	st.tween_property(shield, "modulate:a", 0.5, 0.5).set_trans(Tween.TRANS_SINE)
 	_burst(shield.position, Color(0.6, 0.85, 1.0), 10, 90)
-	await get_tree().create_timer(0.6).timeout
+	await _wait(0.6)
+
+## Sagt ab: Meldung und Fehlerton. Liefert false = der Zug ist nicht verbraucht.
+func _refuse(text: String) -> bool:
+	_say(text)
+	AudioManager.play_sfx("error")
+	return false
 
 ## Untermenü: Fähigkeiten, Beschwörungen (Milo) oder die Ultimative wählen.
 func _ability_menu(h: Dictionary) -> bool:
@@ -356,24 +360,16 @@ func _ability_menu(h: Dictionary) -> bool:
 	var has_ult: bool = not ult.is_empty()
 	var entries := []
 	var dim := []
-	for ab in abilities:
+	for ab: Dictionary in abilities + summons:
+		var label: String = ("◈ " if summons.has(ab) else "") + ab["name"]
 		if not GameState.skill_unlocked(ab):
 			dim.append(entries.size())
-			entries.append("%s — %s" % [ab["name"], GameState.skill_lock_hint(ab)])
-		elif ab.get("once", false) and _once_used(h, ab):
+			entries.append("%s — %s" % [label, GameState.skill_lock_hint(ab)])
+		elif _once_used(h, ab):
 			dim.append(entries.size())
-			entries.append("%s — already used" % ab["name"])
+			entries.append("%s — already %s" % [label, "summoned" if summons.has(ab) else "used"])
 		else:
-			entries.append("%s (%d MP) — %s" % [ab["name"], ab["cost"], ab["desc"]])
-	for sm in summons:
-		if not GameState.skill_unlocked(sm):
-			dim.append(entries.size())
-			entries.append("◈ %s — %s" % [sm["name"], GameState.skill_lock_hint(sm)])
-		elif sm.get("once", false) and _once_used(h, sm):
-			dim.append(entries.size())
-			entries.append("◈ %s — already summoned" % sm["name"])
-		else:
-			entries.append("◈ %s (%d MP) — %s" % [sm["name"], sm["cost"], sm["desc"]])
+			entries.append("%s (%d MP) — %s" % [label, ab["cost"], ab["desc"]])
 	var ult_idx := -1
 	if has_ult:
 		ult_idx = entries.size()
@@ -386,17 +382,11 @@ func _ability_menu(h: Dictionary) -> bool:
 	if pick >= abilities.size() and pick < abilities.size() + summons.size():
 		var sm: Dictionary = summons[pick - abilities.size()]
 		if not GameState.skill_unlocked(sm):
-			_say("%s is still %s!" % [sm["name"], GameState.skill_lock_hint(sm)])
-			AudioManager.play_sfx("error")
-			return false
-		if sm.get("once", false) and _once_used(h, sm):
-			_say("%s has already been summoned this battle!" % sm["name"])
-			AudioManager.play_sfx("error")
-			return false
+			return _refuse("%s is still %s!" % [sm["name"], GameState.skill_lock_hint(sm)])
+		if _once_used(h, sm):
+			return _refuse("%s has already been summoned this battle!" % sm["name"])
 		if d["mp"] < sm["cost"]:
-			_say("Not enough MP!")
-			AudioManager.play_sfx("error")
-			return false
+			return _refuse("Not enough MP!")
 		d["mp"] -= sm["cost"]
 		if sm.get("once", false):
 			_mark_once_used(h, sm)
@@ -408,9 +398,7 @@ func _ability_menu(h: Dictionary) -> bool:
 		return true
 	if has_ult and pick == ult_idx:
 		if h["ult_used"]:
-			_say("Your ultimate power is already spent this battle!")
-			AudioManager.play_sfx("error")
-			return false
+			return _refuse("Your ultimate power is already spent this battle!")
 		h["ult_used"] = true
 		match d["id"]:
 			"serena": await _ultimate_serena(h)
@@ -420,17 +408,11 @@ func _ability_menu(h: Dictionary) -> bool:
 		return false
 	var ab: Dictionary = abilities[pick]
 	if not GameState.skill_unlocked(ab):
-		_say("%s is still %s!" % [ab["name"], GameState.skill_lock_hint(ab)])
-		AudioManager.play_sfx("error")
-		return false
-	if ab.get("once", false) and _once_used(h, ab):
-		_say("%s is already spent this battle!" % ab["name"])
-		AudioManager.play_sfx("error")
-		return false
+		return _refuse("%s is still %s!" % [ab["name"], GameState.skill_lock_hint(ab)])
+	if _once_used(h, ab):
+		return _refuse("%s is already spent this battle!" % ab["name"])
 	if d["mp"] < ab["cost"]:
-		_say("Not enough MP!")
-		AudioManager.play_sfx("error")
-		return false
+		return _refuse("Not enough MP!")
 	if ab.get("once", false):
 		_mark_once_used(h, ab)
 	match ab["target"]:
@@ -465,13 +447,9 @@ func _ability_menu(h: Dictionary) -> bool:
 				return false
 			# Gefallene holt nur ein Revive zurück; Isolierte erreicht nichts.
 			if heroes[a]["data"]["hp"] <= 0:
-				_say("%s has fallen — only a Revive can help now." % heroes[a]["data"]["name"])
-				AudioManager.play_sfx("error")
-				return false
+				return _refuse("%s has fallen — only a Revive can help now." % heroes[a]["data"]["name"])
 			if _has_status(heroes[a], "isolated"):
-				_say("%s is cut off — nothing gets through!" % heroes[a]["data"]["name"])
-				AudioManager.play_sfx("error")
-				return false
+				return _refuse("%s is cut off — nothing gets through!" % heroes[a]["data"]["name"])
 			d["mp"] -= ab["cost"]
 			_refresh_party()
 			_pause_bob(h)
@@ -493,7 +471,7 @@ func _victory() -> void:
 	GameState.gold += gold
 	var level_ups: Array = GameState.award_xp(xp)
 	AudioManager.play_music("victory")
-	_victory_banner()
+	_banner("VICTORY!", 64, Color(1.0, 0.88, 0.25), 130, 0.2, [0.15, 0.4, 1.3, 0.4], 12, Color(0.35, 0.2, 0.0))
 	if not boss_def.is_empty():
 		_say("%s is defeated!  %d gold, %d XP!" % [boss_def["name"], gold, xp])
 	else:
@@ -530,7 +508,7 @@ func _victory() -> void:
 				.set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 			tw.parallel().tween_property(s, "scale", base, 0.24) \
 				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await get_tree().create_timer(2.0).timeout
+	await _wait(2.0)
 	# Stufenaufstiege feiern (heilt voll, LP/MP-Leisten aktualisieren).
 	if not level_ups.is_empty():
 		_refresh_party()
@@ -541,55 +519,46 @@ func _victory() -> void:
 				if h["data"]["name"] == up["name"]:
 					_sparkle(h["sprite"].position, Color(1.0, 0.92, 0.4))
 					_cast_circle(h["sprite"].position + Vector2(0, 40), Color(1.0, 0.9, 0.45))
-			await get_tree().create_timer(1.5).timeout
+			await _wait(1.5)
 	# Boss-Siege schalten den Fortschritt frei.
 	if enemy_ids.has("boss4"):
 		GameState.boss4_defeated = true
-	elif enemy_ids.has("boss3"):
-		GameState.boss3_defeated = true
-		GameState.apply_blessing3()
-		_refresh_party()
-		AudioManager.play_sfx("heal")
-		for h in heroes:
-			_sparkle(h["sprite"].position, Color(1.0, 0.95, 0.7))
-			_cast_circle(h["sprite"].position + Vector2(0, 40), Color(1.0, 0.95, 0.7))
-		_say("The shadow scatters. Down in the courtyard, neighbors are talking again — the Blessing of United Hearts flows through you!")
-		await get_tree().create_timer(2.4).timeout
-		await _announce_unlocked_tier()
-		if GameState.boss_defeated and GameState.boss2_defeated:
-			_say("But the last plague brings no peace — in the north, a gray rift tears open without a sound.")
-			await get_tree().create_timer(2.4).timeout
-			_say("No bird sings near it anymore. What waits there neither hates nor loves: the Void.")
-			await get_tree().create_timer(2.4).timeout
-	elif enemy_ids.has("boss2"):
-		GameState.boss2_defeated = true
-		GameState.apply_blessing2()
-		_refresh_party()
-		AudioManager.play_sfx("heal")
-		for h in heroes:
-			_sparkle(h["sprite"].position, Color(1.0, 0.9, 0.4))
-			_cast_circle(h["sprite"].position + Vector2(0, 40), Color(1.0, 0.9, 0.4))
-		_say("The Prince's hoard flows back into the valley — field by field, house by house. The Blessing of Shared Prosperity strengthens you!")
-		await get_tree().create_timer(2.4).timeout
-		await _announce_unlocked_tier()
-		if GameState.boss_defeated and GameState.boss3_defeated:
-			_say("And in the north a gray rift tears open — the Void awaits.")
-			await get_tree().create_timer(2.4).timeout
-	elif enemy_ids.has("boss"):
-		GameState.boss_defeated = true
-		GameState.apply_blessing()
-		_refresh_party()
-		AudioManager.play_sfx("heal")
-		for h in heroes:
-			_sparkle(h["sprite"].position, Color(0.7, 1.0, 0.5))
-			_cast_circle(h["sprite"].position + Vector2(0, 40), Color(0.7, 1.0, 0.5))
-		_say("The sludge drains away, and for the first time in years the air smells of rain — the Blessing of Clear Water flows through you!")
-		await get_tree().create_timer(2.4).timeout
-		await _announce_unlocked_tier()
-		if GameState.boss2_defeated and GameState.boss3_defeated:
-			_say("And in the north a gray rift tears open — the Void awaits.")
-			await get_tree().create_timer(2.4).timeout
+	for id: String in BOSS_REWARD:
+		if enemy_ids.has(id):
+			await _boss_reward(id)
 	finished.emit(true)
+
+## Was nach einem Bosssieg geschieht: Lichtfarbe, Meldung, und was die Gruppe
+## sieht, wenn damit die dritte Plage gefallen ist.
+const BOSS_REWARD := {
+	"boss": {"glow": Color(0.7, 1.0, 0.5),
+		"line": "The sludge drains away, and for the first time in years the air smells of rain — the Blessing of Clear Water flows through you!",
+		"rift": ["And in the north a gray rift tears open — the Void awaits."]},
+	"boss2": {"glow": Color(1.0, 0.9, 0.4),
+		"line": "The Prince's hoard flows back into the valley — field by field, house by house. The Blessing of Shared Prosperity strengthens you!",
+		"rift": ["And in the north a gray rift tears open — the Void awaits."]},
+	"boss3": {"glow": Color(1.0, 0.95, 0.7),
+		"line": "The shadow scatters. Down in the courtyard, neighbors are talking again — the Blessing of United Hearts flows through you!",
+		"rift": ["But the last plague brings no peace — in the north, a gray rift tears open without a sound.",
+			"No bird sings near it anymore. What waits there neither hates nor loves: the Void."]},
+}
+
+func _boss_reward(id: String) -> void:
+	var reward: Dictionary = BOSS_REWARD[id]
+	GameState.set(id + "_defeated", true)
+	GameState.apply_blessing(id)
+	_refresh_party()
+	AudioManager.play_sfx("heal")
+	for h in heroes:
+		_sparkle(h["sprite"].position, reward["glow"])
+		_cast_circle(h["sprite"].position + Vector2(0, 40), reward["glow"])
+	_say(reward["line"])
+	await _wait(2.4)
+	await _announce_unlocked_tier()
+	if GameState.bosses_defeated_count() == 3:
+		for line: String in reward["rift"]:
+			_say(line)
+			await _wait(2.4)
 
 ## Verkündet die gerade freigeschaltete Fähigkeits-Stufe. Da die Siegel jetzt
 ## nach ANZAHL der Bosssiege fallen (nicht nach bestimmtem Boss), richtet sich
@@ -603,35 +572,12 @@ func _announce_unlocked_tier() -> void:
 	}
 	if names.has(n):
 		_say("A seal shatters — %s awaken!" % names[n])
-		await get_tree().create_timer(2.4).timeout
-
-## Großes „SIEG!“-Banner, das ins Bild ploppt.
-func _victory_banner() -> void:
-	var banner := Label.new()
-	banner.text = "VICTORY!"
-	banner.add_theme_font_size_override("font_size", 64)
-	banner.add_theme_color_override("font_color", Color(1.0, 0.88, 0.25))
-	banner.add_theme_color_override("font_outline_color", Color(0.35, 0.2, 0.0))
-	banner.add_theme_constant_override("outline_size", 12)
-	banner.custom_minimum_size = Vector2(960, 0)
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.position = Vector2(0, 130)
-	banner.pivot_offset = Vector2(480, 40)
-	banner.scale = Vector2(0.2, 0.2)
-	banner.modulate.a = 0.0
-	ui_layer.add_child(banner)
-	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 1.0, 0.15)
-	tw.parallel().tween_property(banner, "scale", Vector2.ONE, 0.4) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.3)
-	tw.tween_property(banner, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(banner.queue_free)
+		await _wait(2.4)
 
 func _defeat() -> void:
 	_say("The party has fallen ...")
 	AudioManager.play_music("defeat")
-	await get_tree().create_timer(2.5).timeout
+	await _wait(2.5)
 	finished.emit(false)
 
 ## ---------- Balancing-Bot (env AUTOBATTLE, siehe Main._auto_series) ----------
@@ -741,7 +687,7 @@ func _bot_offense(h: Dictionary, keep_reserve: bool) -> Array:
 		var ab: Dictionary = abilities[i]
 		if ab["target"] == "ally" or not GameState.skill_unlocked(ab):
 			continue
-		if ab.get("once", false) and _once_used(h, ab):
+		if _once_used(h, ab):
 			continue
 		if d["mp"] - ab["cost"] < reserve:
 			continue

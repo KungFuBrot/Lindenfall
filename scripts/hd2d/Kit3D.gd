@@ -45,7 +45,7 @@ static func surface(name: String, tint := Color.WHITE, opts := {}) -> StandardMa
 			m.set(k, opts[k])
 		_mats[key] = m
 		if tint != Color.WHITE:
-			_share(m, surface(name, Color.WHITE, opts), tint)
+			share_ink(m, surface(name, Color.WHITE, opts), tint)
 		else:
 			m.vertex_color_use_as_albedo = true
 			m.vertex_color_is_srgb = true
@@ -54,7 +54,7 @@ static func surface(name: String, tint := Color.WHITE, opts := {}) -> StandardMa
 ## Gleiche Oberflächen in verschiedenen Tönen: der Builder sammelt sie unter dem
 ## gemeinsamen Material "base" und schreibt den Ton ("ink") in die Eckpunkte.
 ## Jede Fläche mit eigenem Material kostet im Web spürbar Zeit.
-static func _share(m: Material, base: Material, ink: Color) -> void:
+static func share_ink(m: Material, base: Material, ink: Color) -> void:
 	if maxf(ink.r, maxf(ink.g, ink.b)) > 1.0:
 		return   # Eckpunktfarben enden bei 1, hellere Töne behalten ihr Material
 	m.set_meta("base", base)
@@ -77,11 +77,11 @@ static func plain(color: Color, glow := 0.0, rough := 0.7, metal := 0.0) -> Stan
 			m.vertex_color_use_as_albedo = true
 			m.vertex_color_is_srgb = true
 		elif glow <= 0.0:
-			_share(m, plain(Color.WHITE, 0.0, rough, metal), color)
+			share_ink(m, plain(Color.WHITE, 0.0, rough, metal), color)
 	return _mats[key]
 
 ## Leuchtendes Papier und Glas: alle Farben teilen sich EIN unbeleuchtetes
-## Material, die Farbe steht in den Eckpunkten (siehe _share).
+## Material, die Farbe steht in den Eckpunkten (siehe share_ink).
 static func ember(color: Color) -> StandardMaterial3D:
 	var key := "ember_" + color.to_html()
 	if not _mats.has(key):
@@ -93,7 +93,7 @@ static func ember(color: Color) -> StandardMaterial3D:
 			m.vertex_color_use_as_albedo = true
 			m.vertex_color_is_srgb = true
 		else:
-			_share(m, ember(Color.WHITE), color)
+			share_ink(m, ember(Color.WHITE), color)
 	return _mats[key]
 
 ## Freigestelltes Bild als stehende Karte (Kulissenbild, Requisite, Dunst).
@@ -220,9 +220,9 @@ static func fire(parent: Node3D, pos: Vector3, color: Color, size := 1.0, reach 
 	p.initial_velocity_max = 1.1 * size
 	p.scale_amount_min = 0.55 * size
 	p.scale_amount_max = 1.0 * size
-	p.scale_amount_curve = _fade_curve()
+	p.scale_amount_curve = fade_curve()
 	p.color = Color(color, 0.8)
-	p.mesh = _particle_quad(SpriteFactory.particle("flame_02"), true)
+	p.mesh = particle_quad(SpriteFactory.particle("flame_02"), true)
 	parent.add_child(p)
 	var s := CPUParticles3D.new()
 	s.position = pos
@@ -237,7 +237,7 @@ static func fire(parent: Node3D, pos: Vector3, color: Color, size := 1.0, reach 
 	s.scale_amount_min = 0.03
 	s.scale_amount_max = 0.06
 	s.color = color.lightened(0.3)
-	s.mesh = _particle_quad(Fx.light_texture(), true)
+	s.mesh = particle_quad(Fx.light_texture(), true)
 	parent.add_child(s)
 	halo(parent, pos + Vector3(0, 0.25 * size, 0), Color(color, 0.42), 2.6 * size)
 	flicker(lamp(parent, pos + Vector3(0, 0.35 * size, 0.3), color, reach, energy))
@@ -260,8 +260,8 @@ static func motes(parent: Node3D, pos: Vector3, extents: Vector3, color: Color,
 	p.scale_amount_min = size * 0.5
 	p.scale_amount_max = size
 	p.color = color
-	p.color_ramp = _fade_ramp()
-	p.mesh = _particle_quad(Fx.light_texture(), true)
+	p.color_ramp = fade_ramp()
+	p.mesh = particle_quad(Fx.light_texture(), true)
 	parent.add_child(p)
 	return p
 
@@ -283,8 +283,8 @@ static func smoke(parent: Node3D, pos: Vector3, color: Color, size := 1.0, count
 	p.scale_amount_max = 1.7 * size
 	p.scale_amount_curve = _grow_curve()
 	p.color = color
-	p.color_ramp = _fade_ramp()
-	p.mesh = _particle_quad(SpriteFactory.particle("smoke_07"), false)
+	p.color_ramp = fade_ramp()
+	p.mesh = particle_quad(SpriteFactory.particle("smoke_07"), false)
 	parent.add_child(p)
 
 ## Lichtschacht: schräg stehende, additive Bahn mit weichen Rändern.
@@ -328,7 +328,7 @@ static func rune_texture(kind: int) -> Texture2D:
 
 static var _seal_tex: Texture2D
 ## Zeichnung des Bannkreises: Doppelring außen, Ring innen, Siebenstern, Striche.
-static func _seal_texture() -> Texture2D:
+static func seal_texture() -> Texture2D:
 	if _seal_tex != null:
 		return _seal_tex
 	const N := 256
@@ -355,7 +355,7 @@ static func _seal_texture() -> Texture2D:
 
 ## Bannkreis am Boden: drehender Lichtring mit Runen. Liefert den Ring.
 static func seal(parent: Node3D, at_: Vector3, size: float, color: Color, count := 8, spin := 40.0) -> MeshInstance3D:
-	var ring := quad(parent, at_ + Vector3(0, 0.045, 0), Vector2(size, size), picture(_seal_texture(), Color(color, color.a * 0.75), true))
+	var ring := quad(parent, at_ + Vector3(0, 0.045, 0), Vector2(size, size), picture(seal_texture(), Color(color, color.a * 0.75), true))
 	ring.rotation.x = -PI * 0.5
 	ring.create_tween().set_loops().tween_property(ring, "rotation:y", TAU * signf(spin), absf(spin)).from(0.0)
 	var signs := []
@@ -392,7 +392,7 @@ static func environment(parent: Node3D, sky: Color, ambient: Color, ambient_ener
 	return env
 
 static var _quads := {}
-static func _particle_quad(texture: Texture2D, additive: bool) -> QuadMesh:
+static func particle_quad(texture: Texture2D, additive: bool) -> QuadMesh:
 	var key := "%d_%s" % [texture.get_instance_id(), additive]
 	if not _quads.has(key):
 		var m := picture(texture, Color.WHITE, additive)
@@ -404,7 +404,7 @@ static func _particle_quad(texture: Texture2D, additive: bool) -> QuadMesh:
 		_quads[key] = q
 	return _quads[key]
 
-static func _fade_curve() -> Curve:
+static func fade_curve() -> Curve:
 	var c := Curve.new()
 	c.add_point(Vector2(0, 0.5)); c.add_point(Vector2(0.25, 1.0)); c.add_point(Vector2(1, 0.0))
 	return c
@@ -414,7 +414,7 @@ static func _grow_curve() -> Curve:
 	c.add_point(Vector2(0, 0.35)); c.add_point(Vector2(1, 1.0))
 	return c
 
-static func _fade_ramp() -> Gradient:
+static func fade_ramp() -> Gradient:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.2, 0.7, 1.0])
 	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
@@ -585,6 +585,9 @@ class Builder:
 					st.set_normal(n)
 					st.set_uv(Vector2(x, z - y) / s)
 					st.add_vertex(Vector3(x, y, z))
+
+	func is_empty() -> bool:
+		return _tools.is_empty()
 
 	func commit(parent: Node3D, shadows := true) -> MeshInstance3D:
 		var mesh := ArrayMesh.new()

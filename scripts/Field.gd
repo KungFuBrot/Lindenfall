@@ -168,7 +168,7 @@ func _add_plague_signs() -> void:
 			for t: Vector2i in [Vector2i(6, 12), Vector2i(1, 13), Vector2i(7, 13), Vector2i(5, 10)]:
 				_place_prop(b, "bones", t)
 			Kit3D.motes(world, Vector3(4.5, 1.0, 13), Vector3(3.5, 1.0, 1.8), Color(1.0, 0.48, 0.20, 0.9), 26, 0.06, Vector3(0.24, 0.26, 0))
-	if not b._tools.is_empty():
+	if not b.is_empty():
 		b.commit(world)
 	if not bubble_spots.is_empty():
 		var p := Kit3D.motes(world, Vector3.ZERO, Vector3.ONE, Color(0.62, 0.92, 0.32, 0.9),
@@ -200,7 +200,7 @@ func _place_prop(b: Kit3D.Builder, kind: String, t: Vector2i) -> void:
 			b.box(Kit3D.plain(Color(0.66, 1.0, 0.30), 1.4), p + Vector3(0, 0.32, 0.24), Vector3(0.16, 0.12, 0.03))
 			_place_prop(b, "sludge", t)
 		"coins":
-			Dungeon3D._coins(b, p, 0.26, 16)
+			Dungeon3D.coins(b, p, 0.26, 16)
 		"sludge":
 			if goo == null:
 				goo = Fx.liquid_material(Color(0.12, 0.17, 0.03), Color(0.55, 0.72, 0.24), Vector2(0.04, 0.03))
@@ -301,8 +301,8 @@ func _step_dust(pos: Vector3) -> void:
 	p.scale_amount_min = 0.12
 	p.scale_amount_max = 0.28
 	p.color = Color(0.80, 0.72, 0.60, 0.40)
-	p.color_ramp = Kit3D._fade_ramp()
-	p.mesh = Kit3D._particle_quad(Fx.light_texture(), false)
+	p.color_ramp = Kit3D.fade_ramp()
+	p.mesh = Kit3D.particle_quad(Fx.light_texture(), false)
 	p.emitting = true
 	world.add_child(p)
 	p.finished.connect(p.queue_free)
@@ -475,22 +475,10 @@ func _build_ui() -> void:
 
 	# Filmisches Color-Grading + Vignette über der ganzen Karte
 	var g: Array = GRADES.get(map_id, GRADES["world"])
-	var grade := TextureRect.new()
-	grade.texture = SpriteFactory.gradient(8, 64, g[0], g[1])
-	grade.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	grade.stretch_mode = TextureRect.STRETCH_SCALE
-	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(grade)
-	var vig := TextureRect.new()
+	ui.add_child(Fx.screen_layer(SpriteFactory.gradient(8, 64, g[0], g[1])))
 	# Kräftige Vignette: sie drückt die Ränder zu und lenkt den Blick auf die
 	# Figur — das trägt die unheimliche Stimmung, ohne die Mitte zu verdunkeln.
-	vig.texture = SpriteFactory.vignette(240, 135, 0.55)
-	vig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vig.stretch_mode = TextureRect.STRETCH_SCALE
-	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(vig)
+	ui.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135, 0.55)))
 
 	hud = Label.new()
 	hud.position = Vector2(12, 8)

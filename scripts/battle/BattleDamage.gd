@@ -61,7 +61,7 @@ func _damage_enemy(e: Dictionary, dmg: int, breaker := false) -> void:
 		_refresh_boss_note(e)
 		if dmg <= 0:
 			_shake(e["sprite"], 0.0)
-			await get_tree().create_timer(0.3).timeout
+			await _wait(0.3)
 			return
 	e["hp"] -= dmg
 	_float_text(e["sprite"].position + Vector2(0, -40 if e["is_boss"] else 0), str(dmg), Color(1, 1, 0.5))
@@ -103,4 +103,4 @@ func _damage_enemy(e: Dictionary, dmg: int, breaker := false) -> void:
 		if e["is_boss"] and not e["enraged"] \
 				and e["hp"] < e["max_hp"] * float(GameState.boss_tuning(e["key"])["rage_at"]):
 			await _boss_enrage(e)
-		await get_tree().create_timer(0.35).timeout
+		await _wait(0.35)

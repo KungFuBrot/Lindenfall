@@ -1,6 +1,7 @@
 class_name Ending
 extends Node2D
-## Abspann nach dem Boss-Sieg: die Helden unter der Linde, Feuerwerk und nacheinander einblendende Credits. Z startet ein neues Abenteuer.
+## Abspann nach dem letzten Bosssieg: die Helden unter der Linde, Feuerwerk und
+## nacheinander einblendende Zeilen. Z startet ein neues Abenteuer.
 
 signal restart
 
@@ -34,13 +35,7 @@ func _build_sky() -> void:
 func _build_text() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var vig := TextureRect.new()
-	vig.texture = SpriteFactory.vignette(240, 135)
-	vig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vig.stretch_mode = TextureRect.STRETCH_SCALE
-	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(vig)
+	layer.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
 	var entries := [
 		["THE VALLEY BREATHES AGAIN", 40, Color(1.0, 0.85, 0.3), 54],
 		["The Smokestack Baron, the Monopoly Prince and the Divider are history —", 22, Color.WHITE, 122],
@@ -55,42 +50,21 @@ func _build_text() -> void:
 	]
 	for i in entries.size():
 		var e: Array = entries[i]
-		var l := Label.new()
-		l.text = e[0]
-		l.add_theme_font_size_override("font_size", e[1])
-		l.add_theme_color_override("font_color", e[2])
-		l.add_theme_color_override("font_outline_color", Color.BLACK)
-		l.add_theme_constant_override("outline_size", 6)
-		l.custom_minimum_size = Vector2(960, 0)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.position = Vector2(0, e[3])
+		var l := Fx.headline(e[0], e[1], e[2], e[3])
 		l.modulate.a = 0.0
 		layer.add_child(l)
 		var tw := l.create_tween()
 		tw.tween_interval(0.6 + i * 0.7)
 		tw.tween_property(l, "modulate:a", 1.0, 0.8)
 	# Hinweis zum Neustart erscheint zuletzt und blinkt sanft
-	var hint := Label.new()
-	hint.text = "Z: Begin a new adventure"
-	hint.add_theme_font_size_override("font_size", 17)
-	hint.add_theme_color_override("font_color", Color(0.8, 0.8, 0.9))
-	hint.add_theme_color_override("font_outline_color", Color.BLACK)
-	hint.add_theme_constant_override("outline_size", 5)
-	hint.custom_minimum_size = Vector2(960, 0)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.position = Vector2(0, 517)
+	var hint := Fx.headline("Z: Begin a new adventure", 17, Color(0.8, 0.8, 0.9), 517, 5)
 	hint.modulate.a = 0.0
 	layer.add_child(hint)
 	var ht := hint.create_tween()
 	ht.tween_interval(0.6 + entries.size() * 0.7 + 0.5)
 	ht.tween_callback(func(): _can_continue = true)
 	ht.tween_property(hint, "modulate:a", 1.0, 0.6)
-	ht.tween_callback(func():
-		var blink := hint.create_tween().set_loops()
-		blink.tween_property(hint, "modulate:a", 0.35, 0.9) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		blink.tween_property(hint, "modulate:a", 1.0, 0.9) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT))
+	ht.tween_callback(Fx.blink.bind(hint))
 
 func _firework() -> void:
 	var pos := Vector2(randf_range(120, 840), randf_range(60, 240))

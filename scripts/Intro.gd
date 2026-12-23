@@ -45,7 +45,6 @@ const PAGES := [
 var page := -1
 var page_labels: Array = []
 var ui: CanvasLayer
-var hint: Label
 var _finished := false
 
 func _exit_tree() -> void:
@@ -57,28 +56,10 @@ func _ready() -> void:
 	_build_sky()
 	ui = CanvasLayer.new()
 	add_child(ui)
-	var vig := TextureRect.new()
-	vig.texture = SpriteFactory.vignette(240, 135)
-	vig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vig.stretch_mode = TextureRect.STRETCH_SCALE
-	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(vig)
-	hint = Label.new()
-	hint.text = "Z: Continue"
-	hint.add_theme_font_size_override("font_size", 16)
-	hint.add_theme_color_override("font_color", Color(0.75, 0.75, 0.9))
-	hint.add_theme_color_override("font_outline_color", Color.BLACK)
-	hint.add_theme_constant_override("outline_size", 5)
-	hint.custom_minimum_size = Vector2(960, 0)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.position = Vector2(0, 500)
+	ui.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
+	var hint := Fx.headline("Z: Continue", 16, Color(0.75, 0.75, 0.9), 500, 5)
 	ui.add_child(hint)
-	var blink := hint.create_tween().set_loops()
-	blink.tween_property(hint, "modulate:a", 0.35, 0.9) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	blink.tween_property(hint, "modulate:a", 1.0, 0.9) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	Fx.blink(hint)
 	_next_page()
 
 ## Kulisse: das Dorf bei Nacht, abgedunkelt, damit der Text trägt.
@@ -106,17 +87,9 @@ func _next_page() -> void:
 	page_labels.clear()
 	var lines: Array = PAGES[page]
 	for i in lines.size():
-		var l := Label.new()
-		l.text = lines[i]
-		var headline: bool = page == 0 and i == 0
-		l.add_theme_font_size_override("font_size", 24 if headline else 21)
-		l.add_theme_color_override("font_color",
-			Color(1.0, 0.85, 0.4) if headline else Color(0.92, 0.92, 0.98))
-		l.add_theme_color_override("font_outline_color", Color.BLACK)
-		l.add_theme_constant_override("outline_size", 6)
-		l.custom_minimum_size = Vector2(960, 0)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.position = Vector2(0, 140 + i * 40)
+		var first: bool = page == 0 and i == 0
+		var l := Fx.headline(lines[i], 24 if first else 21,
+			Color(1.0, 0.85, 0.4) if first else Color(0.92, 0.92, 0.98), 140 + i * 40)
 		l.modulate.a = 0.0
 		ui.add_child(l)
 		page_labels.append(l)

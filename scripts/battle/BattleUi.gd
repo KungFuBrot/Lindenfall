@@ -14,21 +14,9 @@ func _build_ui() -> void:
 	layer.add_child(Fx.tilt_shift(2.2, 1.6, 0.46, 0.28))
 	# Filmisches Color-Grading: warmes Licht oben, kühle Schatten unten.
 	var pal := _palette()
-	var grade := TextureRect.new()
-	grade.texture = SpriteFactory.gradient(8, 64, pal["grade_top"], pal["grade_bottom"])
-	grade.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	grade.stretch_mode = TextureRect.STRETCH_SCALE
-	grade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	grade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(grade)
+	layer.add_child(Fx.screen_layer(SpriteFactory.gradient(8, 64, pal["grade_top"], pal["grade_bottom"])))
 	# Vignette für den Kino-Look
-	var vig := TextureRect.new()
-	vig.texture = SpriteFactory.vignette(240, 135)
-	vig.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	vig.stretch_mode = TextureRect.STRETCH_SCALE
-	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(vig)
+	layer.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
 	# Zwei getrennte Felder statt eines Kastens über die ganze Breite: der
 	# Boden der Arena bleibt dazwischen sichtbar.
 	var menu_panel := PanelContainer.new()
@@ -256,7 +244,7 @@ func _tick_status(h: Dictionary) -> void:
 			_float_text(h["sprite"].position, str(dmg), Color(0.6, 1.0, 0.35), 24)
 			_burst(h["sprite"].position, Color(0.5, 0.95, 0.3), 6, 70)
 			AudioManager.play_sfx("splat")
-			await get_tree().create_timer(0.55).timeout
+			await _wait(0.55)
 	for k: String in stt.keys():
 		stt[k] = int(stt[k]) - 1
 		if int(stt[k]) <= 0:
@@ -528,7 +516,7 @@ func _item_menu(h: Dictionary) -> bool:
 	if refuse != "":
 		_say(refuse)
 		AudioManager.play_sfx("error")
-		await get_tree().create_timer(0.8).timeout
+		await _wait(0.8)
 		return false
 	GameState.use_item(item_name)
 	if is_revive:
@@ -545,7 +533,7 @@ func _item_menu(h: Dictionary) -> bool:
 	_float_text(heroes[target]["sprite"].position, "+" + item_name, Color(0.5, 1.0, 0.6))
 	_say("%s uses %s on %s." % [h["data"]["name"], item_name, td["name"]])
 	_refresh_party()
-	await get_tree().create_timer(0.8).timeout
+	await _wait(0.8)
 	return true
 
 func _unhandled_input(event: InputEvent) -> void:

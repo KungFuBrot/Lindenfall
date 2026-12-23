@@ -57,9 +57,9 @@ static func _haunt(v: Land3D) -> void:
 				for k in 3 + i % 3:
 					charms.append([Vector3(x + (v.noise2(i, k) - 0.5) * 0.34, 1.15 + v.noise2(k, i) * 1.3, 1.22 + k * 0.012), 0.36 + v.noise2(i + k, 3) * 0.12, (v.noise2(k + 4, i) - 0.5) * 0.4])
 				if i % 2 == 0 and v.map_id == "dungeon":
-					Shrine.lampions(v._lit, Vector3(x - 1.2, 2.95, 1.30), Vector3(x + 1.2, 2.95, 1.30), 3, 0.14, 0.13, v._glows)
+					Shrine.lampions(v.lit, Vector3(x - 1.2, 2.95, 1.30), Vector3(x + 1.2, 2.95, 1.30), 3, 0.14, 0.13, v.glows)
 			"dungeon2":
-				Shrine.lampions(v._lit, Vector3(x - 0.2, 2.95, 1.42), Vector3(x + 3.2, 2.95, 1.42), 4, 0.20, 0.13, v._glows, 2)
+				Shrine.lampions(v.lit, Vector3(x - 0.2, 2.95, 1.42), Vector3(x + 3.2, 2.95, 1.42), 4, 0.20, 0.13, v.glows, 2)
 	if v.map_id == "dungeon4":
 		var silk := Color(0.80, 0.86, 1.0, 0.40)
 		Shrine.torii(b, v.solid, Vector3(11.0, -0.7, 0.2), 2.6, 3.6, Color(0.66, 0.22, 0.22), 0.06, -0.06)
@@ -68,8 +68,8 @@ static func _haunt(v: Land3D) -> void:
 		Shrine.webs(v, [[Vector3(11.0, 1.6, 0.36), 2.3, Vector3(0, 0.06, 0.3), silk], [Vector3(5.6, 1.0, -2.2), 2.2, Vector3(0, -0.25, 0.9), silk], [Vector3(16.6, 1.0, -2.6), 2.4, Vector3(0, 0.3, 0.1), silk]])
 	b.commit(v)
 	Shrine.ofuda(v, charms)
-	v._lit.commit(v, false)
-	Kit3D.halos(v, v._glows)
+	v.lit.commit(v, false)
+	Kit3D.halos(v, v.glows)
 
 ## Bannkreise im Boden: ein großer um den Thron, kleinere im Raum; Runen an
 ## den Rändern glimmen in der Farbe des Schauplatzes.
@@ -195,7 +195,7 @@ static func _wall_dressing(v: Land3D) -> void:
 					Kit3D.lamp(v, s + Vector3(0, 0, 0.5), Color(1.0, 0.82, 0.50), 4.4, 1.5)
 			"dungeon3":
 				if i % 2:
-					v._banner(p + Vector3(0, 2.85, 0.10), Vector2(1.0, 2.1), Color(0.74, 0.06, 0.06) if i % 4 == 1 else Color(0.12, 0.08, 0.12), i + 5)
+					v.banner(p + Vector3(0, 2.85, 0.10), Vector2(1.0, 2.1), Color(0.74, 0.06, 0.06) if i % 4 == 1 else Color(0.12, 0.08, 0.12), i + 5)
 				else:
 					_brazier(v, b, p + Vector3(0, 0, 0.42), Color(1.0, 0.50, 0.20))
 	b.commit(v)
@@ -282,7 +282,7 @@ static func _block(v: Land3D, look: Dictionary, r: Rect2, k: int) -> void:
 				for i in int(r.size.x):
 					b.lathe(wall, Vector3(r.position.x + i + 0.5, 0.9, c.z), [Vector2(0.30, 0), Vector2(0.30, 0.12), Vector2(0.20, 0.22), Vector2(0.18, 1.5), Vector2(0.28, 1.65), Vector2(0.28, 1.78), Vector2(0, 1.78)], 14)
 			else:
-				_coins(b, c + Vector3(0, 0.90, 0), minf(size.x, size.z) * 0.42, 30 + k)
+				coins(b, c + Vector3(0, 0.90, 0), minf(size.x, size.z) * 0.42, 30 + k)
 				b.box(v.solid("wood", Color(0.66, 0.42, 0.28)), c + Vector3(size.x * 0.28, 1.08, -0.1), Vector3(0.52, 0.36, 0.36), Basis(Vector3.UP, 0.3))
 			Kit3D.lamp(v, front + Vector3(0, 1.2, 0.7), Color(1.0, 0.82, 0.46), 3.0, 0.9)
 		"dungeon3":
@@ -292,10 +292,10 @@ static func _block(v: Land3D, look: Dictionary, r: Rect2, k: int) -> void:
 			b.box(trim, c + Vector3(0, 1.22, 0), Vector3(size.x + 0.06, 0.12, size.z + 0.06))
 			Shrine.roof(b, v.solid, c + Vector3(0, 1.30, 0), size.x + 0.42, size.z + 0.42, 0.20 + size.z * 0.10, Color(0.50, 0.47, 0.56), 0.14, 0.12, Basis.IDENTITY, trim)
 			if k % 2 == 0:
-				v._banner(front + Vector3(0, 1.16, 0.06), Vector2(0.62, 0.95), Color(0.74, 0.06, 0.06), k % 8)
+				v.banner(front + Vector3(0, 1.16, 0.06), Vector2(0.62, 0.95), Color(0.74, 0.06, 0.06), k % 8)
 				Kit3D.lamp(v, front + Vector3(0, 0.9, 0.9), Color(1.0, 0.46, 0.22), 2.8, 0.9)
 			else:
-				Shrine.lampions(v._lit, front + Vector3(-size.x * 0.42, 1.24, 0.16), front + Vector3(size.x * 0.42, 1.24, 0.16), int(r.size.x) + 1, 0.05, 0.12, v._glows, 0)
+				Shrine.lampions(v.lit, front + Vector3(-size.x * 0.42, 1.24, 0.16), front + Vector3(size.x * 0.42, 1.24, 0.16), int(r.size.x) + 1, 0.05, 0.12, v.glows, 0)
 				Kit3D.flicker(Kit3D.lamp(v, front + Vector3(0, 1.0, 0.8), Color(1.0, 0.44, 0.20), 3.4, 1.3))
 		_:
 			# Leere: geborstene Monolithen mit fahlen Kristallen
@@ -306,7 +306,7 @@ static func _block(v: Land3D, look: Dictionary, r: Rect2, k: int) -> void:
 			_crystal(v, b, c + Vector3(0.30, 0.1, 0.36), 0.62)
 	b.commit(v)
 
-static func _coins(b: Kit3D.Builder, at: Vector3, radius: float, count: int) -> void:
+static func coins(b: Kit3D.Builder, at: Vector3, radius: float, count: int) -> void:
 	var gold := Kit3D.plain(Color(1.0, 0.76, 0.26), 0.12, 0.32, 0.6)
 	b.lathe(gold, at, [Vector2(radius, 0), Vector2(radius * 0.7, radius * 0.22), Vector2(radius * 0.25, radius * 0.45), Vector2(0, radius * 0.48)], 14)
 	for i in count:

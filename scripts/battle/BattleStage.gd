@@ -76,8 +76,6 @@ func _build_scene() -> void:
 		var foot_h := Figures.foot(s.texture)
 		_attach_shadow(s, 9, 3, foot_h)
 		_attach_glow_pool(s, foot_h, pal["pool_hero"])
-		# Der Schlagschatten führt eine eigene Textur — sie muss bei jedem
-		# Posenwechsel mitgezogen werden (siehe _hero_tex).
 		var hrefl := _attach_cast_shadow(s, foot_h)
 		add_child(s)
 		heroes.append({"data": data, "sprite": s, "home": home, "ult_used": false,
@@ -118,9 +116,7 @@ func _attach_glow_pool(s: Sprite2D, foot_y: float, color: Color) -> void:
 	pool.scale = Vector2(1.7, 0.55)
 	pool.z_index = -1
 	pool.show_behind_parent = true
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	pool.material = mat
+	pool.material = Fx.additive(true)
 	s.add_child(pool)
 	# Sanftes Pulsieren des Bodenlichts — gibt jedem Kämpfer ruhiges „Atmen".
 	var breath := pool.create_tween().set_loops()
@@ -149,7 +145,7 @@ func _attach_cast_shadow(s: Sprite2D, foot_y: float) -> Sprite2D:
 
 ## Pulsierende Aura + aufsteigende Glut hinter dem Boss (Farbe je Thema).
 func _attach_boss_aura(s: Sprite2D, theme: String) -> void:
-	var st: Dictionary = THEME_STYLE.get(theme, THEME_STYLE["toxic"])
+	var st: Dictionary = THEME_STYLE[theme]
 	var aura_col: Color = st["aura"]
 	var ember_col: Color = st["ember"]
 	var glow := Sprite2D.new()
@@ -157,9 +153,7 @@ func _attach_boss_aura(s: Sprite2D, theme: String) -> void:
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	glow.scale = Vector2(3.2, 3.6)
 	glow.show_behind_parent = true
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = mat
+	glow.material = Fx.additive(true)
 	s.add_child(glow)
 	var pulse := glow.create_tween().set_loops()
 	pulse.tween_property(glow, "modulate:a", 0.45, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -183,7 +177,7 @@ func _attach_boss_aura(s: Sprite2D, theme: String) -> void:
 ## Lebenszeichen des Bosses: glimmende Augen-Glut (mit Blinzeln), giftiger
 ## Atem aus dem Maul und ein tiefes Grollen mit Auren-Flackern.
 func _attach_boss_life(s: Sprite2D, theme: String, sprite_id: String) -> void:
-	var st: Dictionary = THEME_STYLE.get(theme, THEME_STYLE["toxic"])
+	var st: Dictionary = THEME_STYLE[theme]
 	var face := Figures.anchor(sprite_id, "idle", 0, "face")
 	# Augen-Glut: additiver Schein, der pulsiert und ab und zu kurz erlischt
 	# (Blinzeln). Das Spinnentier (boss4) glüht violett statt themengrau.
@@ -192,12 +186,10 @@ func _attach_boss_life(s: Sprite2D, theme: String, sprite_id: String) -> void:
 	if sprite_id == "boss4":
 		eye_rgb = Color(0.62, 0.36, 1.0)
 		eye_wide = 2.1  # breiter Schein über dem ganzen Augencluster
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var eyes := Sprite2D.new()
 	eyes.texture = SpriteFactory.circle(3, Color(1.0, 0.9, 0.8))
 	eyes.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	eyes.material = mat
+	eyes.material = Fx.additive(true)
 	eyes.position = face
 	eyes.scale = Vector2(eye_wide, 0.7)
 	eyes.modulate = Color(eye_rgb.r, eye_rgb.g, eye_rgb.b, 0.6)
@@ -392,9 +384,7 @@ func _start_idle_animations() -> void:
 		var glint := Sprite2D.new()
 		glint.texture = SpriteFactory.circle(5, Color(1, 1, 1))
 		glint.position = s.position + Vector2(-52, -44) + Vector2(randf_range(-6, 6), randf_range(-6, 6))
-		var mat := CanvasItemMaterial.new()
-		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		glint.material = mat
+		glint.material = Fx.additive(true)
 		glint.scale = Vector2(0.2, 0.2)
 		add_child(glint)
 		var tw := glint.create_tween()
@@ -529,9 +519,7 @@ func _visor_glint(s: Sprite2D) -> void:
 	g.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	g.position = s.position + Vector2(-14, -30)
 	g.scale = Vector2(0.25, 0.7)
-	var m := CanvasItemMaterial.new()
-	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	g.material = m
+	g.material = Fx.additive(true)
 	add_child(g)
 	var tw := g.create_tween()
 	tw.tween_property(g, "position:x", s.position.x + 14.0, 0.32).set_trans(Tween.TRANS_SINE)
@@ -621,7 +609,7 @@ const FLOATERS := ["qualmgeist", "wutgeist", "grauschemen", "paragraphengeist"]
 
 ## Kantenlicht der Figuren: die Leitfarbe der Arena, zurückgenommen.
 func _rim_color() -> Color:
-	var c: Color = THEME_STYLE.get(arena_theme, THEME_STYLE["toxic"])["banner"]
+	var c: Color = THEME_STYLE[arena_theme]["banner"]
 	return Color(c.r, c.g, c.b, 0.34)
 
 ## Bild-Ticker eines Gegners (auch für nachträglich gerufene Verstärkung).
@@ -641,10 +629,7 @@ func _start_enemy_ticker(e: Dictionary) -> void:
 			if int(e["tick"]) % 3 != 0:
 				return
 		e["frame"] = (e["frame"] + 1) % Figures.frames(e["id"], anim)
-		var tex := Figures.picture(e["id"], anim, e["frame"])
-		(e["sprite"] as Sprite2D).texture = tex
-		if is_instance_valid(e["refl"]):
-			(e["refl"] as Sprite2D).texture = tex)
+		_set_picture(e, Figures.picture(e["id"], anim, e["frame"])))
 
 ## Baut einen Gegner samt Schatten und Aura und liefert seinen
 ## Kampf-Eintrag. Eigene Funktion, damit Bosse mitten im Kampf Verstärkung
@@ -682,8 +667,8 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 		_attach_shadow(s, 20, 5, foot)
 		_attach_glow_pool(s, foot, _palette()["pool_enemy"])
 		refl = _attach_cast_shadow(s, foot)
-		_attach_boss_aura(s, def.get("theme", "toxic"))
-		_attach_boss_life(s, def.get("theme", "toxic"), def["sprite"])
+		_attach_boss_aura(s, def["theme"])
+		_attach_boss_life(s, def["theme"], def["sprite"])
 		# Träges Gewichts-Schwanken — der Koloss steht nie ganz still.
 		var sway := create_tween().set_loops()
 		sway.tween_property(s, "rotation", 0.015, 2.2) \

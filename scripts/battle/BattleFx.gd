@@ -75,8 +75,7 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 ## Blickrichtung eines Helden: true = zu den Gegnern (links).
 func _face(h: Dictionary, to_enemies: bool) -> void:
 	(h["sprite"] as Sprite2D).flip_h = to_enemies
-	if is_instance_valid(h.get("refl")):
-		(h["refl"] as Sprite2D).flip_h = to_enemies
+	(h["refl"] as Sprite2D).flip_h = to_enemies
 
 ## Screen-Stoßwelle: Verzerrungs-Ring mit chromatischer Aberration läuft vom
 ## Weltpunkt nach außen. Max. eine gleichzeitig (Vollbild-Shader).
@@ -99,6 +98,17 @@ func _shockwave(pos: Vector2) -> void:
 	tw.tween_callback(func():
 		shock_live = false
 		rect.queue_free())
+
+## Hitzeflimmern über einem Bildausschnitt, unter Fenstern und Text.
+func _heat_haze(area: Rect2, dur: float) -> void:
+	var haze := ColorRect.new()
+	haze.position = area.position
+	haze.size = area.size
+	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	haze.material = Fx.heat_haze_material()
+	ui_layer.add_child(haze)
+	ui_layer.move_child(haze, 3)
+	_expire(haze, dur)
 
 ## Kurzlebiges Zauberlicht am Effektort: klingt über dur ab und räumt sich weg.
 func _spell_light(pos: Vector2, color: Color, radius: float, dur: float, energy := 1.2) -> void:
@@ -167,76 +177,50 @@ func _undim(rect: ColorRect) -> void:
 	tw.tween_property(rect, "color:a", 0.0, 0.4)
 	tw.tween_callback(rect.queue_free)
 
-## Aufploppender Namenszug einer Ultimate-Attacke.
-func _ult_banner(text: String, color: Color) -> void:
-	var banner := Label.new()
-	banner.text = text
-	banner.add_theme_font_size_override("font_size", 42)
-	banner.add_theme_color_override("font_color", color)
-	banner.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.10))
-	banner.add_theme_constant_override("outline_size", 10)
-	banner.custom_minimum_size = Vector2(960, 0)
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.position = Vector2(0, 120)
-	banner.pivot_offset = Vector2(480, 26)
-	banner.scale = Vector2(2.2, 2.2)
-	banner.modulate.a = 0.0
-	ui_layer.add_child(banner)
+## Aufploppender Schriftzug, der von selbst verschwindet. pop = Anfangsgröße,
+## times = [einblenden, aufploppen, stehen, ausblenden] in Sekunden.
+func _banner(text: String, size: int, color: Color, y: float, pop: float, times: Array,
+		edge := 10, edge_color := Color(0.05, 0.05, 0.10)) -> void:
+	var l := Fx.headline(text, size, color, y, edge, edge_color)
+	l.pivot_offset = Vector2(480, floorf(size * 0.625))
+	l.scale = Vector2(pop, pop)
+	l.modulate.a = 0.0
+	ui_layer.add_child(l)
 	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(banner, "scale", Vector2.ONE, 0.3) \
+	tw.tween_property(l, "modulate:a", 1.0, times[0])
+	tw.parallel().tween_property(l, "scale", Vector2.ONE, times[1]) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.0)
-	tw.tween_property(banner, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(banner.queue_free)
+	tw.tween_interval(times[2])
+	tw.tween_property(l, "modulate:a", 0.0, times[3])
+	tw.tween_callback(l.queue_free)
 
-## Kleineres Namensbanner für Spezialattacken (Monster-Spezials, Boss-AoE):
-## ploppt mittig auf und verschwindet schnell wieder — die kleine Schwester
-## des Ult-Banners.
+## Name einer Spezialattacke (Monster-Spezials, Boss-Großangriffe), unter dem
+## Textband.
 func _attack_banner(text: String, color: Color) -> void:
-	var banner := Label.new()
-	banner.text = text
-	banner.add_theme_font_size_override("font_size", 30)
-	banner.add_theme_color_override("font_color", color)
-	banner.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.10))
-	banner.add_theme_constant_override("outline_size", 8)
-	banner.custom_minimum_size = Vector2(960, 0)
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.position = Vector2(0, 148)   # unter dem Textband
-	banner.pivot_offset = Vector2(480, 18)
-	banner.scale = Vector2(1.8, 1.8)
-	banner.modulate.a = 0.0
-	ui_layer.add_child(banner)
-	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 1.0, 0.14)
-	tw.parallel().tween_property(banner, "scale", Vector2.ONE, 0.24) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.75)
-	tw.tween_property(banner, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(banner.queue_free)
+	_banner(text, 30, color, 148, 1.8, [0.14, 0.24, 0.75, 0.3], 8)
 
 ## Kurzzeitige Pose einer Heldin/eines Helden (Treffer, Deckung, Jubel).
 ## Das Sprite wird sofort umgesetzt; der laufende Idle-Ticker übernimmt die
 ## Pose danach von selbst, bis sie hier wieder auf "idle" zurückfällt.
-func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
+func _pose(h: Dictionary, sheet: String, dur := 0.30) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
-	h["anim"] = name
+	h["anim"] = sheet
 	h["frame"] = 0
-	_body(h, HERO_BODY.get(name, [[0.0, 0.0, 0.12]]))
+	_body(h, HERO_BODY.get(sheet, [[0.0, 0.0, 0.12]]))
 	# Der Treffer läuft EINMAL von vorn durch, die anderen Posen taktet der
 	# Leerlauf-Ticker als Schleife.
-	if name == "hit":
-		h["lock"] = name
-		var n := Figures.frames(h["data"]["id"], name)
-		create_tween().tween_method(_play_once_step.bind(h, name, n), 0.0, float(n - 1),
+	if sheet == "hit":
+		h["lock"] = sheet
+		var n := Figures.frames(h["data"]["id"], sheet)
+		create_tween().tween_method(_play_once_step.bind(h, sheet, n), 0.0, float(n - 1),
 			minf(dur * 0.9, n * 0.07))
 	else:
 		h["lock"] = ""
-		_hero_tex(h, name, 0)
+		_hero_tex(h, sheet, 0)
 	var t := get_tree().create_timer(dur)
 	t.timeout.connect(func():
-		if h.get("anim", "") != name or not is_instance_valid(h["sprite"]):
+		if h.get("anim", "") != sheet or not is_instance_valid(h["sprite"]):
 			return
 		h["lock"] = ""
 		h["anim"] = "idle"
@@ -251,7 +235,7 @@ func _body(u: Dictionary, steps: Array) -> void:
 		return
 	var s: Sprite2D = u["sprite"]
 	var m := s.material as ShaderMaterial
-	if m == null or m.shader != Fx._unit_shader:
+	if not Fx.is_unit(m):
 		return
 	var old: Variant = u.get("body")
 	if old != null and (old as Tween).is_valid():
@@ -293,81 +277,78 @@ func _set_outline(s: Sprite2D, col: Color) -> void:
 	if not is_instance_valid(s) or not s.has_meta("unit_mat"):
 		return
 	var m := s.material as ShaderMaterial
-	if m != null and m.shader == Fx._unit_shader:
+	if Fx.is_unit(m):
 		m.set_shader_parameter("outline_col", col)
 
 func _clear_outlines() -> void:
 	for e in enemies:
 		_set_outline(e["sprite"], Color(0, 0, 0, 0))
 
-## Setzt das Bild einer Heldenfigur — immer über diesen Weg, denn der
-## Schlagschatten ist ein eigenes Sprite mit eigener Textur und bliebe sonst
-## beim ersten Atembild stehen, während die Figur darüber rennt und zuschlägt.
+## Setzt das Bild einer Heldenfigur.
 func _hero_tex(h: Dictionary, anim: String, frame := 0) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
 	# Wer kaum noch steht, wartet auf einem Knie.
 	if anim == "idle" and h["data"]["hp"] * 4 <= h["data"]["max_hp"]:
 		anim = "weak"
-	var tex := Figures.picture(h["data"]["id"], anim, frame)
-	(h["sprite"] as Sprite2D).texture = tex
-	var r: Variant = h.get("refl")
-	if r != null and is_instance_valid(r):
-		(r as Sprite2D).texture = tex
+	_set_picture(h, Figures.picture(h["data"]["id"], anim, frame))
+
+## Bild und Schlagschatten zusammen: der Schatten ist ein eigenes Sprite mit
+## eigener Textur und bliebe sonst beim ersten Atembild stehen.
+func _set_picture(u: Dictionary, tex: Texture2D) -> void:
+	(u["sprite"] as Sprite2D).texture = tex
+	(u["refl"] as Sprite2D).texture = tex
 
 ## Spielt eine Heldenpose EINMAL durch; das letzte Bild bleibt stehen.
 ## Für den Zusammenbruch gedacht: der Idle-Ticker rührt Gefallene nicht mehr an,
 ## also taktet die Bildfolge hier selbst.
-func _play_once(h: Dictionary, name: String, dur := 0.42) -> void:
+func _play_once(h: Dictionary, sheet: String, dur := 0.42) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
-	h["anim"] = name
-	h["lock"] = name
-	var n: int = maxi(Figures.frames(h["data"]["id"], name), 1)
+	h["anim"] = sheet
+	h["lock"] = sheet
+	var n: int = maxi(Figures.frames(h["data"]["id"], sheet), 1)
 	var tw := create_tween()
-	tw.tween_method(_play_once_step.bind(h, name, n), 0.0, float(n - 1), dur)
+	tw.tween_method(_play_once_step.bind(h, sheet, n), 0.0, float(n - 1), dur)
 
-func _play_once_step(f: float, h: Dictionary, name: String, n: int) -> void:
-	if not is_instance_valid(h["sprite"]) or h.get("anim", "") != name:
+func _play_once_step(f: float, h: Dictionary, sheet: String, n: int) -> void:
+	if not is_instance_valid(h["sprite"]) or h.get("anim", "") != sheet:
 		return
 	var i: int = clampi(int(round(f)), 0, n - 1)
 	h["frame"] = i
-	_hero_tex(h, name, i)
+	_hero_tex(h, sheet, i)
 
 ## Dasselbe für Gegner. Sie haben kein Skelett, ihre Animation läuft über
 ## Stauchen, Vorschnellen und Kippen (Tweens in BattleFx/BattleEnemyActions).
 ## "down" bleibt stehen — der Zusammenbruch fällt nicht auf idle zurück.
-func _epose(e: Dictionary, name: String, dur := 0.45) -> void:
+func _epose(e: Dictionary, sheet: String, dur := 0.45) -> void:
 	if e.is_empty() or not is_instance_valid(e["sprite"]):
 		return
-	e["anim"] = name
+	e["anim"] = sheet
 	e["frame"] = 0
 	e["lock"] = ""
 	# Ohne eigenes Blatt für die Drohgebärde baut sich ein Boss brüllend auf.
-	if name == "taunt" and e.get("is_boss", false):
-		name = "roar"
-	var tex := Figures.picture(e["id"], name, 0)
-	(e["sprite"] as Sprite2D).texture = tex
-	if is_instance_valid(e.get("refl")):
-		(e["refl"] as Sprite2D).texture = tex
-	if name == "down":
+	if sheet == "taunt" and e.get("is_boss", false):
+		sheet = "roar"
+	_set_picture(e, Figures.picture(e["id"], sheet, 0))
+	if sheet == "down":
 		_body(e, [[-4.0, -0.03, 0.08], [0.0, 0.12, 0.45]])
-		e["lock"] = name
-		var n_down := Figures.frames(e["id"], name)
-		create_tween().tween_method(_epose_step.bind(e, name, n_down), 0.0, float(n_down - 1), 0.5)
+		e["lock"] = sheet
+		var n_down := Figures.frames(e["id"], sheet)
+		create_tween().tween_method(_epose_step.bind(e, sheet, n_down), 0.0, float(n_down - 1), 0.5)
 		return
-	_body(e, BODY.get(name, [[0.0, 0.0, 0.12]]))
+	_body(e, BODY.get(sheet, [[0.0, 0.0, 0.12]]))
 	# Angriff und Aufbäumen haben eigene Bildfolgen: einmal von vorn bis
 	# hinten durchspielen statt sie vom Leerlauf-Ticker anreißen zu lassen.
-	var n: int = Figures.frames(e["id"], name)
-	if n > 1 and name != "idle":
-		e["lock"] = name
+	var n: int = Figures.frames(e["id"], sheet)
+	if n > 1 and sheet != "idle":
+		e["lock"] = sheet
 		var run := create_tween()
-		run.tween_method(_epose_step.bind(e, name, n), 0.0, float(n - 1),
+		run.tween_method(_epose_step.bind(e, sheet, n), 0.0, float(n - 1),
 			minf(dur * 0.9, n * 0.11))
 	var t := get_tree().create_timer(dur)
 	t.timeout.connect(func():
-		if e.get("anim", "") != name or not is_instance_valid(e["sprite"]):
+		if e.get("anim", "") != sheet or not is_instance_valid(e["sprite"]):
 			return
 		if not e["alive"]:
 			return
@@ -375,15 +356,12 @@ func _epose(e: Dictionary, name: String, dur := 0.45) -> void:
 		e["anim"] = "idle"
 		e["frame"] = 0)
 
-func _epose_step(f: float, e: Dictionary, name: String, n: int) -> void:
-	if not is_instance_valid(e["sprite"]) or e.get("anim", "") != name:
+func _epose_step(f: float, e: Dictionary, sheet: String, n: int) -> void:
+	if not is_instance_valid(e["sprite"]) or e.get("anim", "") != sheet:
 		return
 	var i: int = clampi(int(round(f)), 0, n - 1)
 	e["frame"] = i
-	var tex := Figures.picture(e["id"], name, i)
-	(e["sprite"] as Sprite2D).texture = tex
-	if is_instance_valid(e.get("refl")):
-		(e["refl"] as Sprite2D).texture = tex
+	_set_picture(e, Figures.picture(e["id"], sheet, i))
 
 ## Träge Idle-Kamera: minimales Atmen in Zoom und Position, wirkt „gefilmt".
 func _camera_idle() -> void:
@@ -420,14 +398,12 @@ func _punch_zoom(strength: float, focus: Vector2) -> void:
 
 ## Aufblitzender Schallring (Hasstirade).
 func _shockring(pos: Vector2, delay: float) -> void:
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	var ring := Sprite2D.new()
 	ring.texture = SpriteFactory.particle("circle_05")
 	ring.position = pos
 	ring.scale = Vector2(0.1, 0.07)
 	ring.modulate = Color(1.0, 0.35, 0.25, 0.0)
-	ring.material = mat
+	ring.material = Fx.additive(true)
 	ring.z_index = 6
 	add_child(ring)
 	var tw := create_tween()
@@ -456,7 +432,7 @@ func _shake(s: Sprite2D, recoil := 0.0) -> void:
 		tw.tween_property(s, "position:x", orig.x, 0.04)
 	_unit_flash(s)
 	var flash := create_tween()
-	flash.tween_property(s, "modulate", Fx.hot(Color(1.0, 0.45, 0.4), 1.6), 0.08)
+	flash.tween_property(s, "modulate", Color(1.0, 0.45, 0.4), 0.08)
 	# Zurück zur Grundtönung (Themen-Tint bzw. Wutfärbung), nicht stur zu Weiß.
 	flash.tween_property(s, "modulate", s.get_meta("tint", Color.WHITE), 0.15)
 	# Quetsch-Impuls + Rotations-Wobble verkaufen die Wucht des Treffers.
@@ -491,7 +467,7 @@ func _hitstop(dur: float) -> void:
 ## Verblassende Nachbilder während eines Sturmangriffs.
 func _ghost_trail(s: Sprite2D, dur: float) -> void:
 	for i in 3:
-		await get_tree().create_timer(dur / 3.5).timeout
+		await _wait(dur / 3.5)
 		var g := Sprite2D.new()
 		g.texture = s.texture
 		g.flip_h = s.flip_h
@@ -531,15 +507,13 @@ func _float_text(pos: Vector2, text: String, color: Color, size := 30) -> void:
 ## rollender Feuerball, aufquellender Rauch, Trümmer und Brandfleck.
 ## `power` skaliert die Wucht (>1 für große Feuerzauber → Stoßwelle, Glutregen).
 func _explosion(pos: Vector2, power := 1.0) -> void:
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	# Greller Kernblitz
 	var flash := Sprite2D.new()
 	flash.texture = SpriteFactory.particle("flare_01")
-	flash.modulate = Fx.hot(Color(1.0, 0.95, 0.8))
+	flash.modulate = Color(1.0, 0.95, 0.8)
 	flash.position = pos
 	flash.scale = Vector2(0.25, 0.25)
-	flash.material = mat
+	flash.material = Fx.additive(true)
 	add_child(flash)
 	var ft := create_tween()
 	ft.tween_property(flash, "scale", Vector2(1.5, 1.5) * power, 0.2) \
@@ -553,7 +527,7 @@ func _explosion(pos: Vector2, power := 1.0) -> void:
 		fire.position = pos + Vector2(randf_range(-8, 8), randf_range(-6, 4))
 		fire.rotation = randf_range(0.0, TAU)
 		fire.scale = Vector2.ONE * 0.12
-		fire.material = mat
+		fire.material = Fx.additive(true)
 		fire.modulate = Color(1.0, 0.75, 0.35) if i == 0 else Color(1.0, 0.5, 0.2)
 		add_child(fire)
 		var ff := create_tween()
@@ -581,7 +555,7 @@ func _explosion(pos: Vector2, power := 1.0) -> void:
 	smoke.texture = SpriteFactory.particle("smoke_04")
 	smoke.emitting = true
 	add_child(smoke)
-	get_tree().create_timer(2.0).timeout.connect(smoke.queue_free)
+	_expire(smoke, 2.0)
 	# Trümmer, die im Bogen wegfliegen
 	var debris := CPUParticles2D.new()
 	debris.position = pos
@@ -600,7 +574,7 @@ func _explosion(pos: Vector2, power := 1.0) -> void:
 	debris.texture = SpriteFactory.particle("dirt_02")
 	debris.emitting = true
 	add_child(debris)
-	get_tree().create_timer(1.2).timeout.connect(debris.queue_free)
+	_expire(debris, 1.2)
 	# Brandfleck am Boden, der langsam verblasst
 	var scorch := Sprite2D.new()
 	scorch.texture = SpriteFactory.particle("scorch_01")
@@ -657,7 +631,7 @@ func _burst(pos: Vector2, color: Color, amount: int, speed: float) -> void:
 	p.initial_velocity_max = speed
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.6
-	p.color = Fx.hot(color)
+	p.color = color
 	p.texture = SpriteFactory.circle(3, Color.WHITE)
 	p.emitting = true
 	add_child(p)
@@ -677,10 +651,7 @@ func _cast_circle(pos: Vector2, color: Color) -> void:
 	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	glow.position = pos
 	glow.scale = Vector2(2.2, 0.7)
-	glow.modulate = Fx.hot(Color.WHITE, 1.5)
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = mat
+	glow.material = Fx.additive(true)
 	add_child(glow)
 	var gt := glow.create_tween()
 	gt.tween_property(glow, "modulate:a", 0.0, 0.8)
@@ -688,7 +659,6 @@ func _cast_circle(pos: Vector2, color: Color) -> void:
 	for i in 8:
 		var orb := Sprite2D.new()
 		orb.texture = SpriteFactory.circle(4, color)
-		orb.modulate = Fx.hot(Color.WHITE)
 		var ang := TAU * i / 8.0
 		orb.position = Vector2(cos(ang) * 46, sin(ang) * 46)
 		pivot.add_child(orb)
@@ -703,12 +673,9 @@ func _impact_ring(pos: Vector2, color: Color) -> void:
 	var ring := Sprite2D.new()
 	ring.texture = SpriteFactory.circle(24, color)
 	ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	ring.modulate = Fx.hot(Color.WHITE)
 	ring.position = pos
 	ring.scale = Vector2(0.2, 0.2)
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	ring.material = mat
+	ring.material = Fx.additive(true)
 	add_child(ring)
 	var tw := create_tween()
 	tw.tween_property(ring, "scale", Vector2(2.6, 2.6), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

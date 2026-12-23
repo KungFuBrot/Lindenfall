@@ -337,47 +337,28 @@ func reset_party() -> void:
 	]
 	# Besiegte Bosse hinterlassen dauerhafte Segnungen — sie überstehen auch
 	# Niederlagen, sonst wären die späteren Dungeons unschaffbar.
-	if boss_defeated:
-		apply_blessing()
-	if boss2_defeated:
-		apply_blessing2()
-	if boss3_defeated:
-		apply_blessing3()
+	for id: String in BLESSINGS:
+		if get(id + "_defeated"):
+			apply_blessing(id)
 
-## Segnung des reinen Flusses (nach dem Schlotbaron): Machtschub für den Konzernturm.
-func apply_blessing() -> void:
-	for member in party:
-		member["max_hp"] += 35
-		member["hp"] = member["max_hp"]
-		member["max_mp"] += 12
-		member["mp"] = member["max_mp"]
-		member["atk"] += 6
-		member["mag"] += 8
-		member["def"] += 3
+## Segnungen, die jeder Bosssieg der ganzen Gruppe schenkt: der reine Fluss, der
+## geteilte Wohlstand, die geeinten Herzen. Jede heilt auch voll.
+const BLESSINGS := {
+	"boss": {"max_hp": 35, "max_mp": 12, "atk": 6, "mag": 8, "def": 3},
+	"boss2": {"max_hp": 30, "max_mp": 10, "atk": 5, "mag": 6, "def": 3},
+	"boss3": {"max_hp": 30, "max_mp": 10, "atk": 5, "mag": 6, "def": 4},
+}
 
-## Segnung des freien Marktes... nein: des geteilten Wohlstands (nach dem
-## Monopolfürsten) — Rückenwind für die Hassfestung.
-func apply_blessing2() -> void:
-	for member in party:
-		member["max_hp"] += 30
-		member["hp"] = member["max_hp"]
-		member["max_mp"] += 10
-		member["mp"] = member["max_mp"]
-		member["atk"] += 5
-		member["mag"] += 6
-		member["def"] += 3
+func apply_blessing(id: String) -> void:
+	for member: Dictionary in party:
+		_grow(member, BLESSINGS[id])
 
-## Segnung der geeinten Herzen (nach dem Spalter) — letzter Rückenwind, bevor
-## sich Die Leere öffnet, in der Gefühl selbst zur Waffe wird.
-func apply_blessing3() -> void:
-	for member in party:
-		member["max_hp"] += 30
-		member["hp"] = member["max_hp"]
-		member["max_mp"] += 10
-		member["mp"] = member["max_mp"]
-		member["atk"] += 5
-		member["mag"] += 6
-		member["def"] += 4
+## Hebt die Werte eines Mitglieds an und füllt LP und MP auf.
+func _grow(member: Dictionary, gain: Dictionary) -> void:
+	for k: String in gain:
+		member[k] += gain[k]
+	member["hp"] = member["max_hp"]
+	member["mp"] = member["max_mp"]
 
 ## ---------- Stufenaufstieg (Level-System) ----------
 
@@ -399,18 +380,11 @@ func award_xp(amount: int) -> Array:
 	for m in party:
 		if m["hp"] <= 0:
 			continue
-		m["xp"] = m.get("xp", 0) + amount
-		while m["xp"] >= xp_to_next(m.get("level", 1)):
+		m["xp"] = m["xp"] + amount
+		while m["xp"] >= xp_to_next(m["level"]):
 			m["xp"] -= xp_to_next(m["level"])
 			m["level"] += 1
-			var g: Dictionary = LEVEL_GROWTH.get(m["id"], LEVEL_GROWTH["serena"])
-			m["max_hp"] += g["max_hp"]
-			m["max_mp"] += g["max_mp"]
-			m["atk"] += g["atk"]
-			m["mag"] += g["mag"]
-			m["def"] += g["def"]
-			m["hp"] = m["max_hp"]
-			m["mp"] = m["max_mp"]
+			_grow(m, LEVEL_GROWTH[m["id"]])
 			ups.append({"name": m["name"], "level": m["level"]})
 	return ups
 
@@ -508,11 +482,7 @@ func sim_setup(boss_id: String, level_delta := 0) -> void:
 	reset_party()  # Grundwerte + Segnungen der bereits gefallenen Bosse
 	var target: int = maxi(int(cfg["level"]) + level_delta, 1)
 	for m in party:
-		var g: Dictionary = LEVEL_GROWTH.get(m["id"], LEVEL_GROWTH["serena"])
 		for i in target - 1:
 			m["level"] += 1
-			for k: String in g:
-				m[k] += g[k]
-		m["hp"] = m["max_hp"]
-		m["mp"] = m["max_mp"]
+			_grow(m, LEVEL_GROWTH[m["id"]])
 	inventory = (cfg["inv"] as Dictionary).duplicate(true)
