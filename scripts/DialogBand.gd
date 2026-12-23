@@ -72,7 +72,7 @@ func say(speaker: String, text: String, who := "", right := false) -> void:
 			tw.tween_property(_face, "modulate:a", 1.0, 0.16)
 	# Das Band läuft vom Brustbild weg aus; der Text beginnt neben der Schulter.
 	var style := Fx.ribbon_style(0.90, 16, right and known)
-	style.content_margin_left = 284.0 if known and not right else 60.0
+	style.content_margin_left = 312.0 if known and not right else 60.0
 	style.content_margin_right = 296.0 if known and right else (232.0 if TouchControls.on_screen(get_tree()) else 60.0)
 	_box.add_theme_stylebox_override("panel", style)
 	_box.position = Vector2(0, 386)

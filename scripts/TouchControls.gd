@@ -16,6 +16,8 @@ var _root: Control     # enthält D-Pad + Aktionsknöpfe (per Button ein-/ausble
 var _toggle: Button     # bleibt immer sichtbar, schaltet die Pads um
 var _pads_visible := true
 var _cross: Array[Button] = []
+var _scene := false
+var _steer := false
 var _held := {}        # action -> bool, verhindert doppelte Press/Release
 
 func _ready() -> void:
@@ -113,11 +115,19 @@ static func on_screen(tree: SceneTree) -> bool:
 	var pad := tree.get_first_node_in_group("touch_pad") as TouchControls
 	return pad != null and pad.visible and pad._pads_visible
 
-## In Gesprächen weicht alles außer "A" den Porträts; in Zwischenszenen bleibt
-## "B" zum Überspringen.
-func show_cross(on: bool, keep_back := false) -> void:
+## In Gesprächen weicht alles außer "A" den Porträts.
+func show_cross(on: bool) -> void:
 	for b: Button in _cross:
-		b.visible = on or (keep_back and b.text == "B")
+		b.visible = _steer if _scene else on
+		if _scene and b.text == "B":
+			b.visible = true
+
+## Zwischenszenen: nur "A" und "B" (überspringen); das Kreuz erscheint allein,
+## wenn etwas auszuwählen ist.
+func scene_mode(on: bool, steer := false) -> void:
+	_scene = on
+	_steer = steer
+	show_cross(not on)
 
 func _toggle_pads() -> void:
 	_pads_visible = not _pads_visible

@@ -137,7 +137,7 @@ func _label(text: String, size: int, color: Color, y: float) -> Label:
 
 ## Schriftzug mit kaltem Schein und einer Runenzeile darüber; steht auch am Ende
 ## der Eröffnung.
-static func logo(ui: Node) -> void:
+static func logo(board: Node) -> void:
 	var glow := TextureRect.new()
 	glow.texture = Fx.light_texture()
 	glow.modulate = Color(0.95, 0.24, 0.20, 0.34)
@@ -146,7 +146,7 @@ static func logo(ui: Node) -> void:
 	glow.size = Vector2(660, 230)
 	glow.material = Fx.additive(true)
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(glow)
+	board.add_child(glow)
 	# Buchstabe für Buchstabe gesetzt: die Schrift ist dicktengleich, im großen
 	# Schriftzug rissen L und I sonst Löcher.
 	var x := 64.0
@@ -157,7 +157,7 @@ static func logo(ui: Node) -> void:
 		l.add_theme_font_size_override("font_size", 88)
 		l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.90))
 		l.position = Vector2(x - (8.0 if slim else 0.0), 78)
-		ui.add_child(l)
+		board.add_child(l)
 		x += {"I": 30.0, "L": 41.0, "F": 41.0}.get(c, 46.0)
 		l.add_theme_color_override("font_outline_color", Color(0.13, 0.03, 0.10))
 		l.add_theme_constant_override("outline_size", 14)
@@ -170,7 +170,7 @@ static func logo(ui: Node) -> void:
 		r.modulate = Color(1.0, 0.42, 0.30, 0.9)
 		r.material = Fx.additive(true)
 		r.position = Vector2(70 + i * 46, 42)
-		ui.add_child(r)
+		board.add_child(r)
 		var rt := r.create_tween().set_loops()
 		rt.tween_property(r, "modulate:a", 0.15, 1.1 + i * 0.17).set_trans(Tween.TRANS_SINE)
 		rt.tween_property(r, "modulate:a", 0.9, 1.3 + i * 0.11).set_trans(Tween.TRANS_SINE)
@@ -188,7 +188,7 @@ static func logo(ui: Node) -> void:
 	stamp.pivot_offset = Vector2(20, 41)
 	stamp.rotation = 0.05
 	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(stamp)
+	board.add_child(stamp)
 	for k in 2:
 		var sign_ := TextureRect.new()
 		sign_.texture = load("res://assets/glyphs/ink_%x.png" % "菩提".unicode_at(k))

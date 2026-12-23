@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 	clock += delta
 	if OS.get_environment("PLAYLOG") != "" and int(clock / 15.0) != int((clock - delta) / 15.0):
 		var f := _field()
-		_log("%s %s" % [main.current_screen, [f.map_id, f.player_tile, f.state, f.ids, f.chapter.s if f.chapter != null else {}, main.fade_rect.modulate.a] if f != null else ""])
+		_log(str(main.current_screen) if f == null else "%s %s %s %s" % [f.map_id, f.player_tile, f.state, f.ids])
 
 func run(root: Main) -> void:
 	main = root
@@ -60,7 +60,7 @@ func run(root: Main) -> void:
 	_log("Im Dorf")
 	for id in order:
 		var since := clock
-		await _shop()
+		_shop()
 		await _follow_portals(id)
 		for task: Array in PLANS[id]:
 			await _do(task, id)

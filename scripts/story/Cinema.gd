@@ -68,11 +68,11 @@ var _choice := 0
 var _ride: Tween
 
 func _exit_tree() -> void:
-	get_tree().call_group("touch_pad", "show_cross", true)
+	get_tree().call_group("touch_pad", "scene_mode", false)
 
 func _ready() -> void:
 	# Hier wird nur bestätigt: das Steuerkreuz gibt das Bild frei.
-	get_tree().call_group("touch_pad", "show_cross", false, true)
+	get_tree().call_group("touch_pad", "scene_mode", true)
 	ui = CanvasLayer.new()
 	ui.layer = 10
 	add_child(ui)
@@ -273,7 +273,8 @@ func card(text: String, prepare := Callable(), secs := 1.6) -> void:
 ## Gesprächszeile; läuft nach der Lesezeit von selbst weiter.
 func say(who: String, text: String, right := false) -> void:
 	caption("")
-	_dialog.say(who, text, DialogBand.NAMES.get(who, ""), right)
+	# Rechts lägen die Bildschirmknöpfe auf dem Gesicht.
+	_dialog.say(who, text, DialogBand.NAMES.get(who, ""), right and not TouchControls.on_screen(get_tree()))
 	_hurry = false
 	while _dialog.typing():
 		await beat
@@ -290,13 +291,13 @@ func choose(words: Array) -> int:
 		ui.add_child(l)
 		_choices.append(l)
 	_point(0)
-	get_tree().call_group("touch_pad", "show_cross", true)
+	get_tree().call_group("touch_pad", "scene_mode", true, true)
 	var k: int = await _answered
 	AudioManager.play_sfx("menu")
 	for l in _choices:
 		l.queue_free()
 	_choices.clear()
-	get_tree().call_group("touch_pad", "show_cross", false, true)
+	get_tree().call_group("touch_pad", "scene_mode", true)
 	return k
 
 func _point(k: int) -> void:
