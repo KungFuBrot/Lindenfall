@@ -1,9 +1,7 @@
 class_name BattleSummons
 extends BattleRaxActions
 ## Beschwoerungen: Ifrit, Leviathan und Bahamut mit ihren Kino-Sequenzen.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 ## Beschwörungsportal am Boden: doppelter Zauberkreis, Ring und aufsteigende Funken.
 func _summon_portal(pos: Vector2, color: Color) -> void:

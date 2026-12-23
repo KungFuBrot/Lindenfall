@@ -2,10 +2,7 @@ class_name BattleDamage
 extends BattleBossCine
 ## Schadensabwicklung fuer Helden und Gegner inkl. Ohnmacht, Gegner-Zerfall
 ## und Ausloesen der Boss-Wutphase.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleAnime > BattleStage > BattleUi > BattleBossCine >
-## BattleDamage > BattleHeroActions > BattleRaxActions > BattleSummons >
-## BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 func _damage_hero(target: Dictionary, dmg: int) -> void:
 	# In Deckung: der Treffer wird stark abgefedert; das Schild blitzt auf.

@@ -2,9 +2,7 @@ class_name BattleFx
 extends BattleBase
 ## Wiederverwendbare Kampf-Effekte: Partikel, Beben, Hit-Stop, Schadenszahlen,
 ## Kamera (Idle/Zoom), Licht, Banner, Projektile, Bewegung (_sprint).
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 ## Kleiner Staubstoß an den Füßen — verkauft Abstoß und Landung.
 func _step_dust(pos: Vector2) -> void:

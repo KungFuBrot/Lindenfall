@@ -2,10 +2,7 @@ class_name BattleAnime
 extends BattleFx
 ## Bausteine der großen Angriffe: Bildphasen (_clip), Anime-Einblendung,
 ## Fokuslinien, Impact-Bilder, Lichtsicheln, Schriftzeichen, Geschosse.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleAnime > BattleStage > BattleUi > BattleBossCine >
-## BattleDamage > BattleHeroActions > BattleRaxActions > BattleSummons >
-## BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 # ---------- Bildphasen ----------
 

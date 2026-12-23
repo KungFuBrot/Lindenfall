@@ -2,9 +2,7 @@ class_name BattleStage
 extends BattleAnime
 ## Arena-Aufbau und Ambiente: Hintergrund, Themen-Palette, Wetter, Fackeln,
 ## Schatten/Waffen/Auren an Sprites, Idle-Animationen und -Macken.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 var arena: Arena3D   # 3D-Bühne hinter den Kämpfern
 

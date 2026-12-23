@@ -2,7 +2,7 @@ extends Node
 ## Globaler Spielzustand: Party, Gold, Inventar, Item-/Gegner-Definitionen.
 ## Bewusst simpel gehalten, damit später Story/Level-System andocken können.
 
-var main: Node = null
+var main: Main = null
 var gold := 120
 var inventory := {}  # name -> anzahl
 var party := []      # Array aus Dictionaries (siehe reset_party)
@@ -223,10 +223,8 @@ func _save_settings() -> void:
 func set_touch_pad(value: bool) -> void:
 	touch_pad = value
 	_save_settings()
-	if main != null:
-		var t: Variant = main.get("touch")
-		if t != null and is_instance_valid(t):
-			t.apply_setting()
+	if main != null and is_instance_valid(main.touch):
+		main.touch.apply_setting()
 
 func set_debug_mode(value: bool) -> void:
 	debug_mode = value

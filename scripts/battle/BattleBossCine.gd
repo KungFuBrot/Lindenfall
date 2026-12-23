@@ -2,10 +2,7 @@ class_name BattleBossCine
 extends BattleUi
 ## Boss-Inszenierung: Auftritt und Reveal, Wut-Phase, Phasenwechsel der Stille,
 ## dramatischer Boss-Tod.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleAnime > BattleStage > BattleUi > BattleBossCine >
-## BattleDamage > BattleHeroActions > BattleRaxActions > BattleSummons >
-## BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 ## Schriftzeichen je Thema: Auftritt (Dämon, Fuchs, Oni, Spinne) und Wut.
 const BOSS_SIGN := {"toxic": "鬼", "gold": "狐", "hate": "憎", "void": "蜘"}

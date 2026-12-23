@@ -2,9 +2,7 @@ class_name BattleUi
 extends BattleStage
 ## Kampf-UI: Partyleiste, Bossleiste, Auswahlmenues, Zielwahl, Item-Menue,
 ## Eingabe-Handling (_unhandled_input).
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()

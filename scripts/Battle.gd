@@ -1,11 +1,9 @@
 class_name Battle
-extends BattleEnemyActions
+extends BattleBossUltimates
 ## Rundenbasierter Kampf im Seitenformat (Helden rechts, Gegner links).
-## Diese Datei enthaelt den Ablauf: _ready, Rundenschleife, Heldenzug,
-## Faehigkeiten-Menue, Sieg/Niederlage sowie die Screenshot-Showcases.
-## Teil der Battle-Vererbungskette (siehe CLAUDE.md):
-## BattleBase > BattleFx > BattleStage > BattleUi > BattleBossCine > BattleDamage
-## > BattleHeroActions > BattleRaxActions > BattleSummons > BattleEnemyActions > Battle
+## Diese Datei enthält den Ablauf: Rundenschleife, Heldenzug, Fähigkeiten-Menü,
+## Sieg und Niederlage, Gegnerzug mit der Zuglogik der Bosse.
+## Teil der Battle-Vererbungskette (siehe CLAUDE.md).
 
 func _ready() -> void:
 	for id in enemy_ids:
@@ -13,148 +11,12 @@ func _ready() -> void:
 			boss_def = GameState.ENEMIES[id]
 	_build_scene()
 	_build_ui()
-	if OS.get_environment("SPELLSHOT") != "":
-		_spell_showcase()
-	elif OS.get_environment("BOSSSHOT") != "":
-		_boss_showcase()
-	elif OS.get_environment("MENUSHOT") != "":
-		_menu_showcase()
+	if BattleShowcase.wanted():
+		var show := BattleShowcase.new()
+		add_child(show)
+		show.run(self)
 	else:
 		_run_battle()
-
-## Debug: öffnet Milos volle Fähigkeitenliste (mit gesperrten Einträgen) und
-## fährt sie per Tastatur rauf und runter — prüft Auto-Scroll + Überspringen
-## gesperrter Einträge. env MENUSHOT=Zielordner.
-func _menu_showcase() -> void:
-	var dir := OS.get_environment("MENUSHOT")
-	for i in heroes.size():
-		heroes[i]["bob"] = _idle_bob(heroes[i]["sprite"], 2.0)
-	# Milo hat die längste Liste (5? bzw. 2 aktiv + 3 gesperrte Summons + Ult + Zurück).
-	_ability_menu(heroes[1])  # bewusst NICHT awaiten: öffnet das Menü und wartet
-	await _wait(0.35)
-	_snap(dir, "menu_top")
-	for i in 7:
-		_menu_move(1)
-		await _wait(0.16)
-		_snap(dir, "menu_down_%d" % i)
-	for i in 7:
-		_menu_move(-1)
-		await _wait(0.16)
-		_snap(dir, "menu_up_%d" % i)
-	get_tree().quit()
-
-## Debug: filmt Angriffe als Bildstreifen (alle FILM_STEP Sekunden ein Bild),
-## damit sich Bewegungsabläufe beurteilen lassen. env SPELLSHOT=Zielordner für
-## Helden und Monster, BOSSSHOT für den Boss; SPELLONLY=attack,gun wählt aus.
-const FILM_STEP := 0.11
-var _filming := false
-
-func _film(dir: String, shot: String) -> void:
-	_filming = true
-	var pics: Array[Image] = []
-	while _filming and pics.size() < 80:
-		await RenderingServer.frame_post_draw
-		var img := get_viewport().get_texture().get_image()
-		if img != null:
-			img.convert(Image.FORMAT_RGB8)
-			img.resize(384, 216, Image.INTERPOLATE_BILINEAR)
-			pics.append(img)
-		await get_tree().create_timer(FILM_STEP, true, false, true).timeout
-	if pics.is_empty() or not DirAccess.dir_exists_absolute(dir):
-		return
-	var cols := 5
-	var sheet := Image.create(384 * cols, 216 * ceili(pics.size() / float(cols)), false, Image.FORMAT_RGB8)
-	for k in pics.size():
-		sheet.blit_rect(pics[k], Rect2i(0, 0, 384, 216), Vector2i((k % cols) * 384, (k / cols) * 216))
-	sheet.save_png(dir + "/" + shot + ".png")
-
-func _run_showcase(dir: String, acts: Dictionary) -> void:
-	for u in heroes + enemies:
-		(u["sprite"] as Sprite2D).position = u["home"]
-		(u["sprite"] as Sprite2D).modulate.a = 1.0
-	_start_idle_animations()
-	for h in heroes:
-		h["data"]["mp"] = 99
-	await _wait(0.6)
-	var only := OS.get_environment("SPELLONLY")
-	for key: String in acts:
-		if only != "" and not key in only.split(","):
-			continue
-		for u in heroes:
-			u["data"]["hp"] = 999
-			u["data"]["max_hp"] = 999
-			u["status"] = {}
-		for e in enemies:
-			e["hp"] = 99999
-			e["max_hp"] = 99999
-		_film(dir, key)
-		await (acts[key] as Callable).call()
-		await _wait(0.25)
-		_filming = false
-		await _wait(0.35)
-	get_tree().quit()
-
-func _boss_showcase() -> void:
-	var e: Dictionary = enemies[0]
-	if boss_bar_holder != null:
-		boss_bar_holder.modulate.a = 1.0
-	round_no = 1
-	boss_def = boss_def.duplicate()
-	boss_def["intro"] = []   # der Wortwechsel gehört nicht in den Film
-	_run_showcase(OS.get_environment("BOSSSHOT"), {
-		"boss_entrance": func(): await _boss_entrance(),
-		"boss_attack": func(): await _boss_attack(e, heroes[0]); _rest(e),
-		"boss_attack2": func(): await _boss_attack(e, heroes[2]); _rest(e),
-		"boss_sig": func(): await _boss_signature(e, heroes); _rest(e),
-		"boss_sig2": func(): await _boss_signature(e, heroes); _rest(e),
-		"boss_charge": func(): await _boss_charge(e, "aoe"); e["charge"] = ""; _end_charge_fx(e); _refresh_boss_note(e),
-		"boss_aoe": func(): await _boss_aoe(e, heroes); _rest(e),
-		"boss_ult": func(): await _boss_ultimate(e, heroes, 0); _rest(e),
-		"boss_ult2": func(): await _boss_ultimate(e, heroes, 1); _rest(e),
-		"boss_rage": func(): await _boss_enrage(e),
-		"boss_death": func(): await _boss_death(e),
-	})
-
-func _spell_showcase() -> void:
-	var ab := func(i: int, k: int) -> Dictionary: return heroes[i]["data"]["abilities"][k]
-	var sm := func(k: int) -> Dictionary: return heroes[1]["data"]["summons"][k]
-	var acts := {
-		"attack": func(): await _hero_attack(heroes[0], enemies[2]),
-		"whirl": func(): await _whirl_all(heroes[0], ab.call(0, 0)),
-		"stormcut": func(): await _storm_cut(heroes[0], ab.call(0, 1), enemies[1]),
-		"pierce": func(): await _pierce(heroes[0], ab.call(0, 2), enemies[1]),
-		"dance": func(): await _blade_dance(heroes[0], ab.call(0, 3), enemies[1]),
-		"bladestorm": func(): await _blade_storm(heroes[0], ab.call(0, 4)),
-		"starblade": func(): await _ultimate_serena(heroes[0]),
-		"staff": func(): await _hero_attack(heroes[1], enemies[2]),
-		"fireball": func(): await _fireball(heroes[1], ab.call(1, 0), enemies[0]),
-		"heal": func(): await _heal_ally(heroes[1], ab.call(1, 1), heroes[0]),
-		"meteor": func(): await _meteor_rain(heroes[1], ab.call(1, 2)),
-		"ifrit": func(): await _summon_ifrit(heroes[1], sm.call(0)),
-		"leviathan": func(): await _summon_leviathan(heroes[1], sm.call(1)),
-		"bahamut": func(): await _summon_bahamut(heroes[1], sm.call(2)),
-		"gun": func(): await _rax_gun(heroes[2], enemies[1]),
-		"laser": func(): await _laser(heroes[2], ab.call(2, 0), enemies[1]),
-		"repair": func(): await _repair_ally(heroes[2], ab.call(2, 1), heroes[1]),
-		"rockets": func(): await _rocket_all(heroes[2], ab.call(2, 2)),
-		"nuke": func(): await _nuke(heroes[2], ab.call(2, 3)),
-		"lance": func(): await _plasma_lance(heroes[2], ab.call(2, 4), enemies[1]),
-		"orbital": func(): await _ultimate_rax(heroes[2]),
-	}
-	for i in enemies.size():
-		var e: Dictionary = enemies[i]
-		acts["foe%d" % i] = func():
-			if e["proj"] != "":
-				await _enemy_ranged(e, heroes[i % 3])
-			else:
-				await _enemy_melee(e, heroes[i % 3])
-			_rest(e)
-		acts["foe%d_special" % i] = func(): await _enemy_special(e, heroes); _rest(e)
-	_run_showcase(OS.get_environment("SPELLSHOT"), acts)
-
-func _snap(dir: String, shot_name: String) -> void:
-	var img := get_viewport().get_texture().get_image()
-	img.save_png(dir + "/" + shot_name + ".png")
 
 func _run_battle() -> void:
 	# Gestaffelter Einmarsch: alle gleiten nacheinander eingeblendet an ihre
@@ -216,7 +78,7 @@ func _run_battle() -> void:
 			for slot in acts:
 				if not e["alive"] or not GameState.party_alive():
 					break
-				await _enemy_turn(e, slot, slot == acts - 1)
+				await _enemy_turn(e, slot == acts - 1)
 			if not GameState.party_alive():
 				await _defeat()
 				return
@@ -251,7 +113,7 @@ func _hero_turn(h: Dictionary) -> bool:
 		# einer Regel, die der Bot nicht kennt), geht er als Notnagel in Deckung.
 		if auto_mode != "":
 			tries += 1
-			auto_queue = _bot_plan(h) if tries <= 2 else [2]
+			auto_queue = BattleBot.plan(self, h) if tries <= 2 else [2]
 		var cmd: int = await _menu([d["name"] + ":  Attack",
 			"Ability (sealed)" if silenced else "Ability",
 			"Defend", "Item", "Flee"], h, [1] if silenced else [])
@@ -580,127 +442,83 @@ func _defeat() -> void:
 	await _wait(2.5)
 	finished.emit(false)
 
-## ---------- Balancing-Bot (env AUTOBATTLE, siehe Main._auto_series) ----------
-## Liefert die Menü-Antworten für einen ganzen Heldenzug. Hauptmenü:
-## 0 Attack, 1 Ability, 2 Defend, 3 Item. Fähigkeiten-Menü: erst die
-## Fähigkeiten, dann die Beschwörungen, dann die Ultimative.
-##   "smart" spielt wie ein aufmerksamer Mensch: holt Gefallene zurück, geht
-##           bei angekündigten Großangriffen in Deckung, heilt rechtzeitig.
-##   "naive" drischt nur drauf — damit lässt sich belegen, dass Taktik nötig ist.
+## ---------- Gegnerzüge ----------
 
-## Geschätzte Wucht je Fähigkeitsart (Mehrfachtreffer stehen nicht in "power").
-const BOT_SCORE := {"dance": 62, "pierce": 30, "lance": 48, "nuke": 50}
+## Ein Gegnerzug. last: letzte Aktion dieser Runde — Bosse handeln mehrfach und
+## laden Großangriffe nur mit ihr auf, damit die Helden eine volle Runde Zeit
+## zum Reagieren haben.
+func _enemy_turn(e: Dictionary, last: bool) -> void:
+	var alive_heroes := []
+	for h in heroes:
+		if h["data"]["hp"] > 0:
+			alive_heroes.append(h)
+	if alive_heroes.is_empty():
+		return
+	e["acts"] += 1
+	# Wippen anhalten, solange der Gegner agiert (sonst kämpft der Bob-Loop
+	# gegen die Angriffs-Tweens um die Position).
+	_pause_bob(e)
+	var bob_period := 1.9 if e["is_boss"] else 1.6
+	if e["is_boss"]:
+		var handled: bool = await _boss_plan(e, alive_heroes, last)
+		if handled:
+			_rest(e)
+			_resume_bob(e, bob_period)
+			return
+	# Normale Monster entfesseln alle 3 Züge ihre benannte Spezialattacke.
+	var sp: Dictionary = e.get("special", {})
+	if not e["is_boss"] and not sp.is_empty() and e["acts"] % 3 == 0:
+		await _enemy_special(e, alive_heroes)
+	else:
+		var target: Dictionary = alive_heroes[randi() % alive_heroes.size()]
+		var line: String = e.get("attack_line", "")
+		_say(line % [e["name"], target["data"]["name"]] if line != "" else "%s attacks %s!" % [e["name"], target["data"]["name"]])
+		if e["is_boss"]:
+			await _boss_attack(e, target)
+		elif e.get("proj", "") != "":
+			await _enemy_ranged(e, target)
+		else:
+			await _enemy_melee(e, target)
+	_rest(e)
+	(e["sprite"] as Sprite2D).z_index = 0
+	_resume_bob(e, bob_period)
+	await _wait(0.2)
 
-func _bot_plan(h: Dictionary) -> Array:
-	if auto_mode != "smart":
-		return _bot_offense(h, false)
-	var d: Dictionary = h["data"]
-	var inv: Dictionary = GameState.inventory
-	# 1) Gefallene zurückholen.
-	if inv.get("Revive", 0) > 0:
-		for i in heroes.size():
-			if heroes[i]["data"]["hp"] <= 0 and not _has_status(heroes[i], "isolated"):
-				return _bot_item("Revive", i)
-	var charging := false
-	for e in enemies:
-		if e["alive"] and String(e.get("charge", "")) != "":
-			charging = true
-	# 2) Heilen: schwächstes erreichbares Mitglied — vor einem Großangriff früher.
-	var low := -1
-	var low_ratio := 1.0
-	for i in heroes.size():
-		var hd: Dictionary = heroes[i]["data"]
-		if hd["hp"] <= 0 or _has_status(heroes[i], "isolated"):
-			continue
-		var ratio := float(hd["hp"]) / float(hd["max_hp"])
-		if ratio < low_ratio:
-			low_ratio = ratio
-			low = i
-	# Vor einem Großangriff nur im Notfall heilen (wer in Deckung geht, übersteht
-	# ihn auch angeschlagen) — sonst heilen sich alle gegenseitig, statt sich zu
-	# schützen.
-	if low >= 0 and low_ratio < (0.3 if charging else 0.4):
-		var heal := _bot_heal(h, low)
-		if not heal.is_empty():
-			return heal
-	# 3) Angekündigter Großangriff: in Deckung.
-	if charging:
-		return [2]
-	# 4) Leere Zauberer füllen nach.
-	if d["id"] != "serena" and d["mp"] < 5 and inv.get("Ether", 0) > 0:
-		return _bot_item("Ether", heroes.find(h))
-	return _bot_offense(h, true)
-
-func _bot_item(item_name: String, target: int) -> Array:
-	return [3, GameState.inventory.keys().find(item_name), target]
-
-func _bot_heal(h: Dictionary, target: int) -> Array:
-	var d: Dictionary = h["data"]
-	if not _has_status(h, "silenced"):
-		var abilities: Array = d["abilities"]
-		for i in abilities.size():
-			var ab: Dictionary = abilities[i]
-			if ab["target"] == "ally" and GameState.skill_unlocked(ab) and d["mp"] >= ab["cost"]:
-				return [1, i, target]
-	var td: Dictionary = heroes[target]["data"]
-	var inv: Dictionary = GameState.inventory
-	if inv.get("Elixir", 0) > 0 and td["max_hp"] - td["hp"] > 60:
-		return _bot_item("Elixir", target)
-	if inv.get("Potion", 0) > 0:
-		return _bot_item("Potion", target)
-	if inv.get("Elixir", 0) > 0:
-		return _bot_item("Elixir", target)
-	return []
-
-## Stärkster bezahlbarer Angriff. keep_reserve: Heiler behalten MP für eine Heilung.
-func _bot_offense(h: Dictionary, keep_reserve: bool) -> Array:
-	var d: Dictionary = h["data"]
-	var alive := []
-	for i in enemies.size():
-		if enemies[i]["alive"]:
-			alive.append(i)
-	# Ziel: erst die Verstärkung (wenig LP), dann der Boss.
-	var tgt: int = alive[0]
-	for i: int in alive:
-		if enemies[i]["hp"] < enemies[tgt]["hp"]:
-			tgt = i
-	var pick_target := [tgt] if alive.size() > 1 else []
-	if _has_status(h, "silenced"):
-		return [0] + pick_target
-	var abilities: Array = d["abilities"]
-	var summons: Array = d.get("summons", [])
-	if not (d.get("ultimate", {}) as Dictionary).is_empty() and not h["ult_used"]:
-		return [1, abilities.size() + summons.size()]
-	var reserve := 0
-	if keep_reserve:
-		for ab: Dictionary in abilities:
-			if ab["target"] == "ally" and GameState.skill_unlocked(ab):
-				reserve = ab["cost"]
-	for i in range(summons.size() - 1, -1, -1):
-		var sm: Dictionary = summons[i]
-		if GameState.skill_unlocked(sm) and not _once_used(h, sm) \
-				and d["mp"] - sm["cost"] >= reserve:
-			return [1, abilities.size() + i]
-	var best := -1
-	var best_score := 0.0
-	for i in abilities.size():
-		var ab: Dictionary = abilities[i]
-		if ab["target"] == "ally" or not GameState.skill_unlocked(ab):
-			continue
-		if _once_used(h, ab):
-			continue
-		if d["mp"] - ab["cost"] < reserve:
-			continue
-		var score: float = float(BOT_SCORE.get(ab["kind"], ab["power"]))
-		if ab["target"] == "all":
-			score *= float(alive.size()) if alive.size() > 1 else 0.85
-		# MP nicht verschleudern: teure Zauber müssen sich lohnen.
-		score -= float(ab["cost"]) * 0.6
-		if score > best_score:
-			best_score = score
-			best = i
-	if best < 0:
-		return [0] + pick_target
-	if abilities[best]["target"] == "one":
-		return [1, best] + pick_target
-	return [1, best]
+## Entscheidet die Boss-Aktion. Rückgabe true = Aktion ist erledigt, false =
+## der Aufrufer führt den gewöhnlichen Angriff aus.
+##   1. Aufgeladenes wird mit der ERSTEN Aktion der Folgerunde entfesselt.
+##   2. Mit der LETZTEN Aktion einer Runde wird aufgeladen: Ultimates in der
+##      Wut-Phase, sonst jede zweite Runde der Flächenangriff.
+##   3. Jede dritte freie Aktion ist der Signaturzug des Bosses.
+func _boss_plan(e: Dictionary, targets: Array, last: bool) -> bool:
+	if String(e.get("charge", "")) != "":
+		var kind: String = e["charge"]
+		e["charge"] = ""
+		e["release_round"] = round_no
+		_end_charge_fx(e)
+		_refresh_boss_note(e)
+		match kind:
+			"ult1": await _boss_ultimate(e, targets, 0)
+			"ult2": await _boss_ultimate(e, targets, 1)
+			_: await _boss_aoe(e, targets)
+		return true
+	# Zwischen zwei Großangriffen liegt mindestens "gap" Runden Luft — sonst
+	# kämen die Helden aus der Deckung gar nicht mehr heraus.
+	var tune: Dictionary = GameState.boss_tuning(e.get("key", "boss"))
+	if last and round_no - int(e.get("release_round", -1)) >= int(tune["gap"]):
+		var next := "aoe"
+		if e["enraged"] and not e.get("ult_used", false):
+			next = "ult1"
+			e["ult_used"] = true
+			e["ult_round"] = round_no
+		elif e["enraged"] and not e.get("ult2_used", false) \
+				and (round_no - int(e.get("ult_round", 0)) >= 3 or e["hp"] < e["max_hp"] * 0.2):
+			next = "ult2"
+			e["ult2_used"] = true
+		await _boss_charge(e, next)
+		return true
+	e["sig"] = int(e.get("sig", 0)) + 1
+	if int(e["sig"]) % 3 == 2:
+		await _boss_signature(e, targets)
+		return true
+	return false
