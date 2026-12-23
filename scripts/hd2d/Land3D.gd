@@ -611,7 +611,6 @@ func _house(b: Kit3D.Builder, x0: float, z: float, wide: float, deep: float, tal
 		# Rauchabzug im First
 		Kit3D.smoke(self, ridge + Vector3(wide * 0.18, 0.2, 0), Color(0.50, 0.56, 0.72, 0.26), 0.62 * k, 9)
 
-
 func _fence(b: Kit3D.Builder, pts: Array) -> void:
 	var post := solid("bark", Color(0.92, 0.80, 0.68))
 	for i in pts.size() - 1:

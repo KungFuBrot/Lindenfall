@@ -23,7 +23,7 @@ func _show(u: Dictionary, sheet: String, f: int) -> void:
 	if u.has("data"):
 		_hero_tex(u, sheet, f)
 		return
-	var tex := SpriteFactory.enemy_frame(u["id"], f, sheet)
+	var tex := Figures.picture(u["id"], sheet, f)
 	(u["sprite"] as Sprite2D).texture = tex
 	if is_instance_valid(u.get("refl")):
 		(u["refl"] as Sprite2D).texture = tex

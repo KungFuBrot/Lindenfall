@@ -59,7 +59,7 @@ func boss_tuning(id: String) -> Dictionary:
 
 # Bosse tragen "boss": true plus Inszenierungs-Daten (Thema, Musik, Texte).
 # "proj" gibt Fernkämpfern ihre Spezialattacke (sludge/smog/coin/page/hate),
-# "tint" färbt das Sprite im Kampf, "attack_line" ersetzt den Standard-Angriffstext.
+# "attack_line" ersetzt den Standard-Angriffstext.
 # "special" ist die benannte Spezialattacke normaler Monster (alle 3 Züge):
 #   kind = barrage (Geschoss-Salve auf alle) / frenzy (Mehrfach-Sturm auf einen)
 #        / slam (Sprung-Bodenschlag auf alle) / drain (Lebensentzug + Selbstheilung).
@@ -91,7 +91,6 @@ const ENEMIES := {
 	# --- Konzernturm: die Kapitalisten ---
 	"gierschlund": {"name": "Greedmaw", "hp": 55, "atk": 18, "def": 5, "tier": 1,
 		"gold": 30, "xp": 22, "sprite": "gierschlund", "proj": "coin",
-		"tint": Color(1.2, 1.05, 0.6),
 		"attack_line": "%s flings red-hot coins at %s!",
 		"special": {"name": "Coin Fountain", "kind": "barrage"}},
 	"paragraphengeist": {"name": "Clause Phantom", "hp": 48, "atk": 20, "def": 3, "tier": 1,
@@ -99,7 +98,7 @@ const ENEMIES := {
 		"attack_line": "%s slaps %s with a cease-and-desist!",
 		"special": {"name": "Class Action", "kind": "barrage"}},
 	"zinshund": {"name": "Interest Hound", "hp": 58, "atk": 17, "def": 6, "tier": 1,
-		"gold": 36, "xp": 23, "sprite": "zinshund", "tint": Color(1.15, 1.0, 0.65),
+		"gold": 36, "xp": 23, "sprite": "zinshund",
 		"attack_line": "%s collects debts from %s!",
 		"special": {"name": "Compound Interest", "kind": "frenzy"}},
 	"boss2": {"name": "Monopoly Prince", "hp": 560, "atk": 26, "def": 8, "gold": 1200, "xp": 190, "tier": 1,
@@ -119,7 +118,7 @@ const ENEMIES := {
 		"attack_line": "%s pelts %s with venomous slogans!",
 		"special": {"name": "Slogan Storm", "kind": "barrage"}},
 	"wutgeist": {"name": "Rage Wraith", "hp": 60, "atk": 28, "def": 4, "tier": 2,
-		"gold": 28, "xp": 36, "sprite": "wutgeist", "tint": Color(1.35, 0.62, 0.62),
+		"gold": 28, "xp": 36, "sprite": "wutgeist",
 		"attack_line": "%s lunges at %s, blind with rage!",
 		"special": {"name": "Blind Fury", "kind": "frenzy"}},
 	"schlaeger": {"name": "Bruiser", "hp": 88, "atk": 26, "def": 9, "tier": 2,
@@ -128,7 +127,6 @@ const ENEMIES := {
 		"special": {"name": "Earthshaker", "kind": "slam"}},
 	"hassprediger": {"name": "Hate Preacher", "hp": 66, "atk": 30, "def": 5, "tier": 2,
 		"gold": 36, "xp": 42, "sprite": "hassprediger", "proj": "hate",
-		"tint": Color(1.15, 0.8, 0.8),
 		"attack_line": "%s hurls a curse of pure hate at %s!",
 		"special": {"name": "Mass Anathema", "kind": "barrage"}},
 	"boss3": {"name": "The Divider", "hp": 680, "atk": 33, "def": 10, "gold": 900, "xp": 280, "tier": 2,
@@ -144,20 +142,19 @@ const ENEMIES := {
 		"ultimate2_name": "Fault Line"},
 	# --- Die Leere: keine Emotionen, Einsamkeit, Gleichgültigkeit ---
 	"hohlgaenger": {"name": "Hollow Walker", "hp": 96, "atk": 30, "def": 8, "tier": 3,
-		"gold": 40, "xp": 48, "sprite": "hohlgaenger", "tint": Color(0.72, 0.74, 0.80),
+		"gold": 40, "xp": 48, "sprite": "hohlgaenger",
 		"attack_line": "%s attacks %s without a flicker of feeling.",
 		"special": {"name": "Soul Siphon", "kind": "drain"}},
 	"grauschemen": {"name": "Gray Shade", "hp": 84, "atk": 33, "def": 6, "tier": 3,
-		"gold": 42, "xp": 50, "sprite": "grauschemen", "tint": Color(0.70, 0.76, 0.82),
+		"gold": 42, "xp": 50, "sprite": "grauschemen",
 		"attack_line": "%s brushes %s with icy indifference.",
 		"special": {"name": "Cold Embrace", "kind": "drain"}},
 	"namenlose": {"name": "The Nameless", "hp": 110, "atk": 31, "def": 11, "tier": 3,
-		"gold": 44, "xp": 54, "sprite": "namenlose", "tint": Color(0.68, 0.70, 0.74),
+		"gold": 44, "xp": 54, "sprite": "namenlose",
 		"attack_line": "%s strikes at %s as if no one were there.",
 		"special": {"name": "Erasure", "kind": "drain"}},
 	"boss4": {"name": "The Silence", "hp": 860, "atk": 38, "def": 12, "gold": 0, "xp": 400, "tier": 3,
 		"sprite": "boss4", "boss": true, "theme": "void", "song": "boss4",
-		"tint": Color(0.96, 0.94, 1.0),  # neutral: das dunkle Spinnentier bleibt dunkel, Augen leuchten
 		"attack_line": "%s tears the void open beneath %s.",
 		"entrance_line": "Every sound dies. A tall gray figure simply stands there — looking straight through you.",
 		"intro": [
@@ -257,7 +254,7 @@ func reset_party() -> void:
 	inventory = {"Potion": 3, "Ether": 1, "Revive": 1}
 	party = [
 		{
-			"id": "serena", "name": "Helen", "class": "Swordfighter",
+			"id": "serena", "name": "Helen",
 			"level": 1, "xp": 0,
 			"hp": 60, "max_hp": 60, "mp": 10, "max_mp": 10,
 			"atk": 14, "mag": 4, "def": 6,
@@ -282,7 +279,7 @@ func reset_party() -> void:
 				"desc": "Blades of light tear all foes apart. (1x per battle)"},
 		},
 		{
-			"id": "milo", "name": "Janosch", "class": "Mage",
+			"id": "milo", "name": "Janosch",
 			"level": 1, "xp": 0,
 			"hp": 42, "max_hp": 42, "mp": 24, "max_mp": 24,
 			"atk": 6, "mag": 16, "def": 4,
@@ -298,22 +295,22 @@ func reset_party() -> void:
 					"desc": "Burning meteors rain on all foes."},
 			],
 			"summons": [
-				{"id": "ifrit", "name": "Ifrit", "attack": "Hellfire",
-					"cost": 16, "unlock_level": 1, "power": 34,
+				{"id": "ifrit", "name": "Ifrit",
+					"cost": 16, "power": 34,
 					"unlock_bosses": 1, "once": true,
 					"desc": "Fire demon — Hellfire on all enemies. (1x per battle)"},
-				{"id": "leviathan", "name": "Leviathan", "attack": "Deluge",
-					"cost": 24, "unlock_level": 1, "power": 38,
+				{"id": "leviathan", "name": "Leviathan",
+					"cost": 24, "power": 38,
 					"unlock_bosses": 2, "once": true,
 					"desc": "Sea serpent — Deluge on all enemies. (1x per battle)"},
-				{"id": "bahamut", "name": "Bahamut", "attack": "Megaflare",
-					"cost": 32, "unlock_level": 1, "power": 52,
+				{"id": "bahamut", "name": "Bahamut",
+					"cost": 32, "power": 52,
 					"unlock_bosses": 3, "once": true,
 					"desc": "Dragon king — Megaflare shatters all enemies. (1x per battle)"},
 			],
 		},
 		{
-			"id": "rax", "name": "Finni", "class": "Battle Robot",
+			"id": "rax", "name": "Finni",
 			"level": 1, "xp": 0,
 			"hp": 72, "max_hp": 72, "mp": 16, "max_mp": 16,
 			"atk": 12, "mag": 12, "def": 10,
@@ -414,12 +411,7 @@ func award_xp(amount: int) -> Array:
 			m["def"] += g["def"]
 			m["hp"] = m["max_hp"]
 			m["mp"] = m["max_mp"]
-			var up := {"name": m["name"], "level": m["level"]}
-			# Schaltet diese Stufe eine Beschwörung frei? (nur Milo hat "summons")
-			for sm in m.get("summons", []):
-				if sm["unlock_level"] == m["level"]:
-					up["unlock"] = sm["name"]
-			ups.append(up)
+			ups.append({"name": m["name"], "level": m["level"]})
 	return ups
 
 ## ---------- Fähigkeiten-Siegel ----------
@@ -437,6 +429,13 @@ func bosses_defeated_count() -> int:
 	if boss3_defeated: c += 1
 	return c
 
+func skill_unlocked(ab: Dictionary) -> bool:
+	return debug_mode or bosses_defeated_count() >= ab.get("unlock_bosses", 0)
+
+## Kurzer Hinweis, warum eine Fähigkeit noch gesperrt ist.
+func skill_lock_hint(ab: Dictionary) -> String:
+	return "sealed until the %s boss victory" % ["", "first", "second", "third"][ab["unlock_bosses"]]
+
 ## ---------- Gegner-Skalierung ----------
 ## Am Anfang sind ALLE Dungeon-Gegner gleich stark: die von Haus aus höheren
 ## Grundwerte der späteren Dungeons werden über ihre Stufe (`tier`) wieder auf
@@ -448,22 +447,6 @@ const _DUNGEON_GROWTH := 0.75  # Zuwachs je bereits erledigtem Dungeon
 func enemy_multiplier(tier: int) -> float:
 	var growth := 1.0 + _DUNGEON_GROWTH * float(bosses_defeated_count())
 	return growth / _TIER_BASE[clampi(tier, 0, 3)]
-
-func skill_unlocked(member: Dictionary, ab: Dictionary) -> bool:
-	if debug_mode:
-		return true
-	if member.get("level", 1) < ab.get("unlock_level", 0):
-		return false
-	return bosses_defeated_count() >= ab.get("unlock_bosses", 0)
-
-const _BOSS_ORDINAL := ["", "first", "second", "third"]
-
-## Kurzer Hinweis, warum eine Fähigkeit noch gesperrt ist.
-func skill_lock_hint(member: Dictionary, ab: Dictionary) -> String:
-	var need: int = ab.get("unlock_bosses", 0)
-	if bosses_defeated_count() < need:
-		return "sealed until the %s boss victory" % _BOSS_ORDINAL[clampi(need, 1, 3)]
-	return "from level %d" % ab.get("unlock_level", 0)
 
 func add_item(item_name: String, count := 1) -> void:
 	inventory[item_name] = inventory.get(item_name, 0) + count

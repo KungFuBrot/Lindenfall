@@ -11,13 +11,13 @@ signal _choice_made
 const BAR_W := 170
 
 # Kampf-Aufstellung (Zickzack in der Tiefe): Serena vordere Reihe oben,
-# Milo hintere Reihe Mitte (weiter rechts + kleiner → Tiefe), Rax vordere
-# Reihe unten. pos = Mittelpunkt. Milo weit genug rechts und Rax weit genug
-# links, dass Milos Vortreten (_stance, -56 px) niemanden überlappt.
+# Milo hintere Reihe Mitte, Rax vordere Reihe unten; jeweils der Mittelpunkt.
+# Milo steht weit genug rechts und Rax weit genug links, dass Milos Vortreten
+# niemanden überlappt.
 const BATTLE_FORMATION := {
-	"serena": {"pos": Vector2(692, 178), "scale": 4.9},
-	"milo": {"pos": Vector2(842, 236), "scale": 4.8},
-	"rax": {"pos": Vector2(662, 306), "scale": 4.6},
+	"serena": Vector2(692, 178),
+	"milo": Vector2(842, 236),
+	"rax": Vector2(662, 306),
 }
 
 var enemy_ids: Array = []

@@ -4,10 +4,7 @@ extends RefCounted
 ## selbst gebackenen Blättern in assets/figures (Werkzeug: tools/figures).
 ## Spalten sind Einzelbilder; nur "stand" und "walk" haben drei Zeilen
 ## (seitlich, von vorn, von hinten). Alle Figuren blicken nach rechts, der
-## Kampf spiegelt die Helden. Maße und Bildzahlen stehen in FigureSheets.gd.
-
-## Ein Blattpixel ist im Kampf ein Bildschirmpixel, bei allen Figuren gleich.
-const BATTLE_SCALE := 1.0
+## Kampf spiegelt die Helden. Ein Blattpixel ist immer ein Bildschirmpixel. Maße und Bildzahlen stehen in FigureSheets.gd.
 
 const DIR := "res://assets/figures/"
 const ROWS := {"side": 0, "down": 1, "up": 2}

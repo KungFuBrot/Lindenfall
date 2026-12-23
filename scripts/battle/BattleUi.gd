@@ -308,7 +308,6 @@ func _ally_entries() -> Array:
 		names.append("For " + hh["data"]["name"])
 	return names
 
-
 func _menu(entries: Array, h: Dictionary, dim_indices: Array = []) -> int:
 	# Balancing-Bot: die Antwort steht schon in der Warteschlange.
 	if auto_mode != "":

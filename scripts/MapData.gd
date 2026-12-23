@@ -12,7 +12,6 @@ const WALKABLE := ["g", "p", "b", "f", "i", "y", "n", "T", "C", "F", "H", "V", "
 const MAPS := {
 	"town": {
 		"name": "Lindenhain",
-		"music": "town",
 		"encounters": false,
 		"ground": "grass",
 		"rows": [
@@ -68,7 +67,6 @@ const MAPS := {
 	},
 	"world": {
 		"name": "World Map",
-		"music": "world",
 		"encounters": false,
 		"ground": "grass",
 		"rows": [
@@ -105,7 +103,6 @@ const MAPS := {
 	},
 	"dungeon": {
 		"name": "The Smokeworks",
-		"music": "dungeon",
 		"encounters": true,
 		"ground": "floor",
 		"rows": [
@@ -131,7 +128,6 @@ const MAPS := {
 	},
 	"dungeon2": {
 		"name": "The Corporate Spire",
-		"music": "dungeon2",
 		"encounters": true,
 		"ground": "ice",
 		"rows": [
@@ -157,7 +153,6 @@ const MAPS := {
 	},
 	"dungeon3": {
 		"name": "The Hate Fortress",
-		"music": "dungeon3",
 		"encounters": true,
 		"ground": "hfloor",
 		"rows": [
@@ -183,7 +178,6 @@ const MAPS := {
 	},
 	"dungeon4": {
 		"name": "The Void",
-		"music": "dungeon4",
 		"encounters": true,
 		"ground": "void",
 		"rows": [

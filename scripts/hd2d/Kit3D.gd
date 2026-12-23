@@ -431,7 +431,6 @@ static func _shaft_texture() -> Texture2D:
 		_shaft_tex = ImageTexture.create_from_image(img)
 	return _shaft_tex
 
-
 ## Sammelt Bauteile je Material und macht daraus EIN Netz mit wenigen
 ## Zeichenaufrufen. Die Texturlage folgt den Weltmaßen (Kit3D.SPAN), Steine
 ## bleiben also überall gleich groß.

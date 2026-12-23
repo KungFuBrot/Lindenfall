@@ -222,7 +222,7 @@ func _toxic_bubbles(at: Vector3) -> void:
 func _spawn_npcs() -> void:
 	for npc in map["npcs"]:
 		var s := Figure3D.create(world, world.pitch)
-		s.show_frame(SpriteFactory.character(npc["id"], "down", 0))
+		s.show_frame(Figures.field(npc["id"], false, 0, "down"))
 		s.position = world.spot(npc["pos"])
 		npc_nodes[npc["pos"]] = npc
 		npc_sprites.append({"s": s, "id": npc["id"], "pos": npc["pos"], "next": randf_range(2.0, 6.0), "look": "", "until": 0.0})
@@ -235,7 +235,7 @@ func _spawn_npcs() -> void:
 		var boss_id: String = cfg["id"]
 		var glow: Color = cfg["glow"]
 		var bs := Figure3D.create(world, world.pitch, 2.0)
-		bs.show_frame(SpriteFactory.enemy(boss_id))
+		bs.show_frame(Figures.picture(boss_id, "idle", 0))
 		bs.position = world.spot(boss_tile)
 		bs.param("breathe", 1.0)
 		# Glühen unter dem Boss macht schon von Weitem klar: Gefahr!
@@ -243,14 +243,14 @@ func _spawn_npcs() -> void:
 		_breathe(ring, Vector3.ONE, Vector3(1.3, 1.3, 1.0), 0.9)
 		Kit3D.pulse(Kit3D.lamp(world, bs.position + Vector3(0, 1.2, 1.2), glow, 5.0, 1.8), 1.8)
 		Kit3D.motes(world, bs.position + Vector3(0, 0.8, 0), Vector3(1.2, 0.7, 0.6), Color(glow, 0.9), 16, 0.07, Vector3(0, 0.30, 0))
-		# Der thronende Boss atmet/wabert durch seine 4 Animationsframes.
+		# Der thronende Boss atmet durch die Bilder seines Leerlaufs.
 		var af := {"i": 0}
 		var atimer := Timer.new()
 		atimer.wait_time = 0.18
 		atimer.autostart = true
 		atimer.timeout.connect(func():
-			af["i"] = (af["i"] + 1) % SpriteFactory.ENEMY_FRAMES
-			bs.show_frame(SpriteFactory.enemy_frame(boss_id, af["i"])))
+			af["i"] = (af["i"] + 1) % Figures.frames(boss_id, "idle")
+			bs.show_frame(Figures.picture(boss_id, "idle", af["i"])))
 		add_child(atimer)
 		npc_nodes[boss_tile] = {"boss": true, "battle_id": boss_id,
 			"name": GameState.ENEMIES[boss_id]["name"], "pos": boss_tile}
@@ -327,7 +327,7 @@ func _update_sprites() -> void:
 
 func _show_walker(f: Figure3D, id: String, d: Vector2i) -> void:
 	var view := _dir_name(d)
-	f.show_frame(SpriteFactory.field_char(id, moving, anim_frame, view))
+	f.show_frame(Figures.field(id, moving, anim_frame, view))
 	f.flip_h = view == "side" and d.x < 0
 
 func _process(delta: float) -> void:
@@ -598,7 +598,7 @@ func _npc_life(tick: float) -> void:
 		elif n["until"] > 0.0 and n["look"] != "down":
 			dir = "side"
 			flip = n["look"] == "left"
-		s.show_frame(SpriteFactory.character(n["id"], dir, anim_frame))
+		s.show_frame(Figures.field(n["id"], false, anim_frame, dir))
 		s.flip_h = flip
 
 ## Steht die Gruppe länger, schauen sich die Begleiter um, statt starr auf den

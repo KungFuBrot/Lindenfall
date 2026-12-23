@@ -36,7 +36,6 @@ func _boss4_phase(e: Dictionary) -> void:
 	_flash_screen(Color(0.85, 0.88, 0.96, 0.4))
 	_shake_camera(1.8)
 	var tint := Color(0.55, 0.60, 0.72)
-	e["tint"] = tint
 	es.set_meta("tint", tint)
 	var tw := create_tween()
 	tw.tween_property(es, "modulate", Color(1.7, 1.8, 2.0), 0.25)
@@ -104,7 +103,6 @@ func _boss_enrage(e: Dictionary) -> void:
 	var rage_col: Color = st["rage"]
 	# Bleibende Wut-Tönung: abgeschwächte Wutfarbe Richtung Weiß.
 	var tint: Color = rage_col.lerp(Color.WHITE, 0.6)
-	e["tint"] = tint
 	es.set_meta("tint", tint)
 	var tw := create_tween()
 	tw.tween_property(es, "modulate", rage_col, 0.3)

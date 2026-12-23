@@ -357,18 +357,18 @@ func _ability_menu(h: Dictionary) -> bool:
 	var entries := []
 	var dim := []
 	for ab in abilities:
-		if not GameState.skill_unlocked(d, ab):
+		if not GameState.skill_unlocked(ab):
 			dim.append(entries.size())
-			entries.append("%s — %s" % [ab["name"], GameState.skill_lock_hint(d, ab)])
+			entries.append("%s — %s" % [ab["name"], GameState.skill_lock_hint(ab)])
 		elif ab.get("once", false) and _once_used(h, ab):
 			dim.append(entries.size())
 			entries.append("%s — already used" % ab["name"])
 		else:
 			entries.append("%s (%d MP) — %s" % [ab["name"], ab["cost"], ab["desc"]])
 	for sm in summons:
-		if not GameState.skill_unlocked(d, sm):
+		if not GameState.skill_unlocked(sm):
 			dim.append(entries.size())
-			entries.append("◈ %s — %s" % [sm["name"], GameState.skill_lock_hint(d, sm)])
+			entries.append("◈ %s — %s" % [sm["name"], GameState.skill_lock_hint(sm)])
 		elif sm.get("once", false) and _once_used(h, sm):
 			dim.append(entries.size())
 			entries.append("◈ %s — already summoned" % sm["name"])
@@ -385,8 +385,8 @@ func _ability_menu(h: Dictionary) -> bool:
 		return false
 	if pick >= abilities.size() and pick < abilities.size() + summons.size():
 		var sm: Dictionary = summons[pick - abilities.size()]
-		if not GameState.skill_unlocked(d, sm):
-			_say("%s is still %s!" % [sm["name"], GameState.skill_lock_hint(d, sm)])
+		if not GameState.skill_unlocked(sm):
+			_say("%s is still %s!" % [sm["name"], GameState.skill_lock_hint(sm)])
 			AudioManager.play_sfx("error")
 			return false
 		if sm.get("once", false) and _once_used(h, sm):
@@ -419,8 +419,8 @@ func _ability_menu(h: Dictionary) -> bool:
 	if pick >= abilities.size():  # „Zurück"
 		return false
 	var ab: Dictionary = abilities[pick]
-	if not GameState.skill_unlocked(d, ab):
-		_say("%s is still %s!" % [ab["name"], GameState.skill_lock_hint(d, ab)])
+	if not GameState.skill_unlocked(ab):
+		_say("%s is still %s!" % [ab["name"], GameState.skill_lock_hint(ab)])
 		AudioManager.play_sfx("error")
 		return false
 	if ab.get("once", false) and _once_used(h, ab):
@@ -542,10 +542,6 @@ func _victory() -> void:
 					_sparkle(h["sprite"].position, Color(1.0, 0.92, 0.4))
 					_cast_circle(h["sprite"].position + Vector2(0, 40), Color(1.0, 0.9, 0.45))
 			await get_tree().create_timer(1.5).timeout
-			if up.has("unlock"):
-				AudioManager.play_sfx("summon")
-				_say("%s can now summon %s!" % [up["name"], up["unlock"]])
-				await get_tree().create_timer(1.8).timeout
 	# Boss-Siege schalten den Fortschritt frei.
 	if enemy_ids.has("boss4"):
 		GameState.boss4_defeated = true
@@ -698,7 +694,7 @@ func _bot_heal(h: Dictionary, target: int) -> Array:
 		var abilities: Array = d["abilities"]
 		for i in abilities.size():
 			var ab: Dictionary = abilities[i]
-			if ab["target"] == "ally" and GameState.skill_unlocked(d, ab) and d["mp"] >= ab["cost"]:
+			if ab["target"] == "ally" and GameState.skill_unlocked(ab) and d["mp"] >= ab["cost"]:
 				return [1, i, target]
 	var td: Dictionary = heroes[target]["data"]
 	var inv: Dictionary = GameState.inventory
@@ -732,18 +728,18 @@ func _bot_offense(h: Dictionary, keep_reserve: bool) -> Array:
 	var reserve := 0
 	if keep_reserve:
 		for ab: Dictionary in abilities:
-			if ab["target"] == "ally" and GameState.skill_unlocked(d, ab):
+			if ab["target"] == "ally" and GameState.skill_unlocked(ab):
 				reserve = ab["cost"]
 	for i in range(summons.size() - 1, -1, -1):
 		var sm: Dictionary = summons[i]
-		if GameState.skill_unlocked(d, sm) and not _once_used(h, sm) \
+		if GameState.skill_unlocked(sm) and not _once_used(h, sm) \
 				and d["mp"] - sm["cost"] >= reserve:
 			return [1, abilities.size() + i]
 	var best := -1
 	var best_score := 0.0
 	for i in abilities.size():
 		var ab: Dictionary = abilities[i]
-		if ab["target"] == "ally" or not GameState.skill_unlocked(d, ab):
+		if ab["target"] == "ally" or not GameState.skill_unlocked(ab):
 			continue
 		if ab.get("once", false) and _once_used(h, ab):
 			continue

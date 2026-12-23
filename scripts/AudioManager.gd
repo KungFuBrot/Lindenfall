@@ -1,233 +1,30 @@
 extends Node
-## Musik und Geräusche. Geräusche kommen aus Dateien (play_sfx), Musik ebenso;
-## für die Jingles ohne Datei springt ein kleiner Chiptune-Synth ein.
-## Jeder Song hat bis zu 4 Spuren: Lead (Chorus-Square), Harmonie-Pad (Dreieck),
-## Bass (Dreieck) und Schlagzeug (Kick/Snare/HiHat), dazu ein leichtes Echo.
+## Musik und Geräusche aus Dateien. Nur die beiden Jingles nach dem Kampf (Sieg,
+## Niederlage) rechnet ein kleiner Chiptune-Synth: Lead, Harmonie und Bass mit
+## leichtem Echo.
 
 const RATE := 22050
 
 var music_player: AudioStreamPlayer
 var sfx_players: Array = []
 var sfx_next := 0
-var _music_cache := {}
+var _music_cache := {}   # gerechnete Jingles
 var _sfx_cache := {}
 var current_music := ""
 
-# Noten als [MIDI, Schläge], -1 = Pause. "drums": 1 Zeichen pro halbem Schlag
-# (k = Kick, s = Snare, h = HiHat, . = Pause); das Pattern loopt.
-const SONGS := {
-	# „Am Lagerfeuer" — C-Dur, ruhig-heroisch (I-V-vi-IV), fürs Titelbild.
-	"title": {"bpm": 90, "loop": true,
-		"mel": [[67, 1], [72, 1], [74, 0.5], [76, 0.5], [74, 1],
-			[71, 1], [72, 0.5], [74, 0.5], [72, 1], [67, 1],
-			[69, 1], [72, 1], [76, 1], [77, 1],
-			[76, 2], [74, 1], [72, 1],
-			[76, 1], [79, 1], [77, 0.5], [76, 0.5], [74, 1],
-			[74, 1], [71, 0.5], [72, 0.5], [74, 1], [67, 1],
-			[69, 1], [72, 1], [74, 0.5], [72, 0.5], [69, 1],
-			[72, 2], [74, 1], [71, 1]],
-		"harm": [[64, 4], [62, 4], [60, 4], [57, 4],
-			[64, 4], [62, 4], [57, 4], [53, 2], [55, 2]],
-		"bass": [[36, 2], [43, 2], [31, 2], [38, 2], [33, 2], [40, 2], [29, 2], [36, 2],
-			[36, 2], [43, 2], [31, 2], [38, 2], [33, 2], [40, 2], [29, 2], [31, 2]],
-		"drums": "k...h.s."},
-	# „Marktplatz am Morgen" — F-Dur, freundlich schunkelnd (I-vi-IV-V).
-	"town": {"bpm": 104, "loop": true,
-		"mel": [[69, 0.5], [70, 0.5], [72, 1], [69, 1], [65, 1],
-			[67, 0.5], [69, 0.5], [70, 1], [67, 1], [62, 1],
-			[65, 0.5], [67, 0.5], [69, 1], [70, 1], [74, 1],
-			[72, 1.5], [71, 0.5], [72, 1], [-1, 1],
-			[77, 1], [76, 0.5], [74, 0.5], [72, 1], [70, 1],
-			[69, 1], [70, 0.5], [69, 0.5], [67, 1], [65, 1],
-			[67, 1], [69, 0.5], [67, 0.5], [64, 1], [67, 1],
-			[65, 2.5], [-1, 1.5]],
-		"harm": [[53, 4], [50, 4], [46, 4], [48, 4], [53, 4], [50, 4], [55, 2], [48, 2], [53, 4]],
-		"bass": [[41, 1], [48, 1], [41, 1], [45, 1], [38, 1], [45, 1], [38, 1], [36, 1],
-			[34, 1], [41, 1], [34, 1], [36, 1], [36, 1], [43, 1], [40, 1], [36, 1],
-			[41, 1], [48, 1], [41, 1], [45, 1], [38, 1], [45, 1], [38, 1], [41, 1],
-			[43, 2], [36, 2], [41, 2], [41, 2]],
-		"drums": "k.h.s.h."},
-	# „Weite" — D-dorisch, getragen-abenteuerlich, viel Raum.
-	"world": {"bpm": 92, "loop": true,
-		"mel": [[62, 1], [64, 0.5], [65, 0.5], [67, 1.5], [69, 0.5],
-			[67, 1], [65, 0.5], [64, 0.5], [60, 2],
-			[62, 1], [65, 1], [69, 1], [71, 1],
-			[70, 1], [69, 0.5], [67, 0.5], [64, 2],
-			[74, 1.5], [72, 0.5], [69, 1], [67, 1],
-			[69, 1], [70, 0.5], [72, 0.5], [69, 2],
-			[67, 1], [65, 0.5], [64, 0.5], [62, 1], [60, 1],
-			[62, 3], [-1, 1]],
-		"harm": [[50, 4], [48, 4], [50, 4], [46, 2], [48, 2], [50, 4], [53, 4], [55, 4], [50, 4]],
-		"bass": [[38, 2], [45, 2], [36, 2], [43, 2], [38, 2], [45, 2], [34, 2], [36, 2],
-			[38, 2], [45, 2], [41, 2], [48, 2], [43, 2], [50, 2], [38, 2], [38, 2]],
-		"drums": "k...h.s."},
-	# „Schlotwerk" — E-phrygisch, karg und drohend, lange Pausen.
-	"dungeon": {"bpm": 66, "loop": true,
-		"mel": [[-1, 2], [64, 1.5], [65, 0.5], [64, 2], [62, 2],
-			[59, 1.5], [60, 0.5], [59, 2], [-1, 2], [55, 2],
-			[64, 1.5], [67, 0.5], [65, 2], [64, 1], [62, 1], [60, 1], [59, 1],
-			[57, 4], [-1, 4]],
-		"harm": [[40, 8], [41, 8], [40, 8], [38, 8]],
-		"bass": [[28, 8], [29, 8], [28, 8], [26, 8]],
-		"drums": "k.......s......."},
-	# „Konzernturm" — a-Moll, glasig kühle Marmor-Melodie, ohne Schlagzeug.
-	"dungeon2": {"bpm": 76, "loop": true,
-		"mel": [[76, 1], [74, 0.5], [72, 0.5], [71, 1], [69, 1],
-			[71, 1.5], [67, 0.5], [64, 2],
-			[65, 1], [69, 1], [72, 1], [77, 1],
-			[76, 2], [71, 2],
-			[74, 1], [72, 0.5], [71, 0.5], [72, 1], [69, 1],
-			[67, 1], [71, 1], [74, 1], [79, 1],
-			[77, 2], [76, 1], [75, 1],
-			[69, 3], [-1, 1]],
-		"harm": [[57, 4], [52, 4], [53, 4], [52, 4], [57, 4], [55, 4], [53, 2], [52, 2], [57, 4]],
-		"bass": [[33, 4], [40, 4], [41, 4], [40, 4], [33, 4], [43, 4], [41, 2], [40, 2], [33, 4]],
-		"drums": ""},
-	# „Klingentanz" — melodischer Techno in a-Moll (Am-F-C-G): Four-on-the-Floor,
-	# pumpender Oktavbass, perlendes 16tel-Arpeggio, schwebender Lead darüber.
-	"battle": {"bpm": 150, "loop": true,
-		"mel": [[76, 2], [74, 0.5], [72, 0.5], [74, 1],
-			[72, 1.5], [69, 0.5], [72, 1], [74, 1],
-			[76, 1], [79, 1], [77, 0.5], [76, 0.5], [74, 1],
-			[74, 1.5], [71, 0.5], [74, 1], [76, 1],
-			[81, 2], [79, 0.5], [77, 0.5], [76, 1],
-			[77, 1], [76, 0.5], [74, 0.5], [72, 1], [69, 1],
-			[72, 1], [74, 0.5], [76, 0.5], [79, 1], [77, 0.5], [76, 0.5],
-			[74, 2], [71, 1], [72, 0.5], [74, 0.5]],
-		"harm": [[57, 4], [53, 4], [60, 4], [55, 4]],
-		"arp": [[69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[69, 0.25], [72, 0.25], [77, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [77, 0.25], [72, 0.25],
-			[69, 0.25], [72, 0.25], [77, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [77, 0.25], [72, 0.25],
-			[67, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [67, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[67, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [67, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[67, 0.25], [71, 0.25], [74, 0.25], [71, 0.25], [67, 0.25], [71, 0.25], [74, 0.25], [71, 0.25],
-			[67, 0.25], [71, 0.25], [74, 0.25], [71, 0.25], [67, 0.25], [71, 0.25], [74, 0.25], [71, 0.25]],
-		"bass": [[33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5],
-			[29, 0.5], [41, 0.5], [29, 0.5], [41, 0.5], [29, 0.5], [41, 0.5], [29, 0.5], [41, 0.5],
-			[36, 0.5], [48, 0.5], [36, 0.5], [48, 0.5], [36, 0.5], [48, 0.5], [36, 0.5], [48, 0.5],
-			[31, 0.5], [43, 0.5], [31, 0.5], [43, 0.5], [31, 0.5], [43, 0.5], [31, 0.5], [43, 0.5]],
-		"drums": "khBhkhBh"},
-	# „Schlotbaron" — d-phrygisch, stampfendes Riff mit chromatischen Reibungen.
-	"boss": {"bpm": 148, "loop": true,
-		"mel": [[62, 0.5], [62, 0.5], [63, 0.5], [62, 0.5], [65, 1], [62, 0.5], [61, 0.5],
-			[62, 0.5], [62, 0.5], [63, 0.5], [65, 0.5], [68, 1], [67, 0.5], [65, 0.5],
-			[70, 1], [68, 0.5], [67, 0.5], [65, 0.5], [63, 0.5], [62, 1],
-			[63, 1], [62, 0.5], [60, 0.5], [58, 2],
-			[74, 0.5], [-1, 0.5], [74, 0.5], [75, 0.5], [74, 0.5], [72, 0.5], [70, 1],
-			[68, 0.5], [70, 0.5], [72, 0.5], [74, 0.5], [75, 1], [74, 0.5], [72, 0.5],
-			[70, 0.5], [68, 0.5], [67, 0.5], [65, 0.5], [63, 0.5], [65, 0.5], [62, 1],
-			[62, 1], [63, 1], [62, 2]],
-		"harm": [[50, 4], [51, 4], [50, 4], [46, 4], [50, 4], [51, 4], [48, 4], [50, 4]],
-		"arp": [[62, 0.25], [65, 0.25], [69, 0.25], [65, 0.25], [62, 0.25], [65, 0.25], [69, 0.25], [65, 0.25],
-			[62, 0.25], [65, 0.25], [69, 0.25], [65, 0.25], [62, 0.25], [65, 0.25], [69, 0.25], [65, 0.25],
-			[63, 0.25], [67, 0.25], [70, 0.25], [67, 0.25], [63, 0.25], [67, 0.25], [70, 0.25], [67, 0.25],
-			[63, 0.25], [67, 0.25], [70, 0.25], [67, 0.25], [63, 0.25], [67, 0.25], [70, 0.25], [67, 0.25]],
-		"bass": [[26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5],
-			[27, 0.5], [39, 0.5], [27, 0.5], [39, 0.5], [27, 0.5], [39, 0.5], [27, 0.5], [39, 0.5],
-			[26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5],
-			[34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5],
-			[26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5],
-			[27, 0.5], [39, 0.5], [27, 0.5], [39, 0.5], [27, 0.5], [39, 0.5], [27, 0.5], [39, 0.5],
-			[24, 0.5], [36, 0.5], [24, 0.5], [36, 0.5], [24, 0.5], [36, 0.5], [24, 0.5], [36, 0.5],
-			[26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5]],
-		"drums": "kkBhkhBh"},
-	# „Monopolfürst" — e-Moll episch mit hohem Gegenlauf und Leitton-Schluss.
-	"boss2": {"bpm": 152, "loop": true,
-		"mel": [[64, 0.5], [64, 0.5], [67, 0.5], [71, 0.5], [72, 1], [71, 0.5], [67, 0.5],
-			[69, 0.5], [71, 0.5], [72, 0.5], [74, 0.5], [71, 1], [67, 1],
-			[76, 1], [74, 0.5], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [69, 0.5],
-			[71, 1.5], [66, 0.5], [64, 2],
-			[72, 0.5], [74, 0.5], [76, 0.5], [79, 0.5], [78, 1], [76, 0.5], [74, 0.5],
-			[76, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [72, 1], [69, 1],
-			[67, 0.5], [69, 0.5], [71, 0.5], [72, 0.5], [74, 0.5], [76, 0.5], [78, 0.5], [79, 0.5],
-			[76, 2], [75, 1], [71, 1]],
-		"harm": [[52, 4], [48, 4], [50, 4], [47, 4], [52, 4], [48, 4], [50, 2], [51, 2], [52, 4]],
-		"bass": [[28, 0.5], [40, 0.5], [28, 0.5], [40, 0.5], [28, 0.5], [40, 0.5], [28, 0.5], [40, 0.5],
-			[24, 0.5], [36, 0.5], [24, 0.5], [36, 0.5], [24, 0.5], [36, 0.5], [24, 0.5], [36, 0.5],
-			[26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5], [26, 0.5], [38, 0.5],
-			[23, 0.5], [35, 0.5], [23, 0.5], [35, 0.5], [23, 0.5], [35, 0.5], [23, 0.5], [35, 0.5]],
-		"drums": "khBhkhBh"},
-	# „Hassfestung" — E-phrygisch, dumpfer Marsch über bösem Halbton-Drone.
-	"dungeon3": {"bpm": 100, "loop": true,
-		"mel": [[52, 1], [52, 0.5], [52, 0.5], [53, 1], [52, 1],
-			[55, 1], [53, 0.5], [52, 0.5], [53, 2],
-			[52, 1], [52, 0.5], [52, 0.5], [55, 1], [57, 1],
-			[59, 1], [57, 0.5], [55, 0.5], [53, 1], [52, 1],
-			[64, 1], [62, 0.5], [60, 0.5], [62, 1], [59, 1],
-			[60, 1], [59, 0.5], [57, 0.5], [59, 1], [55, 1],
-			[57, 1], [59, 0.5], [60, 0.5], [59, 1], [53, 1],
-			[52, 2], [53, 1], [52, 1]],
-		"harm": [[40, 8], [41, 8]],
-		"bass": [[28, 0.5], [28, 0.5], [35, 0.5], [28, 0.5],
-			[28, 0.5], [33, 0.5], [35, 0.5], [31, 0.5]],
-		"drums": "k.k.s.k."},
-	# „Der Spalter" — A-phrygisch, hetzendes Riff, das sich immer höher schraubt.
-	"boss3": {"bpm": 158, "loop": true,
-		"mel": [[57, 0.5], [57, 0.5], [58, 0.5], [57, 0.5], [60, 1], [58, 0.5], [57, 0.5],
-			[57, 0.5], [58, 0.5], [60, 0.5], [62, 0.5], [65, 1], [64, 0.5], [62, 0.5],
-			[64, 1], [62, 0.5], [60, 0.5], [62, 0.5], [60, 0.5], [58, 1],
-			[58, 1], [57, 0.5], [55, 0.5], [57, 2],
-			[69, 0.5], [-1, 0.5], [69, 0.5], [70, 0.5], [69, 0.5], [67, 0.5], [65, 1],
-			[64, 0.5], [65, 0.5], [67, 0.5], [69, 0.5], [70, 1], [69, 0.5], [67, 0.5],
-			[65, 0.5], [64, 0.5], [62, 0.5], [60, 0.5], [62, 0.5], [64, 0.5], [58, 1],
-			[57, 1], [58, 1], [57, 2]],
-		"harm": [[45, 4], [46, 4], [45, 4], [43, 2], [46, 2]],
-		"arp": [[69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[70, 0.25], [74, 0.25], [77, 0.25], [74, 0.25], [70, 0.25], [74, 0.25], [77, 0.25], [74, 0.25],
-			[70, 0.25], [74, 0.25], [77, 0.25], [74, 0.25], [70, 0.25], [74, 0.25], [77, 0.25], [74, 0.25],
-			[69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25], [69, 0.25], [72, 0.25], [76, 0.25], [72, 0.25],
-			[67, 0.25], [71, 0.25], [74, 0.25], [71, 0.25], [67, 0.25], [71, 0.25], [74, 0.25], [71, 0.25],
-			[70, 0.25], [74, 0.25], [77, 0.25], [74, 0.25], [70, 0.25], [74, 0.25], [77, 0.25], [74, 0.25]],
-		"bass": [[33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5],
-			[34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5],
-			[33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5], [33, 0.5], [45, 0.5],
-			[31, 0.5], [43, 0.5], [31, 0.5], [43, 0.5], [34, 0.5], [46, 0.5], [34, 0.5], [46, 0.5]],
-		"drums": "kkBhkkBh"},
-	# „Die Leere" — sehr langsam, karg, unaufgelöst. Weite Pausen, tiefer Drone:
-	# musikalische Einsamkeit, in der nichts irgendwohin strebt.
-	"dungeon4": {"bpm": 58, "loop": true,
-		"mel": [[-1, 2], [69, 3], [-1, 1], [67, 2], [-1, 2],
-			[64, 3], [-1, 1], [65, 2], [-1, 2],
-			[62, 3], [-1, 1], [60, 2], [-1, 2],
-			[57, 4], [-1, 4]],
-		"harm": [[45, 8], [43, 8], [41, 8], [45, 10]],
-		"bass": [[33, 4], [-1, 4], [31, 4], [-1, 4], [29, 4], [-1, 4], [33, 4], [-1, 2], [33, 2]],
-		"drums": ""},
-	# „Die Stille" — Ganzton-Skala (kein Leitton, keine Auflösung): eine kühle,
-	# gleichgültige Boss-Musik, die weder wütet noch tröstet, nur unaufhaltsam pulst.
-	"boss4": {"bpm": 112, "loop": true,
-		"mel": [[72, 1], [74, 1], [76, 1.5], [78, 0.5], [76, 1], [74, 1],
-			[70, 1], [72, 1], [74, 1.5], [76, 0.5], [74, 1], [72, 1],
-			[68, 1], [70, 1], [72, 1.5], [74, 0.5], [72, 1], [70, 1],
-			[76, 2], [74, 1], [72, 1], [70, 2], [68, 2]],
-		"harm": [[60, 4], [62, 4], [64, 4], [66, 4], [60, 4], [64, 2], [62, 2]],
-		"bass": [[36, 1], [36, 1], [38, 1], [38, 1], [36, 1], [36, 1], [34, 1], [34, 1]],
-		"drums": "k...k...k...k..."},
+# Die Jingles nach dem Kampf: Noten als [MIDI, Schläge], -1 = Pause.
+const JINGLES := {
 	# Sieg-Fanfare — C-Dur, kurzer Aufschwung mit Oktavsprung.
-	"victory": {"bpm": 132, "loop": false,
+	"victory": {"bpm": 132,
 		"mel": [[67, 0.5], [72, 0.5], [76, 0.5], [79, 1.5], [76, 0.5], [79, 2],
 			[-1, 0.5], [77, 0.5], [79, 0.5], [81, 0.5], [84, 2.5]],
 		"harm": [[64, 2], [60, 2], [65, 2], [67, 1], [72, 3]],
-		"bass": [[48, 1], [43, 1], [41, 1], [45, 1], [43, 1], [41, 1], [43, 2], [48, 2]],
-		"drums": ""},
-	# Abspann — C-Dur, ruhig absteigende Seufzer-Linie.
-	"ending": {"bpm": 84, "loop": true,
-		"mel": [[76, 1.5], [77, 0.5], [76, 1], [72, 1],
-			[74, 1.5], [76, 0.5], [74, 1], [71, 1],
-			[72, 1], [74, 0.5], [72, 0.5], [71, 1], [69, 1],
-			[67, 2], [69, 1], [71, 1], [72, 4]],
-		"harm": [[60, 4], [57, 4], [53, 4], [55, 4], [60, 4]],
-		"bass": [[48, 2], [55, 2], [45, 2], [52, 2], [41, 2], [48, 2], [43, 2], [50, 2], [48, 4]],
-		"drums": ""},
+		"bass": [[48, 1], [43, 1], [41, 1], [45, 1], [43, 1], [41, 1], [43, 2], [48, 2]]},
 	# Niederlage — a-Moll, chromatisch sinkend.
-	"defeat": {"bpm": 60, "loop": false,
+	"defeat": {"bpm": 60,
 		"mel": [[69, 2], [68, 2], [67, 2], [65, 2], [64, 3], [-1, 1]],
 		"harm": [[57, 4], [53, 4], [52, 4]],
-		"bass": [[33, 4], [29, 4], [28, 4]],
-		"drums": ""},
+		"bass": [[33, 4], [29, 4], [28, 4]]},
 }
 
 func _ready() -> void:
@@ -244,8 +41,8 @@ func _ready() -> void:
 		sfx_players.append(p)
 
 ## Echte Musikstücke (CC0, Juhani Junkala — siehe assets/music/LICENSE.txt).
-## Wo eine Datei existiert, spielt sie; sonst greift der Chiptune-Synth
-## (z. B. für die kurzen Sieg-/Niederlage-Jingles).
+## Jede Karte und jeder Kampf heißt wie seine Datei; "victory" und "defeat"
+## stehen in JINGLES.
 const MUSIC_DIR := "res://assets/music/"
 
 func play_music(id: String) -> void:
@@ -260,11 +57,11 @@ func play_music(id: String) -> void:
 		music_player.stream = stream
 		music_player.play()
 		return
-	if not SONGS.has(id):
+	if not JINGLES.has(id):
 		return
 	current_music = id
 	if not _music_cache.has(id):
-		_music_cache[id] = _render_song(SONGS[id])
+		_music_cache[id] = _render_song(JINGLES[id])
 	music_player.stream = _music_cache[id]
 	music_player.play()
 
@@ -321,14 +118,8 @@ func _render_song(song: Dictionary) -> AudioStreamWAV:
 	var mix := PackedFloat32Array()
 	mix.resize(total)
 	_render_track(mix, song["mel"], spb, 0.16, "lead")
-	if song.has("harm"):
-		_render_track(mix, song["harm"], spb, 0.10, "pad")
-	# Optionale Arpeggio-Spur: perlende 16tel für treibende Kampf-Tracks.
-	if song.has("arp"):
-		_render_track(mix, song["arp"], spb, 0.085, "square")
+	_render_track(mix, song["harm"], spb, 0.10, "pad")
 	_render_track(mix, song["bass"], spb, 0.28, "bass")
-	if song.get("drums", "") != "":
-		_render_drums(mix, song["drums"], spb, 0.30)
 	# Zwei Echo-Stufen (punktierte Achtel + Viertel) geben Raumtiefe.
 	var d1 := int(0.375 * spb * RATE)
 	var d2 := int(0.75 * spb * RATE)
@@ -345,7 +136,7 @@ func _render_song(song: Dictionary) -> AudioStreamWAV:
 		lp += 0.55 * (mix[i] - lp)
 		var x := lp * 1.25
 		mix[i] = x / (1.0 + absf(x)) * 1.1
-	return _to_wav(mix, song["loop"])
+	return _to_wav(mix)
 
 func _render_track(mix: PackedFloat32Array, notes: Array, spb: float, vol: float, wave: String) -> void:
 	var pos := 0
@@ -390,10 +181,6 @@ func _render_track(mix: PackedFloat32Array, notes: Array, spb: float, vol: float
 							v = sin(TAU * ph) * 0.8 \
 								+ (4.0 * absf(fmod(ph, 1.0) - 0.5) - 1.0) * 0.3 \
 								+ sin(TAU * ph * 0.5) * 0.55
-						"tri":
-							v = 4.0 * absf(fmod(ph, 1.0) - 0.5) - 1.0
-						_:
-							v = 0.7 if fmod(ph, 1.0) < 0.5 else -0.7
 					var env := 1.0
 					if i < attack: env = float(i) / attack
 					elif i > body:
@@ -404,54 +191,7 @@ func _render_track(mix: PackedFloat32Array, notes: Array, spb: float, vol: float
 			if pos >= total:
 				return
 
-## Schlagzeugspur: Pattern loopt, ein Zeichen pro halbem Schlag.
-func _render_drums(mix: PackedFloat32Array, pattern: String, spb: float, vol: float) -> void:
-	var total := mix.size()
-	var step := int(0.5 * spb * RATE)
-	var pos := 0
-	var idx := 0
-	while pos < total:
-		var ch := pattern[idx % pattern.length()]
-		match ch:
-			"k": _drum_hit(mix, pos, 0.11, vol * 1.2, "kick")
-			"s": _drum_hit(mix, pos, 0.09, vol * 0.8, "snare")
-			"h": _drum_hit(mix, pos, 0.03, vol * 0.35, "hat")
-			"B":
-				# Kick + Snare gleichzeitig — der Backbeat im Four-on-the-Floor.
-				_drum_hit(mix, pos, 0.11, vol * 1.1, "kick")
-				_drum_hit(mix, pos, 0.09, vol * 0.75, "snare")
-		pos += step
-		idx += 1
-
-func _drum_hit(mix: PackedFloat32Array, start: int, dur: float, vol: float, kind: String) -> void:
-	var n := int(dur * RATE)
-	var phase := 0.0
-	var last := 0.0
-	for i in n:
-		var idx := start + i
-		if idx >= mix.size():
-			return
-		var t := float(i) / n
-		var v: float
-		match kind:
-			"kick":
-				# Pitch-Sweep + kurzer Klick am Anfang für Attack.
-				phase += lerpf(160.0, 42.0, t) / RATE
-				v = sin(phase * TAU)
-				if i < 30:
-					v += randf_range(-0.5, 0.5)
-			"snare":
-				v = randf_range(-1.0, 1.0) * 0.6 \
-					+ sin(float(i) * 190.0 / RATE * TAU) * 0.35 \
-					+ sin(float(i) * 285.0 / RATE * TAU) * 0.15
-			_:
-				# HiHat: differenziertes Rauschen = Hochpass, klingt metallischer.
-				var wn := randf_range(-1.0, 1.0)
-				v = (wn - last) * 1.4
-				last = wn
-		mix[idx] += v * vol * (1.0 - t) * (1.0 - t)
-
-func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
+func _to_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in samples.size():
@@ -462,7 +202,4 @@ func _to_wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	wav.mix_rate = RATE
 	wav.stereo = false
 	wav.data = bytes
-	if loop:
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_end = samples.size()
 	return wav

@@ -29,7 +29,7 @@ func _step_dust(pos: Vector2) -> void:
 	tw.tween_interval(0.9)
 	tw.tween_callback(p.queue_free)
 
-## Kurzer Sprint mit Lauf-Frames (DTII-run bzw. Rax-Schwebe-Dash) + Geistertrail.
+## Kurzer Sprint mit Laufbildern und Geistertrail.
 ## Der agierende Held zeichnet über seinen Nachbarn (z_index 2) — sonst
 ## verdeckt z. B. Rax den vortretenden Zauberer; zu Hause gilt wieder die
 ## Aufstellungsreihenfolge.
@@ -45,7 +45,7 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 		h["frame"] = (h["frame"] + 1) % Figures.frames(h["data"]["id"], h["anim"])
 		_hero_tex(h, "run", h["frame"]))
 	_ghost_trail(s, dur)
-	# Heimwärts dreht sich die Figur um (nur ohne aufgesetzten Zauberstab).
+	# Heimwärts dreht sich die Figur um.
 	var turned: bool = to.x > s.position.x + 30.0
 	if turned:
 		_face(h, false)
@@ -127,36 +127,6 @@ func _strike_offset(e: Dictionary) -> float:
 	var w := float(Figures.picture(e["id"], "idle", 0).get_width())
 	return w * (0.30 if e.get("is_boss", false) else 0.24) + 44.0
 
-## Leuchtender Energiestrahl von A nach B (additiv, kurzer Auf-/Abblendimpuls).
-func _beam(from: Vector2, to: Vector2, color: Color, width: float, hold: float) -> void:
-	var seg := Node2D.new()
-	seg.position = from
-	seg.rotation = (to - from).angle()
-	add_child(seg)
-	var length := from.distance_to(to)
-	var pts := PackedVector2Array([Vector2(0, -0.5), Vector2(length, -0.5),
-		Vector2(length, 0.5), Vector2(0, 0.5)])
-	var glow := Polygon2D.new()
-	glow.polygon = pts
-	glow.color = Fx.hot(color)
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	glow.material = mat
-	seg.add_child(glow)
-	var core := Polygon2D.new()
-	core.polygon = pts
-	core.color = Fx.hot(Color(1, 1, 1, 0.95), 1.4)
-	core.scale = Vector2(1, 0.4)
-	seg.add_child(core)
-	seg.scale = Vector2(1, 0.1)
-	_spell_light((from + to) * 0.5, color, 220.0, 0.4)
-	var tw := seg.create_tween()
-	tw.tween_property(seg, "scale", Vector2(1, width), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(hold)
-	tw.tween_property(seg, "modulate:a", 0.0, 0.2)
-	tw.tween_callback(seg.queue_free)
-
-## Zielmarker, der über einem Gegner zusammenzieht (Orbital-Anvisierung).
 ## Zielumgrenzung des GEGNER-Feldes (Bounding-Box aller lebenden Gegner + Rand),
 ## nie auf die Heldenseite hinausragend. Von Meteorregen und Orbitallaser genutzt.
 func _enemy_field_rect(alive: Array) -> Dictionary:
@@ -245,8 +215,7 @@ func _attack_banner(text: String, color: Color) -> void:
 	tw.tween_property(banner, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(banner.queue_free)
 
-## Kurzer weißer Glanzblitz an der Waffe (Anticipation vor dem Schlag).
-## Kurzzeitige Pose einer Heldin/eines Helden (Angriff, Zauber, Treffer).
+## Kurzzeitige Pose einer Heldin/eines Helden (Treffer, Deckung, Jubel).
 ## Das Sprite wird sofort umgesetzt; der laufende Idle-Ticker übernimmt die
 ## Pose danach von selbst, bis sie hier wieder auf "idle" zurückfällt.
 func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
@@ -255,17 +224,12 @@ func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
 	h["anim"] = name
 	h["frame"] = 0
 	_body(h, HERO_BODY.get(name, [[0.0, 0.0, 0.12]]))
-	# Schläge, Zauber und Treffer laufen EINMAL sauber von vorn durch. Früher
-	# stieg die Pose mitten im Zyklus ein und der Leerlauf-Ticker zeigte in der
-	# kurzen Zeit nur zwei, drei beliebige Bilder davon.
-	var n: int = mini(Figures.frames(h["data"]["id"], name), int(POSE_ONCE.get(name, 0)))
-	if n > 1:
+	# Der Treffer läuft EINMAL von vorn durch, die anderen Posen taktet der
+	# Leerlauf-Ticker als Schleife.
+	if name == "hit":
 		h["lock"] = name
-		var run := create_tween()
-		# Schläge steigen kurz vor dem Hieb ein: ausgeholt wird schon beim
-		# Anlauf, und der Treffer sitzt im ersten Zehntel der Pose.
-		var first := 2.0 if name.begins_with("attack") else 0.0
-		run.tween_method(_play_once_step.bind(h, name, n), first, float(n - 1),
+		var n := Figures.frames(h["data"]["id"], name)
+		create_tween().tween_method(_play_once_step.bind(h, name, n), 0.0, float(n - 1),
 			minf(dur * 0.9, n * 0.07))
 	else:
 		h["lock"] = ""
@@ -278,9 +242,6 @@ func _pose(h: Dictionary, name: String, dur := 0.30) -> void:
 		h["anim"] = "idle"
 		h["frame"] = 0
 		_hero_tex(h, "idle", 0))
-
-## Posen, die einmal durchlaufen; Wert = höchstens so viele Bilder.
-const POSE_ONCE := {"attack": 99, "hit": 99}
 
 ## Körperhaltung: fährt "bend" (Oberkörper vor/zurück, in Kunstpixeln; positiv
 ## = zum Gegenüber) und "squash" (stauchen > 0, strecken < 0) durch die
@@ -305,17 +266,13 @@ func _body(u: Dictionary, steps: Array) -> void:
 		tw.parallel().tween_property(m, "shader_parameter/squash", st[1] * 0.6, st[2]) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
-## Haltungen zu den Posen: Ausholen, Vorschnellen, Nachfedern.
+## Haltungen zu den Posen von _epose (Gegner) und _pose (Helden).
 const BODY := {
-	"attack": [[-6.0, 0.12, 0.20], [-7.0, 0.14, 0.10], [9.0, -0.08, 0.08], [3.0, 0.05, 0.10], [0.0, 0.0, 0.20]],
 	"roar": [[-4.0, 0.16, 0.25], [2.0, -0.12, 0.14], [4.0, -0.10, 0.12], [1.0, -0.12, 0.12], [4.0, -0.10, 0.35], [0.0, 0.0, 0.25]],
 	"hit": [[-9.0, 0.08, 0.05], [5.0, -0.03, 0.12], [-2.0, 0.02, 0.10], [0.0, 0.0, 0.10]],
 	"taunt": [[-3.0, 0.08, 0.22], [5.0, -0.07, 0.18], [4.0, -0.05, 0.25], [0.0, 0.0, 0.28]],
 }
 const HERO_BODY := {
-	"attack": [[-3.0, 0.04, 0.05], [5.0, -0.04, 0.08], [0.0, 0.0, 0.22]],
-	"attack2": [[-3.0, 0.04, 0.05], [6.0, -0.05, 0.08], [0.0, 0.0, 0.22]],
-	"attack3": [[-4.0, 0.04, 0.06], [6.0, -0.05, 0.10], [0.0, 0.0, 0.22]],
 	"hit": [[-6.0, 0.06, 0.05], [3.0, 0.0, 0.12], [0.0, 0.0, 0.14]],
 	"block": [[2.0, 0.07, 0.12], [1.0, 0.04, 0.16]],
 	"cheer": [[0.0, 0.08, 0.10], [0.0, -0.08, 0.12], [0.0, 0.0, 0.14]],
@@ -352,7 +309,7 @@ func _hero_tex(h: Dictionary, anim: String, frame := 0) -> void:
 	# Wer kaum noch steht, wartet auf einem Knie.
 	if anim == "idle" and h["data"]["hp"] * 4 <= h["data"]["max_hp"]:
 		anim = "weak"
-	var tex := SpriteFactory.hero_battle_frame(h["data"]["id"], frame, anim)
+	var tex := Figures.picture(h["data"]["id"], anim, frame)
 	(h["sprite"] as Sprite2D).texture = tex
 	var r: Variant = h.get("refl")
 	if r != null and is_instance_valid(r):
@@ -389,7 +346,7 @@ func _epose(e: Dictionary, name: String, dur := 0.45) -> void:
 	# Ohne eigenes Blatt für die Drohgebärde baut sich ein Boss brüllend auf.
 	if name == "taunt" and e.get("is_boss", false):
 		name = "roar"
-	var tex := SpriteFactory.enemy_frame(e["id"], 0, name)
+	var tex := Figures.picture(e["id"], name, 0)
 	(e["sprite"] as Sprite2D).texture = tex
 	if is_instance_valid(e.get("refl")):
 		(e["refl"] as Sprite2D).texture = tex
@@ -423,7 +380,7 @@ func _epose_step(f: float, e: Dictionary, name: String, n: int) -> void:
 		return
 	var i: int = clampi(int(round(f)), 0, n - 1)
 	e["frame"] = i
-	var tex := SpriteFactory.enemy_frame(e["id"], i, name)
+	var tex := Figures.picture(e["id"], name, i)
 	(e["sprite"] as Sprite2D).texture = tex
 	if is_instance_valid(e.get("refl")):
 		(e["refl"] as Sprite2D).texture = tex

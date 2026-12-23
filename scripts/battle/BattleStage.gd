@@ -57,19 +57,12 @@ func _build_scene() -> void:
 	for i in GameState.party.size():
 		var data: Dictionary = GameState.party[i]
 		var s := Sprite2D.new()
-		s.texture = SpriteFactory.hero_battle(data["id"])
-		var form: Dictionary = BATTLE_FORMATION.get(data["id"],
-			{"pos": Vector2(700 + (i % 2) * 60, 170 + i * 78), "scale": 4.0})
-		# Einheitlicher Maßstab für alle Kampffiguren: die Leinwand des Rigs
-		# wächst mit der Figur, nicht die Vergrößerung. Dadurch ist ein Pixel
-		# bei Held, Monster und Boss gleich groß.
-		var hscale := Figures.BATTLE_SCALE
-		s.scale = Vector2(hscale, hscale)
+		s.texture = Figures.picture(data["id"], "idle", 0)
 		# Kanonische Größe festhalten: alle Squash-/Pose-Tweens lesen sie von
 		# hier statt von s.scale — sonst friert ein überlappender Tween einen
 		# gestauchten Wert als "Normalgröße" ein und die Figur driftet.
 		s.set_meta("base_scale", s.scale)
-		s.flip_h = true  # DTII-Figuren blicken nach rechts → zum Gegner (links) drehen
+		s.flip_h = true  # die Figuren blicken nach rechts, der Gegner steht links
 		# Figuren-Shader: Trefferblitz, Kantenlicht in der Arenafarbe, Zielumriss.
 		var hm := Fx.unit_material(_rim_color())
 		Fx.set_motion(hm, UNIT_MOTION.get(data["id"], {}))
@@ -78,7 +71,7 @@ func _build_scene() -> void:
 		# Helden stehen fest auf dem Boden — ihr Atmen steckt in den Bildern,
 		# das starre Auf-und-ab-Schweben entfällt.
 		s.set_meta("bob_amp", 0.0)
-		var home: Vector2 = form["pos"]
+		var home: Vector2 = BATTLE_FORMATION[data["id"]]
 		s.position = home + Vector2(340, 0)
 		var foot_h := Figures.foot(s.texture)
 		_attach_shadow(s, 9, 3, foot_h)
@@ -648,7 +641,7 @@ func _start_enemy_ticker(e: Dictionary) -> void:
 			if int(e["tick"]) % 3 != 0:
 				return
 		e["frame"] = (e["frame"] + 1) % Figures.frames(e["id"], anim)
-		var tex := SpriteFactory.enemy_frame(e["id"], e["frame"], anim)
+		var tex := Figures.picture(e["id"], anim, e["frame"])
 		(e["sprite"] as Sprite2D).texture = tex
 		if is_instance_valid(e["refl"]):
 			(e["refl"] as Sprite2D).texture = tex)
@@ -669,13 +662,7 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 	var e_gold: int = int(round(def["gold"] * mul))
 	var e_xp: int = int(round(def.get("xp", 0) * mul))
 	var s := Sprite2D.new()
-	s.texture = SpriteFactory.enemy(def["sprite"])
-	# Der finale Boss „Die Stille" (dunkles Spinnentier) thront breit und
-	# bedrohlich über den anderen — sein Sprite ist zudem breiter angelegt.
-	# Derselbe Maßstab wie bei den Helden: die Größe steckt in der Leinwand
-	# des Rigs (Monster 52x52, Boss 112x128), nicht in der Vergrößerung —
-	# nur so ist ein Pixel bei allen Figuren gleich groß.
-	s.scale = Vector2(Figures.BATTLE_SCALE, Figures.BATTLE_SCALE)
+	s.texture = Figures.picture(def["sprite"], "idle", 0)
 	s.set_meta("base_scale", s.scale)
 	# Der Aufstellungspunkt meint die Bodenlinie: 132 px (Boss) bzw. 70 px
 	# darunter stehen die Füße, gleich wie hoch das Bild der Figur ist.
@@ -708,15 +695,9 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 		_attach_glow_pool(s, foot, _palette()["pool_enemy"])
 		refl = _attach_cast_shadow(s, foot)
 		mist = _attach_menace(s, home, foot)
-	# Themen-Tönung, zusätzlich abgedunkelt und leicht ins Violette
-	# entsättigt — die Monster lauern im Halbdunkel.
-	# Die Themen-Tönung aus ENEMIES entfällt: sie war dafür da, graue
-	# DTII-Fremdsprites einzufärben. Die Rig-Monster bringen ihre Farben
-	# selbst mit; geblieben ist nur das atmosphärische Abdunkeln.
-	# Kaum noch Abdunklung: die Rig-Monster haben eigene, teils dunkle
-	# Farben, und Grundlicht plus Vignette nehmen ohnehin schon viel weg.
-	var dark := Color(1.0, 1.0, 1.0) if is_boss else Color(0.96, 0.94, 0.98)
-	var tint := dark
+	# Grundtönung: normale Monster stehen einen Hauch dunkler. Treffer und Wut
+	# kehren über das Meta "tint" dorthin zurück.
+	var tint := Color.WHITE if is_boss else Color(0.96, 0.94, 0.98)
 	s.modulate = tint
 	s.set_meta("tint", tint)
 	add_child(s)
@@ -724,13 +705,12 @@ func _make_enemy(id: String, home: Vector2) -> Dictionary:
 		"atk": e_atk, "def": e_def, "gold": e_gold, "xp": e_xp,
 		"sprite": s, "home": home, "alive": true, "is_boss": is_boss,
 		"id": def["sprite"], "frame": 0, "acts": 0, "enraged": false, "refl": refl,
-		"tint": tint, "proj": def.get("proj", ""), "mist": mist,
+		"proj": def.get("proj", ""), "mist": mist,
 		"attack_line": def.get("attack_line", ""),
 		"special": def.get("special", {}),
-		# Boss-Mechanik (Stufe 1): ENEMIES-Schlüssel, laufende Aufladung, Runden-
-		# und Signaturzähler, Goldschild (absorbiert Schaden), Mauer (Treffer bis
-		# zum Bruch).
-		"key": id, "charge": "", "rounds": 0, "sig": 0, "shield": 0, "wall": 0}
+		# Boss-Mechanik: ENEMIES-Schlüssel, laufende Aufladung, Signaturzähler,
+		# Goldschild (absorbiert Schaden), Mauer (Treffer bis zum Bruch).
+		"key": id, "charge": "", "sig": 0, "shield": 0, "wall": 0}
 
 ## Die 3D-Bühne folgt jeder Kamerabewegung (Schwenk, Beben, Zoom).
 func _process(_delta: float) -> void:
