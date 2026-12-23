@@ -9,7 +9,7 @@ var touch: TouchControls
 
 # Merker, um nach einem Kampf an dieselbe Stelle zurückzukehren.
 var field_return := {"map": "town", "pos": Vector2i(-1, -1)}
-var last_battle_was_final_boss := false
+var bot := ""   # Prüfläufe: BattleBot, der die Kämpfe spielt (siehe StoryBot)
 var battle_snapshot := {}  # Stand vor dem Kampf — nach einer Niederlage geht es von dort weiter
 
 func _ready() -> void:
@@ -80,10 +80,11 @@ func _process(delta: float) -> void:
 		Kit3D.save_power(get_tree(), Kit3D.thrift + 1)
 	GameState.remember_thrift(Kit3D.thrift)
 
-func goto_map(map_id: String, spawn_id: String, exact_pos := Vector2i(-1, -1)) -> void:
+func goto_map(map_id: String, spawn_id: String, exact_pos := Vector2i(-1, -1), truce := 0) -> void:
 	await _wipe(1, true, 0.3)
 	clear_screen()
 	var field := Field.new()
+	field.truce = truce
 	field.map_id = map_id
 	field.spawn_id = spawn_id
 	field.exact_pos = exact_pos
@@ -99,7 +100,6 @@ const ARENA_THEME := {"dungeon": "toxic", "dungeon2": "gold", "dungeon3": "hate"
 func start_battle(enemy_ids: Array, from_map: String, pos: Vector2i) -> void:
 	field_return = {"map": from_map, "pos": pos}
 	battle_snapshot = GameState.snapshot()
-	last_battle_was_final_boss = enemy_ids.has("boss4")
 	AudioManager.play_sfx("encounter")
 	# Kurzes Aufblitzen als Kampf-Übergang.
 	for i in 2:
@@ -112,6 +112,7 @@ func start_battle(enemy_ids: Array, from_map: String, pos: Vector2i) -> void:
 	var battle := Battle.new()
 	battle.enemy_ids = enemy_ids
 	battle.arena_theme = ARENA_THEME[from_map]
+	battle.auto_mode = bot
 	battle.finished.connect(_on_battle_finished)
 	add_child(battle)
 	current_screen = battle
@@ -125,16 +126,35 @@ func start_battle(enemy_ids: Array, from_map: String, pos: Vector2i) -> void:
 	await _wipe(2, false, 0.45)
 
 func _on_battle_finished(victory: bool) -> void:
-	if victory and last_battle_was_final_boss and GameState.boss4_defeated:
-		_show_ending()
+	var battle := current_screen as Battle
+	var won := victory and not battle.escaped
+	if won and not battle.boss_def.is_empty():
+		await _after_boss(battle.enemy_ids[0])
 		return
+	var chapter: Dictionary = GameState.progress.get(field_return["map"], {})
+	if won and chapter.has("fighting"):
+		(chapter["beaten"] as Array).append(chapter["fighting"])
+	chapter.erase("fighting")
 	if not victory:
 		# Niederlage: mit dem Stand von vor dem Kampf weiter (Items kommen
 		# zurück, alle stehen mit mindestens halben LP/MP wieder auf).
 		GameState.restore(battle_snapshot)
-	goto_map(field_return["map"], "", field_return["pos"])
+	goto_map(field_return["map"], "", field_return["pos"], 0 if won else 3)
 
-## Der Boss ist gefallen — das Spiel endet mit dem Abspann.
+## Nach jedem Boss erzählt eine Rückblende, wer er einmal war. Nach dem zweiten
+## und dritten folgt ein Zwischenspiel im Dorf, nach dem letzten das Ende.
+func _after_boss(id: String) -> void:
+	if id == "boss4":
+		await play_scene(Tale.naming)
+		_show_ending()
+		return
+	await play_scene(Tale.memory.bind(id))
+	match GameState.bosses_defeated_count():
+		2: await play_scene(Tale.fading)
+		3: await play_scene(Tale.confession)
+	goto_map("world", "from_" + id.replace("boss", "dungeon"))
+
+## Das Spiel endet mit dem Abspann.
 func _show_ending() -> void:
 	await _fade(1.0, 0.6)
 	clear_screen()
@@ -162,21 +182,22 @@ func show_title() -> void:
 
 func _on_title_start() -> void:
 	GameState.reset_all()
-	show_intro()
-
-## Erzähl-Auftakt: der Anfang der Geschichte, danach beginnt das Spiel.
-func show_intro() -> void:
-	await _fade(1.0, 0.3)
-	clear_screen()
-	var intro := Intro.new()
-	intro.done.connect(_on_intro_done)
-	add_child(intro)
-	current_screen = intro
-	await _settle()
-	await _fade(0.0, 0.6)
-
-func _on_intro_done() -> void:
+	await play_scene(Tale.intro)
 	goto_map("town", "start")
+
+## Zwischenszene in Spielgrafik (siehe Cinema, Tale); kehrt mit schwarzem Schirm
+## zurück, wenn sie vorbei ist oder übersprungen wurde.
+func play_scene(story: Callable) -> void:
+	await _fade(1.0, 0.4)
+	clear_screen()
+	var scene := Cinema.new()
+	scene.story = story
+	add_child(scene)
+	current_screen = scene
+	fade_rect.modulate.a = 0.0   # die Szene beginnt hinter ihrem eigenen Vorhang
+	await scene.done
+	_slow = 0
+	await _fade(1.0, 0.35)
 
 func clear_screen() -> void:
 	if is_instance_valid(current_screen):

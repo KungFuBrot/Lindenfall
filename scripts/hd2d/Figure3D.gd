@@ -47,6 +47,23 @@ func _fit() -> void:
 	if _quad.center_offset != place:
 		_quad.center_offset = place
 
+## Geisterhaftes Leuchten; Alpha 0 schaltet es ab.
+func ghost(color: Color) -> void:
+	_mat.set_shader_parameter("ghost", color)
+
+## Färbt die Figur (Schattenriss, Erinnerung).
+func tint(color: Color) -> void:
+	_mat.set_shader_parameter("tint", color)
+
+## 1 = ganz da, 0 = fort; dazwischen löst sich die Figur in ein Raster auf.
+func fade(amount: float) -> void:
+	_mat.set_shader_parameter("fade", amount)
+	visible = amount > 0.01
+
+func fade_to(amount: float, secs: float) -> void:
+	visible = true
+	create_tween().tween_method(fade, float(_mat.get_shader_parameter("fade") if _mat.get_shader_parameter("fade") != null else 1.0), amount, secs)
+
 func _set_flip(v: bool) -> void:
 	if v == flip_h:
 		return

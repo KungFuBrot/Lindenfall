@@ -9,6 +9,7 @@ var boss_defeated := false   # Schlotbaron (Schlotwerk)
 var boss2_defeated := false  # Monopolfürst (Konzernturm)
 var boss3_defeated := false  # Der Spalter (Hassfestung) — alle drei öffnen Die Leere
 var boss4_defeated := false  # Die Stille (Die Leere) — beendet das Spiel
+var progress := {}           # Stand je Kapitel (Chapter): Ventile, besiegte Gegner, Truhen
 
 const ITEMS := {
 	"Potion": {"price": 20, "desc": "Restores 30 HP.", "hp": 30, "mp": 0},
@@ -80,11 +81,11 @@ const ENEMIES := {
 		"sprite": "boss", "boss": true, "theme": "toxic", "song": "boss",
 		"entrance_line": "The sludge churns — something enormous heaves itself out of the settling tank!",
 		"intro": [
-			["Smokestack Baron", "Who dares interrupt my production?! Do you know what one minute of downtime COSTS?"],
-			["Helen", "And do you know what your poison costs? The river. The fish. A child who isn't allowed to swim anymore."],
-			["Smokestack Baron", "Touching. It's called PROGRESS — and progress demands sacrifices!"],
-			["Helen", "Agreed. Then let's start with you."],
-		],
+			["Smokestack Baron", "Who is letting the cold in?! Do you know what happens when this fire goes out?"],
+			["Helen", "The river would live. The fish would. Children could swim again."],
+			["Smokestack Baron", "A child would FREEZE! Never again! This fire never sleeps!"],
+			["Helen", "Then it's time someone told you that it's morning."],
+],
 		"aoe_name": "Toxic Flood", "ultimate_name": "Black Sky",
 		"ultimate2_name": "Core Meltdown"},
 	# --- Konzernturm: die Kapitalisten ---
@@ -104,11 +105,11 @@ const ENEMIES := {
 		"sprite": "boss2", "boss": true, "theme": "gold", "song": "boss2",
 		"entrance_line": "Gold dust trickles from the chandeliers — the executive floor descends in person!",
 		"intro": [
-			["Monopoly Prince", "Visitors! Do you have an appointment? That costs extra. So does breathing in here, by the way."],
+			["Monopoly Prince", "Every breath in this house is entered in the books. You already owe me for nine hundred and four."],
 			["Finni", "Calculation complete: you own 97 percent of this valley and 0 percent of its decency."],
-			["Monopoly Prince", "Ownership IS decency, tin can! Even your defeat goes on my books as profit."],
-			["Finni", "Objection. This entry is now being cancelled."],
-		],
+			["Monopoly Prince", "What is mine cannot be lost! Do you understand? NOTHING gets lost in here!"],
+			["Finni", "Objection. You did."],
+],
 		"aoe_name": "Coin Hail", "ultimate_name": "Hostile Takeover",
 		"ultimate2_name": "Market Crash"},
 	# --- Hassfestung: die Rassisten und Nationalisten ---
@@ -132,11 +133,11 @@ const ENEMIES := {
 		"sprite": "boss3", "boss": true, "theme": "hate", "song": "boss3",
 		"entrance_line": "The embers thicken into a shadow — it is taking shape!",
 		"intro": [
-			["The Divider", "You?! YOU don't belong here! NOBODY belongs to ANYBODY!"],
+			["The Divider", "No one gets in! No one gets out! Behind a wall, nobody goes missing!"],
 			["Janosch", "Strange. From far away you looked like a wall. Up close, you're just a lonely man, shouting."],
 			["The Divider", "I divided them ALL! Village against village! Brother against brother!"],
-			["Janosch", "And yet today three strangers stand before you, side by side. It didn't work."],
-		],
+			["Janosch", "And yet three strangers stand before you, side by side. It didn't work."],
+],
 		"aoe_name": "Hate Tirade", "ultimate_name": "Wall of Hate",
 		"ultimate2_name": "Fault Line"},
 	# --- Die Leere: keine Emotionen, Einsamkeit, Gleichgültigkeit ---
@@ -158,45 +159,17 @@ const ENEMIES := {
 		"entrance_line": "Every sound dies. A tall gray figure simply stands there — looking straight through you.",
 		"intro": [
 			["The Silence", "..."],
-			["Helen", "Say something! Rage! Hate! ANYTHING!"],
-			["The Silence", "Why. The Baron bellowed. The Prince counted. The Divider screamed. Now they are quiet. As everything soon will be."],
-			["Helen", "We are here because this valley matters to us. And that is louder than you will ever be."],
-		],
+			["Helen", "Give them back. All the names."],
+			["The Silence", "They asked me to take them. Every one of them, once, in the dark: let me forget. I am only being kind."],
+			["Helen", "That isn't kindness. That's just quiet."],
+],
 		"aoe_name": "Gray Veil", "ultimate_name": "The Great Forgetting",
 		"ultimate2_name": "Oblivion"},
 }
 
-# Zufalls-Begegnungen pro Dungeon (Gruppen von Gegner-IDs).
-const ENCOUNTERS := {
-	"dungeon": [
-		["schlammschleim", "schlammschleim"],
-		["qualmgeist", "qualmgeist", "schlammschleim"],
-		["muellgnom"],
-		["muellgnom", "qualmgeist"],
-		["schlammschleim", "qualmgeist"],
-	],
-	"dungeon2": [
-		["gierschlund"],
-		["gierschlund", "paragraphengeist"],
-		["zinshund", "zinshund"],
-		["paragraphengeist", "zinshund"],
-		["gierschlund", "zinshund", "paragraphengeist"],
-	],
-	"dungeon3": [
-		["hetzer"],
-		["hetzer", "wutgeist"],
-		["schlaeger", "wutgeist"],
-		["hassprediger", "hetzer"],
-		["schlaeger", "hassprediger", "wutgeist"],
-	],
-	"dungeon4": [
-		["grauschemen", "grauschemen"],
-		["hohlgaenger", "grauschemen"],
-		["namenlose"],
-		["namenlose", "hohlgaenger"],
-		["hohlgaenger", "grauschemen", "namenlose"],
-	],
-}
+## Beute gewöhnlicher Kämpfe, malgenommen: je Kapitel stehen nur zwei bis drei
+## Gegnergruppen auf der Karte, die Stufen für den Boss sollen trotzdem reichen.
+const FOE_BOUNTY := 1.6
 
 ## Nutzer-Einstellungen (überleben Neustarts via user://settings.cfg).
 var touch_pad := true  # Bildschirm-Tasten (D-Pad) anzeigen — Standard: an
@@ -243,6 +216,7 @@ func reset_all() -> void:
 	boss2_defeated = false
 	boss3_defeated = false
 	boss4_defeated = false
+	progress = {}
 	reset_party()
 
 ## Portal-Sperre: einfache Boss-Flags werden direkt gelesen; der Sonderfall
@@ -377,13 +351,12 @@ const LEVEL_GROWTH := {
 	"rax": {"max_hp": 9, "max_mp": 3, "atk": 2, "mag": 2, "def": 3},
 }
 
-# Verteilt EP an alle lebenden Mitglieder. Rückgabe: Liste der Aufstiege
-# [{name, level}] für die Kampf-Meldung. Ein Aufstieg heilt voll.
+# Verteilt EP an alle, auch an Gefallene: bei so wenigen Kämpfen fiele sonst
+# jemand dauerhaft zurück. Rückgabe: Liste der Aufstiege [{name, level}] für die
+# Kampf-Meldung. Ein Aufstieg heilt voll und stellt Gefallene wieder auf.
 func award_xp(amount: int) -> Array:
 	var ups := []
 	for m in party:
-		if m["hp"] <= 0:
-			continue
 		m["xp"] = m["xp"] + amount
 		while m["xp"] >= xp_to_next(m["level"]):
 			m["xp"] -= xp_to_next(m["level"])
@@ -426,6 +399,11 @@ func enemy_multiplier(tier: int) -> float:
 	var growth := 1.0 + _DUNGEON_GROWTH * float(bosses_defeated_count())
 	return growth / _TIER_BASE[clampi(tier, 0, 3)]
 
+## Rast an einer Schreinlaterne: alle stehen wieder mit vollen Werten da.
+func rest() -> void:
+	for m: Dictionary in party:
+		_grow(m, {})
+
 func add_item(item_name: String, count := 1) -> void:
 	inventory[item_name] = inventory.get(item_name, 0) + count
 
@@ -442,10 +420,6 @@ func party_alive() -> bool:
 		if member["hp"] > 0:
 			return true
 	return false
-
-func random_encounter(map_id: String) -> Array:
-	var groups: Array = ENCOUNTERS[map_id]
-	return groups[randi() % groups.size()]
 
 ## ---------- Kampf-Schnappschuss ----------
 ## Vor jedem Kampf wird der Stand gemerkt. Nach einer Niederlage geht es von

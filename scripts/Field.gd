@@ -1,7 +1,7 @@
 class_name Field
 extends Node2D
 ## Erkundungsmodus: baut die Karte aus MapData, steuert Heldin + Begleiter,
-## NPC-Dialoge, Shop und Zufallskämpfe (nur wo die Karte es erlaubt).
+## Gespräche und Shop. Was ein Kapitel besonders macht, steht in Chapter.
 ## Die Welt selbst (Gelände, Häuser, Mauern, Licht, Kamera) baut Land3D,
 ## die Figuren sind Figure3D; dieser Knoten trägt nur Regeln und Oberfläche.
 
@@ -36,8 +36,15 @@ var legs: Array = []     # [Figur, von, nach] für den laufenden Schritt
 var walk_phase := 0.0    # Stand der Gehbewegung
 var clock := 0.0         # Zeit seit dem Betreten, taktet das Atmen
 var boss_figure: Figure3D
+var boss_things: Array = []  # Figur, Schein und Licht des Bosses
+var boss_node := {}
 var idle_time := 0.0     # wie lange die Gruppe schon steht
-var steps_since_battle := 0
+var chapter: Chapter         # Regeln des Kapitels, null in Dorf und Überwelt
+var truce := 0               # so viele Schritte lang greift niemand an (nach einem Kampf)
+var ids := ["serena", "milo", "rax"]   # wer vorn geht, wer folgt
+var split := false           # die Gefährten sind getrennt, nur der erste läuft
+var apart_facing := {}       # Blickrichtung der Wartenden
+var lantern: OmniLight3D
 var state := "move"  # move | dialogue | shop | locked (Übergang läuft)
 
 var player: Figure3D
@@ -53,9 +60,12 @@ var npc_sprites: Array = []  # [{s, id, pos}] — damit sich Dorfbewohner zur Gr
 # UI
 var ui: CanvasLayer
 var dialog: DialogBand
-var dialog_who := ["", ""]   # Name und Brustbild der sprechenden Figur
-var dialog_lines: Array = []
-var dialog_after_shop := false
+var dialog_lines: Array = []   # je Zeile [Name, Text]
+var dialog_then := Callable()  # was nach dem letzten Satz geschieht
+var ask_words: Array = []      # laufende Frage: Antworten und ihre Zeilen
+var ask_labels: Array[Label] = []
+var ask_index := 0
+var toast: Label
 var shop_panel: PanelContainer
 var shop_labels: Array = []
 var shop_gold: Label
@@ -76,6 +86,11 @@ func _ready() -> void:
 	_add_exit_markers()
 	_add_ambience()
 	_add_plague_signs()
+	chapter = Chapter.create(map_id)
+	if chapter != null:
+		add_child(chapter)
+		chapter.begin(self)
+	_refresh_hud()
 
 func _tile_noise(x: int, y: int) -> float:
 	return fposmod(sin(float(x) * 12.9898 + float(y) * 78.233) * 43758.5453, 1.0)
@@ -116,7 +131,7 @@ func _add_ambience() -> void:
 			Cards.mist(world, Vector3(mid.x, 0.35, mid.z + 1.0), 26.0, Color(0.50, 0.22, 0.18, 0.10), 5, 2.2)
 	# Die Laterne der Gruppe hebt sie überall aus dem Dunkel.
 	var c: Color = Color(1.0, 0.80, 0.54) if world.outdoor() else Dungeon3D.LOOKS[map_id]["lantern"]
-	Kit3D.lamp(player, Vector3(0, 1.7, 0.9), c, 5.2, 1.1 if world.outdoor() else 1.5)
+	lantern = Kit3D.lamp(player, Vector3(0, 1.7, 0.9), c, 5.2, 1.1 if world.outdoor() else 1.5)
 
 ## ---------- Plagen-Spuren (Story-Schicht) ----------
 ## Sichtbare Zeichen der drei Plagen in Dorf und Überwelt: vergiftetes Wasser,
@@ -228,7 +243,9 @@ func _toxic_bubbles(at: Vector3) -> void:
 ## ---------- Figuren ----------
 
 func _spawn_npcs() -> void:
-	for npc in map["npcs"]:
+	for npc: Dictionary in map["npcs"]:
+		if npc.has("after") and not GameState.get(npc["after"]):
+			continue   # kommt erst, wenn seine Plage gefallen ist
 		var s := Figure3D.create(world, world.pitch)
 		s.show_frame(Figures.field(npc["id"], false, 0, "down"))
 		s.position = world.spot(npc["pos"])
@@ -248,11 +265,14 @@ func _spawn_npcs() -> void:
 		# Glühen unter dem Boss macht schon von Weitem klar: Gefahr!
 		var ring := world.decal(Fx.light_texture(), bs.position, Vector2(3.4, 2.6), Color(glow, 0.55), true)
 		_breathe(ring, Vector3.ONE, Vector3(1.3, 1.3, 1.0), 0.9)
-		Kit3D.pulse(Kit3D.lamp(world, bs.position + Vector3(0, 1.2, 1.2), glow, 5.0, 1.8), 1.8)
-		Kit3D.motes(world, bs.position + Vector3(0, 0.8, 0), Vector3(1.2, 0.7, 0.6), Color(glow, 0.9), 16, 0.07, Vector3(0, 0.30, 0))
+		var light := Kit3D.lamp(world, bs.position + Vector3(0, 1.2, 1.2), glow, 5.0, 1.8)
+		Kit3D.pulse(light, 1.8)
+		var sparks := Kit3D.motes(world, bs.position + Vector3(0, 0.8, 0), Vector3(1.2, 0.7, 0.6), Color(glow, 0.9), 16, 0.07, Vector3(0, 0.30, 0))
 		boss_figure = bs
-		npc_nodes[boss_tile] = {"boss": true, "battle_id": boss_id,
+		boss_things = [bs, ring, light, sparks]
+		boss_node = {"boss": true, "battle_id": boss_id,
 			"name": GameState.ENEMIES[boss_id]["name"], "pos": boss_tile}
+		npc_nodes[boss_tile] = boss_node
 
 func _spawn_party() -> void:
 	player_tile = exact_pos if exact_pos.x >= 0 else map["spawns"][spawn_id]
@@ -314,7 +334,12 @@ func _dir_name(d: Vector2i) -> String:
 func _update_sprites() -> void:
 	# Blickrichtung: nach oben/unten gibt es eigene Ansichten (Rücken bzw.
 	# Gesicht), seitwärts wird die Seitenansicht gespiegelt.
-	_show_walker(player, "serena", facing)
+	_show_walker(player, ids[0], facing)
+	if split:
+		# Wer wartet, steht still und schaut dorthin, wo er zuletzt hinsah.
+		for r: Array in [[follower, ids[1]], [follower2, ids[2]]]:
+			_show_still(r[0], r[1], apart_facing.get(r[1], Vector2i(0, 1)))
+		return
 	# Das Gefolge schaut beim Gehen in seine Laufrichtung, im Stand zum Vordermann.
 	var fd := heading if moving else player_tile - follower_tile
 	if fd == Vector2i.ZERO:
@@ -322,12 +347,17 @@ func _update_sprites() -> void:
 	var fd2 := heading2 if moving else follower_tile - follower2_tile
 	if fd2 == Vector2i.ZERO:
 		fd2 = fd
-	_show_walker(follower, "milo", _glance(1, fd))
-	_show_walker(follower2, "rax", _glance(2, fd2))
+	_show_walker(follower, ids[1], _glance(1, fd))
+	_show_walker(follower2, ids[2], _glance(2, fd2))
 
 func _show_walker(f: Figure3D, id: String, d: Vector2i) -> void:
 	var view := _dir_name(d)
 	f.show_frame(Figures.field(id, moving, walk_phase if moving else clock * STAND_PACE, view))
+	f.flip_h = view == "side" and d.x < 0
+
+func _show_still(f: Figure3D, id: String, d: Vector2i) -> void:
+	var view := _dir_name(d)
+	f.show_frame(Figures.field(id, false, clock * STAND_PACE, view))
 	f.flip_h = view == "side" and d.x < 0
 
 func _process(delta: float) -> void:
@@ -375,6 +405,11 @@ func _walk(delta: float) -> void:
 		stride = 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
+	if state == "ask":
+		if event.is_action_pressed("move_up"): _ask_point(ask_index - 1)
+		elif event.is_action_pressed("move_down"): _ask_point(ask_index + 1)
+		elif event.is_action_pressed("confirm"): _ask_done()
+		return
 	if event.is_action_pressed("confirm"):
 		match state:
 			"move": _try_interact()
@@ -382,6 +417,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			"shop": _shop_buy()
 	elif event.is_action_pressed("cancel") and state == "shop":
 		_close_shop()
+	elif event.is_action_pressed("cancel") and chapter != null:
+		chapter.cancel()
 	elif state == "shop":
 		if event.is_action_pressed("move_up"): _shop_move(-1)
 		elif event.is_action_pressed("move_down"): _shop_move(1)
@@ -401,7 +438,17 @@ func _try_step(dir: Vector2i) -> void:
 	if not MapData.is_walkable(map, target):
 		_update_sprites()
 		return
+	if chapter != null and chapter.blocks(target):
+		chapter.bump(target)
+		_update_sprites()
+		return
 	moving = true
+	if split:
+		legs = [[player, player.position, _place(target, 0)]]
+		AudioManager.play_sfx("step")
+		_step_dust(player.position)
+		player_tile = target
+		return
 	legs = [[player, player.position, _place(target, 0)], [follower, follower.position, _place(player_tile, 1)],
 		[follower2, follower2.position, _place(follower_tile, 2)]]
 	AudioManager.play_sfx("step")
@@ -418,24 +465,18 @@ func _after_step() -> void:
 			# Versiegelte Portale (z. B. Frostgrotte) erst nach Freischaltung.
 			if portal.has("locked_until") and not GameState.is_unlocked(portal["locked_until"]):
 				AudioManager.play_sfx("error")
-				dialog_who = [portal.get("locked_name", "Barrier"), ""]
-				dialog_lines = [portal["locked_msg"]]
-				dialog_after_shop = false
-				state = "dialogue"
-				_advance_dialogue()
+				talk([[portal.get("locked_name", "Barrier"), portal["locked_msg"]]])
 				return
 			state = "locked"  # Eingaben sperren während des Wechsels
 			GameState.main.goto_map(portal["to"], portal["spawn"])
 			return
-	if map["encounters"]:
-		steps_since_battle += 1
-		if steps_since_battle > 4 and randf() < 0.12:
-			steps_since_battle = 0
-			state = "locked"
-			GameState.main.start_battle(GameState.random_encounter(map_id), map_id, player_tile)
+	if chapter != null:
+		chapter.stepped(player_tile)
 
 func _try_interact() -> void:
 	var target := player_tile + facing
+	if chapter != null and chapter.use(target):
+		return
 	if not npc_nodes.has(target):
 		return
 	var npc: Dictionary = npc_nodes[target]
@@ -443,11 +484,14 @@ func _try_interact() -> void:
 		state = "locked"
 		GameState.main.start_battle([npc["battle_id"]], map_id, player_tile)
 		return
-	dialog_lines = (npc["lines"] as Array).duplicate()
-	dialog_after_shop = npc.get("shop", false)
-	dialog_who = [npc["name"], npc.get("id", "")]
-	state = "dialogue"
 	AudioManager.play_sfx("menu")
+	talk(Tale.lines(npc["id"]), _open_shop if npc.get("shop", false) else Callable())
+
+## Gespräch aus Zeilen [Name, Text]; danach läuft "then", falls gesetzt.
+func talk(lines: Array, then := Callable()) -> void:
+	dialog_lines = lines.duplicate()
+	dialog_then = then
+	state = "dialogue"
 	_advance_dialogue()
 
 func _advance_dialogue() -> void:
@@ -458,12 +502,141 @@ func _advance_dialogue() -> void:
 		return
 	if dialog_lines.is_empty():
 		dialog.close()
-		if dialog_after_shop:
-			_open_shop()
-		else:
-			state = "move"
+		state = "move"
+		if dialog_then.is_valid():
+			dialog_then.call()
 		return
-	dialog.say(dialog_who[0], dialog_lines.pop_front(), dialog_who[1])
+	var line: Array = dialog_lines.pop_front()
+	dialog.say(line[0], line[1], DialogBand.NAMES.get(line[0], ""))
+
+## Frage mit zwei oder mehr Antworten; "then" bekommt den gewählten Text.
+func ask(question: String, answers: Array, then: Callable) -> void:
+	state = "ask"
+	ask_words = [answers, then]
+	ask_labels = [Fx.headline(question, 24, Color(0.80, 0.88, 1.0), 170, 8)]
+	for i in answers.size():
+		ask_labels.append(Fx.headline(answers[i], 28, Color.WHITE, 226 + i * 46, 8))
+	for l in ask_labels:
+		ui.add_child(l)
+	_ask_point(0)
+
+func _ask_point(k: int) -> void:
+	ask_index = posmod(k, ask_labels.size() - 1)
+	for i in ask_labels.size() - 1:
+		ask_labels[i + 1].add_theme_color_override("font_color", Color(1.0, 0.88, 0.5) if i == ask_index else Color(0.62, 0.66, 0.80))
+	AudioManager.play_sfx("menu")
+
+func _ask_done() -> void:
+	for l in ask_labels:
+		l.queue_free()
+	ask_labels.clear()
+	state = "locked"
+	(ask_words[1] as Callable).call(ask_words[0][ask_index])
+
+## Kurze Meldung über dem Geschehen.
+func notice(text: String, color := Color.WHITE) -> void:
+	if is_instance_valid(toast):
+		toast.queue_free()
+	toast = Fx.headline(text, 20, color, 398, 7)
+	ui.add_child(toast)
+	var tw := toast.create_tween()
+	tw.tween_property(toast, "modulate:a", 1.0, 0.18).from(0.0)
+	tw.tween_interval(1.4 + text.length() * 0.03)
+	tw.tween_property(toast, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(toast.queue_free)
+
+## Kapitelüberschrift: Pinselzeichen, Name, Ort. Stört das Laufen nicht.
+func announce(info: Dictionary) -> void:
+	var box := Control.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(box)
+	var tint: Color = info["tint"]
+	var sign_ := Tale.brush(box, info["sign"], Vector2(480, 172), 190, Color(tint, 0.55))
+	box.add_child(Fx.headline(info["title"], 34, Color(1.0, 0.96, 0.90), 142, 12))
+	box.add_child(Fx.headline(info["place"], 20, tint, 190, 8))
+	box.modulate.a = 0.0
+	var tw := box.create_tween()
+	tw.tween_interval(0.5)
+	tw.tween_callback(AudioManager.play_sfx.bind("stamp"))
+	tw.tween_property(box, "modulate:a", 1.0, 0.25)
+	tw.parallel().tween_property(sign_, "scale", Vector2.ONE, 0.3).from(Vector2.ONE * 1.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.4)
+	tw.tween_property(box, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(box.queue_free)
+
+## ---------- Aufstellung (für die Kapitel) ----------
+
+## Setzt die Gruppe ohne Schritt auf eine andere Kachel.
+func teleport(t: Vector2i) -> void:
+	moving = false
+	stride = 0.0
+	speed = 0.0
+	player_tile = t
+	var beside := _free_beside(t)
+	follower_tile = beside[0]
+	follower2_tile = beside[1]
+	heading = Vector2i.ZERO
+	heading2 = Vector2i.ZERO
+	player.position = _place(player_tile, 0)
+	follower.position = _place(follower_tile, 1)
+	follower2.position = _place(follower2_tile, 2)
+	_update_sprites()
+	world.follow(player.position, 0.0, Vector3.ZERO, true)
+
+func tile_of(id: String) -> Vector2i:
+	return [player_tile, follower_tile, follower2_tile][ids.find(id)]
+
+## Trennt die Gefährten: jede*r steht auf einer eigenen Kachel.
+func go_separate(tiles: Dictionary, lead := "serena") -> void:
+	moving = false
+	stride = 0.0
+	split = true
+	player_tile = tiles[ids[0]]
+	follower_tile = tiles[ids[1]]
+	follower2_tile = tiles[ids[2]]
+	player.position = _place(player_tile, 0)
+	follower.position = _place(follower_tile, 0)
+	follower2.position = _place(follower2_tile, 0)
+	while ids[0] != lead:
+		next_lead()
+	_update_sprites()
+	world.follow(player.position, 0.0, Vector3.ZERO, true)
+	_refresh_hud()
+
+## Wechselt reihum, wer gerade läuft; Figuren, Kacheln und Laterne ziehen mit.
+func next_lead() -> void:
+	apart_facing[ids[0]] = facing
+	ids = [ids[1], ids[2], ids[0]]
+	var f := player
+	player = follower
+	follower = follower2
+	follower2 = f
+	var t := player_tile
+	player_tile = follower_tile
+	follower_tile = follower2_tile
+	follower2_tile = t
+	facing = apart_facing.get(ids[0], Vector2i(0, 1))
+	lantern.reparent(player, false)
+	_refresh_hud()
+
+## Führt alle wieder zusammen, Helen vorn.
+func go_together(t: Vector2i) -> void:
+	while ids[0] != "serena":
+		next_lead()
+	split = false
+	teleport(t)
+	_refresh_hud()
+
+## Blendet den Boss samt Schein ein oder aus (Die Leere zeigt ihn erst zuletzt).
+func boss_visible(on: bool) -> void:
+	if boss_figure == null:
+		return
+	for n: Node3D in boss_things:
+		n.visible = on
+	if on:
+		npc_nodes[boss_node["pos"]] = boss_node
+	else:
+		npc_nodes.erase(boss_node["pos"])
 
 ## ---------- UI ----------
 
@@ -523,6 +696,9 @@ func _make_panel(rect: Rect2) -> PanelContainer:
 
 func _refresh_hud() -> void:
 	hud.text = "%s   |   Gold: %d" % [map["name"], GameState.gold]
+	var goal := chapter.goal() if chapter != null else Tale.goal()
+	if goal != "":
+		hud.text += "\n" + goal
 
 func _open_shop() -> void:
 	state = "shop"

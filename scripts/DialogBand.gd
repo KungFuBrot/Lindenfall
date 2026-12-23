@@ -6,7 +6,9 @@ extends Control
 
 const FACE_SIZE := Vector2(300, 330)   # Brustbilder liegen halb so groß im Blatt
 const NAMES := {"Helen": "serena", "Janosch": "milo", "Finni": "rax",
-	"Smokestack Baron": "boss", "Monopoly Prince": "boss2", "The Divider": "boss3", "The Silence": "boss4"}
+	"Smokestack Baron": "boss", "Monopoly Prince": "boss2", "The Divider": "boss3", "The Silence": "boss4",
+	"Elder Theobald": "npc_elder", "Pia": "npc_kid", "Greta": "npc_shop", "Mira": "npc_mira",
+	"Konrad": "npc_smith", "Aldric": "npc_trader", "Wendel": "npc_warden"}
 
 var _face: TextureRect
 var _box: PanelContainer

@@ -7,6 +7,7 @@ import { portrait as monster } from './monsters.mjs';
 // Zoom, Bildpunkt der Kopfmitte, Drehung
 const VIEW = {
   serena: [4.1, 80, 74, 0.50], milo: [3.5, 78, 100, 0.46], rax: [2.95, 75, 84, 0.48], npc_elder: [3.3, 75, 76, 0.42], npc_kid: [3.3, 75, 84, 0.36], npc_shop: [3.8, 75, 82, 0.42],
+  npc_mira: [3.4, 75, 84, 0.36], npc_smith: [3.4, 75, 80, 0.42], npc_trader: [3.7, 75, 82, 0.42], npc_warden: [3.4, 75, 84, 0.42],
   boss: [1.4, 75, 92, 0.45], boss2: [1.75, 75, 88, 0.40], boss3: [1.6, 75, 92, 0.34], boss4: [1.85, 75, 92, 0.30],
 };
 const CUT = { serena: 8.4, milo: 7.8, rax: 6.8, boss: 3.5, boss2: 3.9, boss3: 3.6, boss4: 4.3 };   // Augenstreifen

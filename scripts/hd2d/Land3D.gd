@@ -38,10 +38,12 @@ var _hw := 0
 var _hh := 0
 var _splat: Texture2D
 var rng := RandomNumberGenerator.new()
-var staged := false            # Kulisse für Titel und Zwischenszenen (NightScene)
+var staged := false            # Kulisse für Titel und Zwischenszenen (NightScene, Cinema)
+var winter := false            # verschneit und fahl (Rückblenden)
 
-static func create(id: String) -> Land3D:
+static func create(id: String, snow := false) -> Land3D:
 	var v := Land3D.new()
+	v.winter = snow
 	v.name = "Land3D"
 	v.map_id = id
 	v.map = MapData.get_map(id)
@@ -114,7 +116,7 @@ func solid(tex: String, tint := Color.WHITE, rough := -1.0, metal := 0.0) -> Sha
 	var key := "%s_%s_%.2f_%.2f" % [tex, tint.to_html(), rough, metal]
 	if not _solid.has(key):
 		var m := Fx.material(FieldShaders.SOLID, {"tex": Kit3D.tex(tex), "tex_n": Kit3D.tex(tex + "_n"),
-			"tint": tint, "rough": float(Kit3D.ROUGH.get(tex, 0.95)) if rough < 0.0 else rough, "metal": metal})
+			"tint": tint, "rough": float(Kit3D.ROUGH.get(tex, 0.95)) if rough < 0.0 else rough, "metal": metal, "snow": float(winter)})
 		m.set_meta("span", float(Kit3D.SPAN.get(tex, 2.0)))
 		_solid[key] = m
 		_aware.append(m)
@@ -165,13 +167,27 @@ func _build_outdoor() -> void:
 	Kit3D.sun(self, Vector3(-44, -50, 0), Color(0.62, 0.76, 1.0), 1.15, 38.0)
 	_build_terrain()
 	_plant_trees()
-	_plant_grass()
+	if not winter:
+		_plant_grass()
 	if map_id == "world":
 		_river()
 		_landmarks()
 	else:
 		_village()
-	_mystic()
+	if winter:
+		_snowfall()
+		lit.commit(self, false)
+		Kit3D.halos(self, glows)
+	else:
+		_mystic()
+
+## Dichter Schneefall, schräg im Wind.
+func _snowfall() -> void:
+	for far in 2:
+		var p := Kit3D.motes(self, Vector3(w * 0.5, 4.0, h * 0.55 + far * 3.0), Vector3(w * 0.7, 3.2, h * 0.5), Color(0.92, 0.95, 1.0, 0.95),
+			240 if far == 0 else 120, 0.07 if far == 0 else 0.13, Vector3(-0.75, -1.15, 0.1))
+		p.lifetime = 5.0
+		p.spread = 14.0
 
 const PATHY := ["p", "b", "D", "T", "V", "X"]
 const ROCKY := ["m", "F", "C"]
@@ -234,7 +250,7 @@ func _build_terrain() -> void:
 		"splat": _splat, "area": Vector4(-EDGE, -EDGE_N, cw, ch), "noise_tex": FieldShaders.noise(),
 		"grass_tex": Kit3D.tex("grass"), "dirt_tex": Kit3D.tex("dirt"), "rock_tex": Kit3D.tex("rock"),
 		"dirt_n": Kit3D.tex("dirt_n"), "rock_n": Kit3D.tex("rock_n"), "cloud": 0.30,
-		"rock_tint": Color(0.80, 0.80, 0.88), "grass_tint": Color(0.62, 0.74, 0.78), "dirt_tint": Color(0.82, 0.78, 0.84)})
+		"snow": float(winter), "rock_tint": Color(0.80, 0.80, 0.88), "grass_tint": Color(0.62, 0.74, 0.78), "dirt_tint": Color(0.82, 0.78, 0.84)})
 	# In Feldern gebaut: jedes Feld rechnet nur mit den Lampen in seiner Nähe.
 	for j0 in range(0, _hh - 1, CELL * GRID):
 		for i0 in range(0, _hw - 1, CELL * GRID):
@@ -273,7 +289,7 @@ func _ground_cell(i0: int, j0: int, nx: int, nz: int, mat: Material) -> void:
 ## ---------- Pflanzen ----------
 
 func _foliage(tex: String) -> ShaderMaterial:
-	return aware(Fx.material(FieldShaders.FOLIAGE, {"tex": Kit3D.tex(tex)}))
+	return aware(Fx.material(FieldShaders.FOLIAGE, {"tex": Kit3D.tex(tex), "snow": float(winter)}))
 
 ## Eine Blattkarte: Mitte, zwei Halbachsen, Normale nach außen, Tönung.
 func _card(st: SurfaceTool, c: Vector3, u: Vector3, v: Vector3, n: Vector3, shade: float) -> void:

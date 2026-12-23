@@ -23,6 +23,7 @@ const BATTLE_FORMATION := {
 }
 
 var enemy_ids: Array = []
+var escaped := false       # die Gruppe ist geflohen
 var arena_theme := "toxic"  # "toxic" | "gold" | "hate" | "void" — von Main anhand der Karte gesetzt
 
 # Inszenierungs-Farben je Boss-Thema (Banner, Blitze, Wut-Phase, Auren).

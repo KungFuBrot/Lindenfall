@@ -61,8 +61,8 @@ func _build_ui() -> void:
 	shade.size = Vector2(560, 540)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(shade)
-	_build_logo()
-	_label("Three companions. Four plagues. One valley.", 18, Color(0.98, 0.90, 0.84), 196)
+	logo(ui)
+	_label("Four vows. One name no one says.", 18, Color(0.98, 0.90, 0.84), 196)
 	# Startmenü
 	for i in MENU_ITEMS.size():
 		var l := _label(MENU_ITEMS[i], 24, Color.WHITE, 286 + i * 40)
@@ -135,8 +135,9 @@ func _label(text: String, size: int, color: Color, y: float) -> Label:
 	ui.add_child(l)
 	return l
 
-## Schriftzug mit kaltem Schein und einer Runenzeile darunter.
-func _build_logo() -> void:
+## Schriftzug mit kaltem Schein und einer Runenzeile darüber; steht auch am Ende
+## der Eröffnung.
+static func logo(ui: Node) -> void:
 	var glow := TextureRect.new()
 	glow.texture = Fx.light_texture()
 	glow.modulate = Color(0.95, 0.24, 0.20, 0.34)
@@ -151,8 +152,12 @@ func _build_logo() -> void:
 	var x := 64.0
 	for c in "LINDENFALL":
 		var slim: bool = c == "I"
-		var l := _label(c, 88, Color(1.0, 0.96, 0.90), 78)
-		l.position.x = x - (8.0 if slim else 0.0)
+		var l := Label.new()
+		l.text = c
+		l.add_theme_font_size_override("font_size", 88)
+		l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.90))
+		l.position = Vector2(x - (8.0 if slim else 0.0), 78)
+		ui.add_child(l)
 		x += {"I": 30.0, "L": 41.0, "F": 41.0}.get(c, 46.0)
 		l.add_theme_color_override("font_outline_color", Color(0.13, 0.03, 0.10))
 		l.add_theme_constant_override("outline_size", 14)

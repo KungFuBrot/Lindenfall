@@ -26,7 +26,9 @@ func _ready() -> void:
 
 ## Kulisse: das Dorf bei Nacht, abgedunkelt, damit der Text trägt.
 func _build_sky() -> void:
-	add_child(NightScene.create(Vector3(0.0, 4.75, 11.0), Vector3(0.0, 4.45, 10.2), 20.0, [[-1.1, 2.4, false], [0.0, 2.7, false], [1.1, 2.4, true]]))
+	var night := NightScene.create(Vector3(0.0, 4.75, 11.0), Vector3(0.0, 4.45, 10.2), 20.0, [[-1.1, 2.4, false], [0.0, 2.7, false], [1.1, 2.4, true]])
+	add_child(night)
+	Tale.names(night.land, 1.0, 34)
 	var veil := ColorRect.new()
 	veil.color = Color(0.01, 0.015, 0.05, 0.42)
 	veil.size = Vector2(960, 540)
@@ -37,15 +39,16 @@ func _build_text() -> void:
 	add_child(layer)
 	layer.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
 	var entries := [
-		["THE VALLEY BREATHES AGAIN", 40, Color(1.0, 0.85, 0.3), 54],
-		["The Smokestack Baron, the Monopoly Prince and the Divider are history —", 22, Color.WHITE, 122],
-		["and the Silence? It shattered against three voices", 22, Color.WHITE, 152],
-		["that simply refused to stop feeling.", 22, Color.WHITE, 182],
-		["The river glitters again. Pia holds the record: seven skips.", 22, Color.WHITE, 218],
-		["Helen  —  still carries the blade. She never had to draw it again.", 19, Color(0.95, 0.7, 0.7), 262],
-		["Janosch  —  teaches in Lindenhain that questions warm better than fire.", 19, Color(0.7, 0.75, 0.95), 288],
-		["Finni  —  proves it daily: compassion is not a spare part.", 19, Color(0.75, 0.9, 0.85), 314],
-		["Gold earned: %d — donated to the rebuilding of Lindenhain" % GameState.gold, 19, Color(1.0, 0.85, 0.3), 346],
+		["THE NAMES ARE HOME AGAIN", 40, Color(1.0, 0.85, 0.3), 50],
+		["Konrad lights the beacon every night. Aldric fills every lamp to the brim.", 20, Color.WHITE, 118],
+		["Wendel took the gate off its hinges. Just to be sure.", 20, Color.WHITE, 146],
+		["Theobald hangs the names back up, one by one, and reads each of them aloud.", 20, Color.WHITE, 174],
+		["The river glitters. Pia holds the record: seven skips.", 20, Color.WHITE, 202],
+		["Janosch  —  teaches in Lindenhain that questions warm better than fire.", 19, Color(0.7, 0.75, 0.95), 246],
+		["Finni  —  directive one: completed. Now looking for a second one.", 19, Color(0.75, 0.9, 0.85), 274],
+		["Helen  —  hung one charm at the very top, where the linden hears best.", 19, Color(0.95, 0.7, 0.7), 302],
+		["It says Mira.", 24, Color(1.0, 0.92, 0.70), 334],
+		["Gold earned: %d, donated to the rebuilding of Lindenhain" % GameState.gold, 17, Color(1.0, 0.85, 0.3), 378],
 		["— THANK YOU FOR PLAYING —", 26, Color(1.0, 0.85, 0.3), 484],
 	]
 	for i in entries.size():

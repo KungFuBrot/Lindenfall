@@ -7,14 +7,20 @@ extends Node
 var main: Main
 
 static func wanted() -> bool:
-	return BattleShowcase.wanted() or OS.get_environment("AUTOBATTLE") != "" or OS.get_environment("SHOT") != ""
+	return BattleShowcase.wanted() or OS.get_environment("AUTOBATTLE") != "" or OS.get_environment("SHOT") != "" or OS.get_environment("SCENE") != "" or StoryBot.wanted()
 
 func run(root: Main) -> void:
 	main = root
 	if OS.get_environment("AUTOBATTLE") != "":
 		_auto_series()
+	elif StoryBot.wanted():
+		var player := StoryBot.new()
+		add_child(player)
+		player.run(main)
 	elif BattleShowcase.wanted():
 		_film_battle()
+	elif OS.get_environment("SCENE") != "":
+		_film_scene()
 	else:
 		main.show_title()
 		_shot_tour()
@@ -34,6 +40,33 @@ func _film_battle() -> void:
 	var arena := OS.get_environment("FOEMAP")
 	main.start_battle(Array(foes.split(",")) if foes != "" else ["schlammschleim", "qualmgeist", "muellgnom"],
 		arena if arena != "" else "dungeon", Vector2i(4, 10))
+
+## Filmt eine Zwischenszene: env SCENE=intro (Name der Funktion in Tale),
+## SCENEID=boss (für memory), SCENEDIR=Zielordner, SCENESTEP=0.8 (Sekunden je Bild).
+func _film_scene() -> void:
+	var dir := OS.get_environment("SCENEDIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var step := float(OS.get_environment("SCENESTEP")) if OS.get_environment("SCENESTEP") != "" else 0.8
+	var over := [false]
+	var play := func() -> void:
+		var story := Callable(Tale, OS.get_environment("SCENE"))
+		if OS.get_environment("SCENEID") != "":
+			story = story.bind(OS.get_environment("SCENEID"))
+		await main.play_scene(story)
+		over[0] = true
+	play.call()
+	var n := 0
+	var asked := 1
+	while not over[0]:
+		await get_tree().create_timer(step).timeout
+		get_viewport().get_texture().get_image().save_png("%s/%03d.png" % [dir, n])
+		n += 1
+		var scene := main.current_screen as Cinema
+		if scene != null and not scene._choices.is_empty():
+			scene._answered.emit(asked)   # erst falsch, dann der Reihe nach weiter
+			asked += 1
+	print("SCENE %s: %.1f s" % [OS.get_environment("SCENE"), n * step])
+	get_tree().quit()
 
 ## Stationen der Bildtour: Feld [Karte, Startpunkt, Kachel] oder Kampf
 ## [Gegner, Karte, Wartezeit]. "title", "intro", "dialog" und "boss_touch"
@@ -70,8 +103,8 @@ func _shot_tour() -> void:
 	if want.call("title"):
 		_snap("title")
 	if want.call("intro"):
-		main.show_intro()
-		await get_tree().create_timer(2.6).timeout
+		main.play_scene(Tale.intro)
+		await get_tree().create_timer(6.0).timeout
 		_snap("intro")
 	for id: String in TOUR_FIELDS:
 		if want.call(id):

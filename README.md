@@ -32,19 +32,27 @@ Or import `Lindenfall/project.godot` in the editor and press **F5**.
 |---|---|
 | Arrow keys / WASD | Move or select in menus |
 | Z / Enter / Space | Confirm, talk, buy |
-| X / Escape | Cancel, back |
+| X / Escape | Cancel, back, skip scene, switch companion (Hate Fortress) |
 
 On devices without a keyboard an on-screen pad appears.
 
-## Content
+## Story
 
-- **Lindenhain**, the village: Elder Theobald, Pia and the merchant Greta (Potion, Ether,
-  Elixir, Revive).
-- **World map**: connects the village with four dungeons.
-- **Three plagues, in any order:** The Smokeworks (Smokestack Baron),
-  The Corporate Spire (Monopoly Prince), The Hate Fortress (The Divider). Each victory strengthens the party
-  and breaks ability seals; the dungeons still open grow along.
-- **The fourth plague:** The Void (The Silence) opens once the other three are defeated.
+In Lindenhain every name hangs in the old linden tree. Twenty winters ago a child walked out
+into the snow. Tonight the names are falling, and no one remembers why.
+
+Four short chapters, the first three in any order, each with its own idea:
+
+| Chapter | Place | Idea |
+|---|---|---|
+| The Fire That Never Sleeps | The Smokeworks | turn valves to move the sludge |
+| The House That Counts Everything | The Corporate Spire | sneak past the auditors' lights |
+| The Gate That Never Opens | The Hate Fortress | split up and open the way for each other |
+| The Name No One Says | The Void | follow the blossoms, hold on to your friends |
+
+Enemies are visible on the map. Story scenes play in game graphics (Z: next, X: skip).
+Each boss victory strengthens the party and breaks ability seals.
+
 - **Three heroes:** Helen (katana), Janosch (talisman mage, healing, summons),
   Finni (samurai robot, repair, heavy weapons).
 

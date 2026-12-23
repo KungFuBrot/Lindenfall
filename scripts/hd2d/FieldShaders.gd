@@ -21,6 +21,15 @@ bool veil(vec3 w, vec3 eye, vec2 frag) {
 }
 "
 
+## Schneedecke für die Winterszenen (Land3D.winter): alles, was nach oben zeigt,
+## wird weiß.
+const SNOW := "
+uniform float snow = 0.0;
+vec3 snowed(vec3 c, float up, float fray) {
+	return mix(c, vec3(0.34, 0.42, 0.62) * (0.84 + 0.16 * fray), snow * smoothstep(0.30, 0.62, up + fray * 0.22));
+}
+"
+
 const CLOUDS := "
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float cloud = 0.0;
@@ -46,7 +55,7 @@ uniform vec4 dirt_tint : source_color = vec4(1.0);
 uniform vec4 rock_tint : source_color = vec4(1.0);
 varying vec3 wp;
 varying vec3 wn;
-" + CLOUDS + "
+" + CLOUDS + SNOW + "
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = NORMAL;
@@ -76,6 +85,7 @@ void fragment() {
 	col = mix(col, dirt * vec3(0.55, 0.58, 0.40), smoothstep(0.35, 0.75, s.a + fray * 0.6) * 0.8);
 	col *= 1.0 - 0.50 * smoothstep(0.32, 0.62, s.g);                 // nasser Ufersaum
 	col *= 1.0 - 0.30 * smoothstep(0.30, 0.44, s.r + fray * 0.42) * (1.0 - path); // Wegkante
+	col = snowed(col, n.y - path * 0.28, n1 + n2);
 	ALBEDO = col * cloud_shade(wp.xz);
 
 	vec3 dn = texture(dirt_n, wp.xz / 3.0).rgb * 2.0 - 1.0;
@@ -98,11 +108,15 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float rough = 0.95;
 uniform float metal = 0.0;
 varying vec3 wp;
-" + VEIL + "
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying float rise;
+" + VEIL + SNOW + "
+void vertex() {
+	rise = normalize(MODEL_NORMAL_MATRIX * NORMAL).y;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 void fragment() {
 	if (!IN_SHADOW_PASS && veil(wp, CAMERA_POSITION_WORLD, FRAGCOORD.xy)) { discard; }
-	ALBEDO = texture(tex, UV).rgb * tint.rgb * COLOR.rgb;
+	ALBEDO = snowed(texture(tex, UV).rgb * tint.rgb * COLOR.rgb, rise, 0.5);
 	NORMAL_MAP = texture(tex_n, UV).rgb;
 	ROUGHNESS = rough;
 	METALLIC = metal;
@@ -120,7 +134,7 @@ uniform float wind = 1.0;
 uniform float glow = 0.0;   // Leuchtlaub der alten Linde
 varying vec3 wp;
 varying vec3 out_n;
-" + VEIL + "
+" + VEIL + SNOW + "
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float h = max(VERTEX.y, 0.0);
@@ -136,7 +150,7 @@ void fragment() {
 	vec4 t = texture(tex, UV);
 	if (t.a < 0.45) { discard; }
 	if (!IN_SHADOW_PASS && veil(wp, CAMERA_POSITION_WORLD, FRAGCOORD.xy)) { discard; }
-	ALBEDO = t.rgb * COLOR.rgb;
+	ALBEDO = snowed(t.rgb * COLOR.rgb, normalize(out_n).y + 0.16, t.g);
 	NORMAL = normalize((VIEW_MATRIX * vec4(out_n, 0.0)).xyz);
 	BACKLIGHT = t.rgb * COLOR.rgb * 0.55;
 	EMISSION = t.rgb * COLOR.rgb * glow * (0.75 + 0.25 * sin(TIME * 0.9 + wp.x));
@@ -188,12 +202,16 @@ uniform vec4 region = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float flip = 0.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float gain = 1.0;
+uniform vec4 ghost : source_color = vec4(0.0);   // Geist: Farbe und Deckkraft des Leuchtens
+uniform float fade = 1.0;
 void fragment() {
 	vec2 uv = UV;
 	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
 	vec4 t = texture(tex, region.xy + uv * region.zw);
 	if (t.a < 0.5) { discard; }
-	ALBEDO = t.rgb * tint.rgb;
+	if (fade < 1.0 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy * 0.5), vec2(0.06711056, 0.00583715)))) > fade) { discard; }
+	EMISSION = (ghost.rgb * 0.45 + t.rgb * ghost.rgb) * ghost.a;
+	ALBEDO = t.rgb * tint.rgb * (1.0 - ghost.a * 0.7);
 }
 void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * gain * 0.17;

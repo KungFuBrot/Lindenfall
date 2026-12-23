@@ -113,10 +113,11 @@ static func on_screen(tree: SceneTree) -> bool:
 	var pad := tree.get_first_node_in_group("touch_pad") as TouchControls
 	return pad != null and pad.visible and pad._pads_visible
 
-## In Gesprächen weicht alles außer "A" den Porträts.
-func show_cross(on: bool) -> void:
+## In Gesprächen weicht alles außer "A" den Porträts; in Zwischenszenen bleibt
+## "B" zum Überspringen.
+func show_cross(on: bool, keep_back := false) -> void:
 	for b: Button in _cross:
-		b.visible = on
+		b.visible = on or (keep_back and b.text == "B")
 
 func _toggle_pads() -> void:
 	_pads_visible = not _pads_visible

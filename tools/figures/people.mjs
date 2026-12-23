@@ -388,9 +388,69 @@ function greta(b, p) {
   for (const s of [-1, 1]) b.g().cap(M.gold, H([s * 3, 9, -5]), H([s * 12, 15.6, -9]), 0.8).ball(s < 0 ? M.seal : M.gold, H([s * 12, 15.6, -9]), 1.8); b.g().ball(M.cream, H([8.6, 7.6, 3]), 2.4).ball(M.gold, H([9.6, 7.8, 4.6]), 1.1); b.resize(kopf, sk.neck, 0.76); ofuda(b, sk.up([7.2, -3, 4]), [0, 1, 0.1], [0.4, 0, 1], 0.8);
 }
 
+// ---------- Die Vier aus dem Langen Winter ----------
+/** Papierlaterne am Henkel, brennt mit p.lamp (0 = erloschen) */
+function handLamp(b, h, p, r = 3.6) {
+  const l = V.add(h, [sin(p.t * TAU) * 0.7, -8.4, 2.4]); b.g().cap(M.wood, V.add(h, [0, 1, 0]), V.add(l, [0, r + 1.6, 0]), 0.7, 0.6);
+  b.g().ell(M.ember, l, [r, r * 1.25, r]); for (const s of [-1, 1]) b.g().cap(M.black, V.add(l, [0, s * r * 1.2, 0]), V.add(l, [0, s * (r * 1.2 + 1), 0]), r * 0.5); for (const y of [-1.6, 0, 1.6]) b.g().ring(M.leather, V.add(l, [0, y, 0]), [0, 1, 0], r * 1.02, 0.3); b.light(l, '#ff9838', 34, 0.9);
+}
+/** Mira: das Mädchen, das in den Schnee ging. Heller Wintermantel, roter Schal, Laterne */
+function mira(b, p) {
+  p = { ...p, hR: V.add(p.hR ?? REST.hR, [-1, 3, 5]) };
+  const sk = skeleton(p, { leg: 21, torso: 18, ref: 17, sh: 7, head: 12.2, arm: 10.2, hipw: 4, neck: 2, k: 0.86 }), lo = { r0: 3.6, r1: 3, r2: 2.8, size: 0.85 }, H = v => V.add(sk.head, sk.hf(v)), R = 12.2;
+  leg(b, sk, 'R', M.night, M.cream, M.leather, lo); leg(b, sk, 'L', M.night, M.cream, M.leather, lo);
+  b.g().cone(M.cream, sk.up([0, 13, 0]), sk.up([0, -8.5, -p.wind * 0.4]), 5.4, 10.6, { n: 6, amp: 0.09, bands: [[0.84, 0.92, M.night]] }); b.g().ring(M.night, sk.up([0, 6, 0]), sk.tx[1], 6.4, 1.6);
+  const ao = { r0: 3.3, r1: 3.4, r2: 4.4, hand: 2.3 }; arm(b, sk, 'L', M.cream, M.cream, M.skin, ao); arm(b, sk, 'R', M.cream, M.cream, M.skin, ao);
+  // Schal: zweimal um den Hals, ein Ende weht
+  b.g().ring(M.wine, sk.up([0, 17.4, 0.6]), sk.tx[1], 5.6, 2.6, { k: 1 }).chain(M.wine, [sk.up([3, 17, -4]), sk.up([5, 13, -9 - p.wind * 0.5]), sk.up([4 + sin(p.t * TAU) * 1.4, 7, -13 - p.wind])], 2.6, 1.5, { k: 1 });
+  const kopf = b.begin();
+  animeHead(b, M.pale, sk, { iris: ['#1c3c64', '#3c78a8', '#90c8e8'], brow: '#a47838', slant: -0.02, eh: 0.20, ew: 0.20 }); b.g().ell(M.blond, H([0, 1.8, -2.0]), [R * 0.98, R * 0.94, R * 0.92], { ax: sk.ax });
+  spikes(b, M.blond, sk, [[[-0.35, 0.72, 0.5], [-0.40, 0.16, 0.96], 0.27], [[0, 0.76, 0.52], [0.04, 0.20, 1.02], 0.27], [[0.35, 0.72, 0.5], [0.44, 0.16, 0.96], 0.26], [[-0.80, 0.3, 0.25], [-0.86, -0.95, 0.36], 0.27], [[0.80, 0.3, 0.25], [0.86, -0.95, 0.36], 0.27], [[-0.5, 0.2, -0.7], [-0.6, -1.3, -0.8], 0.36], [[0.5, 0.2, -0.7], [0.6, -1.3, -0.8], 0.36], [[0, 0.2, -0.8], [0, -1.4, -0.95], 0.38]], { t: p.t, sway: 1.2 }); b.g().ball(M.wine, H([R * 0.72, 7.4, -3]), 2.6).ball(M.wine, H([R * 0.94, 8.8, -3.4]), 1.7);
+  b.resize(kopf, sk.neck, 0.86); handLamp(b, sk.haR, p, 3.3);
+}
+/** Konrad: der Schmied. Breit, Lederschürze, Stirntuch, Hammer am Gürtel */
+function smith(b, p) {
+  const sk = skeleton(p, { leg: 37, torso: 29, ref: 24, sh: 13, head: 11.8, arm: 16, hipw: 5.4, k: 0.76 }), H = v => V.add(sk.head, sk.hf(v)), R = 11.8, lo = { r0: 5.4, r1: 4.8, r2: 4.6, size: 1.2 };
+  leg(b, sk, 'R', M.dark, M.dark, M.leather, lo); leg(b, sk, 'L', M.dark, M.dark, M.leather, lo);
+  b.g().ell(M.cream, sk.up([0, 14.5, 0]), [11.6, 11.4, 8.4], { ax: sk.tx }).ell(M.cream, sk.up([0, 5, 0]), [9, 6, 7.2], { ax: sk.tx, k: 3 }); b.g().cone(M.leather, sk.up([0, 17, 3.4]), [sk.hip[0], sk.hip[1] - 17, sk.hip[2] + 3.6], 6.4, 8.6, { n: 4, amp: 0.06 }); b.g().ring(M.rope, sk.up([0, 4.4, 0]), sk.tx[1], 8.8, 1.5).cap(M.leather, sk.up([-6, 23, 3]), sk.up([-5, 16, 7.4]), 1.3).cap(M.leather, sk.up([6, 23, 3]), sk.up([5, 16, 7.4]), 1.3);
+  const ao = { r0: 5.0, r1: 4.8, r2: 4.8, hand: 3.5 }; arm(b, sk, 'L', M.cream, M.skin, M.skin, ao); arm(b, sk, 'R', M.cream, M.skin, M.skin, ao); for (const s of ['R', 'L']) { const e = s === 'R' ? sk.elR : sk.elL, h = s === 'R' ? sk.haR : sk.haL; b.g().cap(M.leather, V.mix(e, h, 0.55), V.mix(e, h, 0.85), 4.6, 4.4); }
+  const kopf = b.begin();
+  animeHead(b, M.skin, sk, { iris: ['#2c1810', '#6a3c20', '#a87040'], brow: '#2a0e12', browW: 0.09, slant: 0.12, eye: 0.7 }); b.g().ell(M.auburn, H([0, 1.6, -2.4]), [R * 0.98, R * 0.94, R * 0.90], { ax: sk.ax }).ell(M.auburn, H([0, 8.4, 2.6]), [R * 0.74, R * 0.40, R * 0.66], { ax: sk.ax, k: 1 });
+  b.g().ring(M.wine, H([0, 4.6, 0]), sk.ax[1], R * 0.93, 1.9).chain(M.wine, [H([0, 4.4, -R]), H([2.5, 0, -R - 3]), H([3.4 + sin(p.t * TAU), -5, -R - 4 - p.wind * 0.3])], 1.6, 0.8); spikes(b, M.auburn, sk, [[[-0.3, 0.9, 0.2], [-0.35, 1.18, -0.3], 0.30], [[0.3, 0.9, 0.2], [0.35, 1.18, -0.3], 0.30], [[0, 0.95, -0.2], [0, 1.16, -0.7], 0.32]], { t: p.t, sway: 0.4 });
+  b.g().ell(M.auburn, H([0, -7.6, 5.2]), [6.4, 5.0, 5.0], { ax: sk.ax, k: 2 }).ell(M.auburn, H([-7, -4.4, 3]), [2.6, 4.6, 3.4], { ax: sk.ax, k: 2 }).ell(M.auburn, H([7, -4.4, 3]), [2.6, 4.6, 3.4], { ax: sk.ax, k: 2 });
+  b.resize(kopf, sk.neck, 0.76);
+  const g = sk.up([9.6, 2, -1]); b.g().cap(M.wood, V.add(g, [0, 5, 0]), V.add(g, [1, -12, 1]), 1.2).box(M.steel, V.add(g, [0, 6, 0]), [3.2, 2.7, 5.2], { rd: 0.8 });
+}
+/** Aldric: der Kornhändler. Langer Mantel, Kappe, Rechnungsbuch unter dem Arm */
+function trader(b, p) {
+  p = { ...p, hL: [9, 44, 9] };
+  const sk = skeleton(p, { leg: 40, torso: 26, ref: 23, sh: 9, head: 11.6, arm: 15, k: 0.76 }), H = v => V.add(sk.head, sk.hf(v)), R = 11.6; boot(b.g(), M.leather, sk.anR, p.toeR); boot(b, M.leather, sk.anL, p.toeL);
+  b.g().cone(M.black, sk.up([0, 8, 0]), [sk.hip[0], 3.4, sk.hip[2]], 6.0, 8.6, { n: 6, amp: 0.08 }); b.g().cone(M.violet, sk.up([0, 13, -0.6]), [sk.hip[0], 10, sk.hip[2] - 1.4], 7.0, 10.8, { n: 5, amp: 0.10, bands: [[0.88, 0.95, M.gold]] }).ell(M.violet, sk.up([0, 15, 0]), [8.4, 9.6, 6.4], { ax: sk.tx, k: 3 }); b.g().cap(M.gold, sk.up([-3.8, 22, 3.6]), sk.up([-1.6, 2, 7.4]), 1.2).cap(M.gold, sk.up([3.8, 22, 3.6]), sk.up([1.6, 2, 7.4]), 1.2); b.g().ring(M.cream, sk.up([0, 22, 0]), sk.tx[1], 6, 2.2);
+  for (const s of ['L', 'R']) { const e = s === 'R' ? sk.elR : sk.elL, h = arm(b, sk, s, M.violet, M.violet, M.pale, { r1: 3.6, hand: 2.4 }); b.g().cap(M.violet, V.mix(e, h, 0.3), V.add(V.mix(e, h, 0.75), [0, -5, 0]), 3.6, 4.4, { k: 2 }); }
+  b.g().box(M.wine, V.add(sk.haL, [-1.5, 2, 2.4]), [5.2, 6.8, 1.8], { ax: sk.tx, rd: 0.6 }).box(M.paper, V.add(sk.haL, [-1.2, 2, 2.4]), [5.0, 6.3, 1.3], { ax: sk.tx });
+  const kopf = b.begin();
+  animeHead(b, M.pale, sk, { iris: ['#3c3010', '#8a6c20', '#d0b050'], brow: '#28264a', slant: 0.10, eye: 0.66 }); b.g().ell(M.raven, H([0, 1.6, -2.4]), [R * 0.97, R * 0.94, R * 0.90], { ax: sk.ax }).chain(M.raven, [H([0, -2, -R * 0.9]), H([0, -9, -R]), H([sin(p.t * TAU), -17, -R - 1])], 2.8, 1.2);
+  b.g().cone(M.violet, H([0, 13.6, -1.4]), H([0, 5.6, -1.2]), R * 0.64, R * 0.96, { bands: [[0.72, 0.94, M.gold]] }); spikes(b, M.raven, sk, [[[-0.4, 0.5, 0.7], [-0.62, 0.0, 0.88], 0.20], [[0.4, 0.5, 0.7], [0.62, 0.0, 0.88], 0.20]], { t: p.t, sway: 0.5 }); b.g().cap(M.raven, H([-1.8, -4.4, 10.6]), H([-5.4, -6, 8.8]), 0.8, 0.3).cap(M.raven, H([1.8, -4.4, 10.6]), H([5.4, -6, 8.8]), 0.8, 0.3);
+  b.resize(kopf, sk.neck, 0.76);
+}
+/** Wendel: der Torwächter. Strohhut, Wachmantel, Spieß */
+function warden(b, p) {
+  p = { ...p, hR: [-15, 42, 10], wep: [0, 1, 0] };
+  const sk = skeleton(p, { leg: 41, torso: 27, ref: 23, sh: 10.6, head: 11.4, arm: 15.4, k: 0.76 }), H = v => V.add(sk.head, sk.hf(v)), R = 11.4, lo = { r0: 4.4, r1: 4.2, r2: 4.2, size: 1.05 };
+  leg(b, sk, 'R', M.black, M.night, M.leather, lo); leg(b, sk, 'L', M.black, M.night, M.leather, lo);
+  b.g().cone(M.night, sk.up([0, 12, 0]), [sk.hip[0], sk.hip[1] - 16, sk.hip[2] - 0.6 - p.wind * 0.2], 7, 10.4, { n: 5, amp: 0.10, bands: [[0.86, 0.94, M.wine]] }).ell(M.night, sk.up([0, 15, 0]), [9.6, 10, 7], { ax: sk.tx, k: 3 }); b.g().ell(M.dark, sk.up([0, 14, 2.2]), [7.4, 8, 5.8], { ax: sk.tx }).ring(M.rope, sk.up([0, 5.4, 0]), sk.tx[1], 7.8, 1.6);
+  const ao = { r0: 4.4, r1: 4.2, r2: 4.6, hand: 2.9 }; arm(b, sk, 'L', M.night, M.night, M.skin, ao); arm(b, sk, 'R', M.night, M.night, M.skin, ao);
+  const kopf = b.begin();
+  animeHead(b, M.skin, sk, { iris: ['#1c2c3c', '#40607c', '#88a8c0'], brow: '#4a5078', browW: 0.085, slant: 0.06, eye: 0.7 }); b.g().ell(M.white, H([0, 1.4, -2.4]), [R * 0.96, R * 0.92, R * 0.90], { ax: sk.ax }).ell(M.white, H([0, -8.4, 4.6]), [5, 3.4, 4.2], { ax: sk.ax, k: 2 });
+  b.g().cone(M.rope, H([0, 14.6, -0.6]), H([0, 4.6, -0.2]), 1.4, R * 1.62, { n: 14, amp: 0.02, bands: [[0.93, 1.01, M.leather]] }); for (const s of [-1, 1]) b.g().cap(M.wine, H([s * 8.6, 4, 4]), H([s * 2.4, -10, 7]), 0.6);
+  b.resize(kopf, sk.neck, 0.76);
+  const h = sk.haR; b.g().cap(M.wood, [h[0], 1, h[2]], V.add(h, [0, 48, 0]), 1.3, 1.2).blade(M.steel, V.add(h, [0, 48, 0]), V.add(h, [0, 62, 0]), [0, 0, 1], 2.6, 1.1, { tip: 6 }); b.g().ring(M.wine, V.add(h, [0, 47, 0]), [0, 1, 0], 2.0, 1.2);
+}
+
 const YAW = { side: 0.86, down: 0.16, up: Math.PI + 0.10 }, DIRS = ['side', 'down', 'up'];
 const CAST = { serena: [helen, swordSheets, '#8cc8ff'], milo: [janosch, mageSheets, '#c8a0ff'], rax: [finni, botSheets, '#88f0ff'],
-  npc_elder: [elder, npcSheets(mageSheets), '#8cc0d8'], npc_kid: [kid, npcSheets(botSheets), '#8cb0ff'], npc_shop: [greta, npcSheets(mageSheets), '#a0a8ff'] };
+  npc_elder: [elder, npcSheets(mageSheets), '#8cc0d8'], npc_kid: [kid, npcSheets(botSheets), '#8cb0ff'], npc_shop: [greta, npcSheets(mageSheets), '#a0a8ff'],
+  npc_mira: [mira, npcSheets(botSheets), '#ffd0a0'], npc_smith: [smith, npcSheets(mageSheets), '#ffb080'], npc_trader: [trader, npcSheets(mageSheets), '#ffe0a0'], npc_warden: [warden, npcSheets(mageSheets), '#a0b8ff'] };
 const TRAIL = { serena: ['#41618c', '#a4c6de', '#ffffff'], milo: ['#5a3a94', '#a88ad4', '#ffffff'] };
 
 export const jobs = () => Object.entries(CAST).flatMap(([id, [, all]]) => Object.entries(all).map(([anim, s]) => ({ id, anim, n: s.n, w: s.dirs ? 128 : big(s.c ?? 128), h: s.dirs ? 128 : big(s.c ?? 128), rows: s.dirs ?? 1, loop: !!s.loop })));

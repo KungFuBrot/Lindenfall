@@ -4,6 +4,7 @@ extends Node
 ## leichtem Echo.
 
 const RATE := 22050
+const MUSIC_DB := -9.0
 
 var music_player: AudioStreamPlayer
 var sfx_players: Array = []
@@ -32,7 +33,7 @@ func _ready() -> void:
 	music_player.bus = "Master"
 	# Echte Musikstücke sind kräftiger gemastert als der Synth — etwas leiser
 	# fahren, damit die SFX durchkommen.
-	music_player.volume_db = -9.0
+	music_player.volume_db = MUSIC_DB
 	add_child(music_player)
 	for i in 16:   # eine MG-Garbe samt Einschlägen braucht viele Stimmen zugleich
 		var p := AudioStreamPlayer.new()
@@ -45,9 +46,15 @@ func _ready() -> void:
 ## stehen in JINGLES.
 const MUSIC_DIR := "res://assets/music/"
 
+var _hush: Tween
+
 func play_music(id: String) -> void:
 	if id == current_music:
 		return
+	if _hush != null:
+		_hush.kill()
+		_hush = null
+		music_player.volume_db = MUSIC_DB
 	var path := MUSIC_DIR + id + ".ogg"
 	if ResourceLoader.exists(path):
 		current_music = id
@@ -64,6 +71,13 @@ func play_music(id: String) -> void:
 		_music_cache[id] = _render_song(JINGLES[id])
 	music_player.stream = _music_cache[id]
 	music_player.play()
+
+## Blendet die Musik aus (Zwischenszenen).
+func hush(secs := 1.0) -> void:
+	current_music = ""
+	_hush = create_tween()
+	_hush.tween_property(music_player, "volume_db", -50.0, secs)
+	_hush.tween_callback(music_player.stop)
 
 ## Geräusche, in dieser Reihenfolge gesucht: die eigenen Angriffsklänge
 ## (assets/sfx_own, gebacken von tools/sounds), dann Aufnahmen (CC0, Kenney und

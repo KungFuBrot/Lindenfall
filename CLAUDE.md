@@ -24,11 +24,14 @@ eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
 | Datei | Inhalt |
 |---|---|
 | `scripts/Main.gd` | Root: Szenenwechsel Feld/Kampf/Intro/Ende, Input-Map, Fades |
-| `scripts/dev/` | Prüfwerkzeuge, nur über Umgebungsvariablen: `DevTools` (Bildtour, Bot-Serien), `BattleShowcase` (Angriffsfilme), `BattleBot` (spielt Heldenzüge) |
+| `scripts/dev/` | Prüfwerkzeuge, nur über Umgebungsvariablen: `DevTools` (Bildtour, Szenenfilm, Bot-Serien), `BattleShowcase` (Angriffsfilme), `BattleBot` (spielt Heldenzüge), `StoryBot` (spielt die ganze Geschichte) |
 | `scripts/GameState.gd` | **Daten:** Party, Fähigkeiten, Items, ENEMIES (inkl. Boss-Dialoge), XP/Level |
-| `scripts/MapData.gd` | **Daten:** Karten (ASCII), Portale, NPC-Dialoge |
-| `scripts/Field.gd` | Erkundung: Karte, Bewegung, NPC/Shop, Zufallskämpfe |
-| `scripts/Intro.gd` / `Ending.gd` | Story-Texte Anfang/Abspann |
+| `scripts/MapData.gd` | **Daten:** Karten (ASCII), Portale, sichtbare Gegner, Truhen, Raststellen |
+| `scripts/Field.gd` | Erkundung: Karte, Bewegung, Gespräche, Fragen, Shop, Aufstellung der Gruppe |
+| `scripts/chapters/` | Regeln je Kapitel: `Chapter` (Gegner, Truhen, Rast, Gitter), `Smokeworks`, `Spire`, `Fortress`, `Hollow` |
+| `scripts/story/Tale.gd` | **Geschichte:** alle Zwischenszenen, Dorfgespräche je Fortschritt, Ziele, Kapitelnamen |
+| `scripts/story/Cinema.gd` | Regie für Zwischenszenen: Kulisse, Schauspieler, Kamera, Untertitel, Auswahl |
+| `scripts/Ending.gd` | Abspann |
 | `scripts/Title.gd` | Titelbild, Menü, Einstellungen, Credits |
 | `scripts/DialogBand.gd` | Gesprächsband mit großem Porträt (Feld und Boss-Auftritt) |
 | `scripts/hd2d/` | 3D-Kulissen, siehe unten |
@@ -145,7 +148,7 @@ Danach Editor-Lauf. `play_sfx(id)` sucht dort zuerst, dann in `assets/sfx`.
 | `Dungeon3D` | Innenräume für `Land3D` |
 | `FieldShaders` | Shader der Feldkulisse; `VEIL` macht alles vor der Heldin durchlässig |
 | `Figure3D` | Pixelfigur als aufrechte Karte in der 3D-Welt |
-| `NightScene` | Kulisse für Titel, Vorgeschichte und Abspann |
+| `NightScene` | Kulisse für Titel und Abspann |
 
 Der Kampf bleibt 2D (Positionen in Bildschirmpixeln), nur die Bühne dahinter ist
 3D. Ein Blattpixel ist überall ein Bildschirmpixel; Kameraabstand und Blickwinkel
@@ -164,6 +167,23 @@ Sparstufen `Kit3D.LEVELS` hoch: erst 3D-Auflösung, dann Bildzeilen insgesamt
 (`_limit_canvas`), Schatten, Glühen; die Stufe wird in den Einstellungen gemerkt.
 Unschärfe, Farbstimmung und Randabdunklung laufen in EINEM Durchgang
 (`Fx.finish`); jede weitere bildfüllende Lage kostet im Vollbild 2 bis 6 ms.
+
+### Geschichte und Kapitel
+
+Vor zwanzig Wintern ging Mira, Helens kleine Schwester, in den Schnee. Schmied,
+Händler und Torwächter gaben sich die Schuld; aus ihren Schwüren wurden die drei
+Plagen. Theobald nahm Miras Namen vom Baum, daraus wurde die Stille. Die Spielenden
+sollen das erst nach und nach erfahren (Kopf von `Tale.gd`). Kurz halten: ein
+Kapitel rund fünf Minuten (Wunsch des Nutzers, 2026-12-23).
+
+- Neue Szene: Funktion `static func name(c: Cinema)` in `Tale`, Aufruf über
+  `Main.play_scene`. In ihr nur auf Methoden von `c` warten, dann lässt sie sich
+  jederzeit überspringen. `c.card` verdeckt den Aufbau der nächsten Kulisse.
+- `Land3D.create(id, true)` ist die verschneite Fassung (Rückblenden).
+- Kapitelstand liegt in `GameState.progress[karte]`: nach jedem Kampf wird das
+  Feld neu gebaut, `setup()` muss den gemerkten Stand wiederherstellen.
+- Es gibt keine Zufallskämpfe. Beute gewöhnlicher Kämpfe: `GameState.FOE_BOUNTY`.
+- Nach Änderungen an Karten, Rätseln oder Werten den `StoryBot` laufen lassen.
 
 ### Boss-Mechanik und Schwierigkeit
 
@@ -239,6 +259,15 @@ $env:BOSSSHOT = "$PWD\shots\film"; $env:BOSSKEY = "boss2"; godot --rendering-met
 # Optional: AUTORUNS=30, AUTOBOT=smart|naive, AUTOLEVEL=-1, AUTOLOG=1 (Protokoll),
 # AUTOTUNE="hp=1.6,atk=1.2" (Werte probeweise überschreiben).
 $env:AUTOBATTLE = "all"; godot --headless --path .
+
+# Ganze Geschichte durchspielen (löst alle Rätsel, druckt Zeit und Stufe je
+# Kapitel): quick = Kämpfe sofort gewonnen, smart = echte Kämpfe. PLAYORDER ändert
+# die Reihenfolge oder spielt mit einem Namen nur ein Kapitel, PLAYSKIP=1
+# überspringt die Szenen.
+$env:AUTOPLAY = "quick"; godot --headless --fixed-fps 60 --path . --script tools/fixed_run.gd
+# Zwischenszene als Einzelbilder (intro, memory mit SCENEID=boss..boss3, fading,
+# confession, naming):
+$env:SCENE = "intro"; $env:SCENEDIR = "$PWD\shots\szene"; godot --rendering-method gl_compatibility --fixed-fps 15 --path . --script tools/fixed_run.gd
 
 # Bildtour MIT Fenster (headless kann den Viewport nicht speichern):
 # Titel, Intro, alle Karten, Arenen und Bosse -> shots/now/

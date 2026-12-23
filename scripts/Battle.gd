@@ -70,6 +70,7 @@ func _run_battle() -> void:
 			_ready_pose(h, false)
 			_set_spent(h, true)
 			if fled:
+				escaped = true
 				finished.emit(true)
 				return
 			if _alive_enemies().is_empty():
@@ -332,6 +333,9 @@ func _victory() -> void:
 	for e in enemies:
 		gold += e["gold"]
 		xp += e.get("xp", 0)
+	if boss_def.is_empty():
+		gold = int(gold * GameState.FOE_BOUNTY)
+		xp = int(xp * GameState.FOE_BOUNTY)
 	GameState.gold += gold
 	var level_ups: Array = GameState.award_xp(xp)
 	AudioManager.play_music("victory")
@@ -392,19 +396,14 @@ func _victory() -> void:
 			await _boss_reward(id)
 	finished.emit(true)
 
-## Was nach einem Bosssieg geschieht: Lichtfarbe, Meldung, und was die Gruppe
-## sieht, wenn damit die dritte Plage gefallen ist.
+## Was nach einem Bosssieg geschieht: Lichtfarbe und Meldung.
 const BOSS_REWARD := {
 	"boss": {"glow": Color(0.7, 1.0, 0.5),
-		"line": "The sludge drains away, and for the first time in years the air smells of rain — the Blessing of Clear Water flows through you!",
-		"rift": ["And in the north a gray rift tears open — the Void awaits."]},
+		"line": "The sludge drains away, and for the first time in years the air smells of rain — the Blessing of Clear Water flows through you!"},
 	"boss2": {"glow": Color(1.0, 0.9, 0.4),
-		"line": "The Prince's hoard flows back into the valley — field by field, house by house. The Blessing of Shared Prosperity strengthens you!",
-		"rift": ["And in the north a gray rift tears open — the Void awaits."]},
+		"line": "The Prince's hoard flows back into the valley — field by field, house by house. The Blessing of Shared Prosperity strengthens you!"},
 	"boss3": {"glow": Color(1.0, 0.95, 0.7),
-		"line": "The shadow scatters. Down in the courtyard, neighbors are talking again — the Blessing of United Hearts flows through you!",
-		"rift": ["But the last plague brings no peace — in the north, a gray rift tears open without a sound.",
-			"No bird sings near it anymore. What waits there neither hates nor loves: the Void."]},
+		"line": "The shadow scatters. Down in the courtyard, neighbors are talking again — the Blessing of United Hearts flows through you!"},
 }
 
 func _boss_reward(id: String) -> void:
@@ -419,10 +418,6 @@ func _boss_reward(id: String) -> void:
 	_say(reward["line"])
 	await _wait(2.4)
 	await _announce_unlocked_tier()
-	if GameState.bosses_defeated_count() == 3:
-		for line: String in reward["rift"]:
-			_say(line)
-			await _wait(2.4)
 
 ## Verkündet die gerade freigeschaltete Fähigkeits-Stufe. Die Siegel fallen nach
 ## der ANZAHL der Bosssiege, egal welcher Dungeon zuerst fiel.
