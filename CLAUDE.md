@@ -31,7 +31,7 @@ eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
 | `scripts/Title.gd` | Titelbild, Menü, Einstellungen, Credits |
 | `scripts/DialogBand.gd` | Gesprächsband mit großem Porträt (Feld und Boss-Auftritt) |
 | `scripts/hd2d/` | 3D-Kulissen, siehe unten |
-| `scripts/AudioManager.gd` | Prozeduraler Chiptune-Synth + Junkala-Tracks |
+| `scripts/AudioManager.gd` | Musik (Junkala-Tracks, Synth-Jingles) und Geräusche mit wechselnden Fassungen |
 | `scripts/Fx.gd` | Shader (Figuren, Wasser, Dissolve, Stoßwelle), Oberflächen-Stile |
 | `scripts/TouchControls.gd` | Bildschirm-Pad für Mobile |
 
@@ -69,10 +69,24 @@ Jede Aktion folgt derselben Logik: ansetzen → ausholen → treffen → nachsch
   Bild, `_feet` die Fußlinie: Geschosse und Strahlen immer dort beginnen lassen.
 - Gegnerblätter: attack 0–3 heben, 4–5 ausgeholt, 6 Treffer, 7–8 nachschwingen,
   9–11 zurück; special 0–6 sammeln, 7 entladen, 9–11 zurück.
-- Finnis Waffen haben je `_on`, `_fire`/`_charge`, `_off`.
+- Finnis Waffen haben je `_on`, `_fire`/`_charge`, `_off`. MG und Strahlgewehr
+  gibt es in acht Neigungen (`gun_aim` Bild k, `gun_fire<k>`, `rifle_fire<k>`);
+  `_raise_weapon` wählt die, deren Lauf auf das Ziel zeigt.
+- Normale Angriffe laufen ohne Kamerafahrt (Wunsch des Nutzers, 2026-12-22);
+  `_cam_to` nur bei Spezialattacken.
 - `_cut_in` (Augenband) nur für große Angriffe. Schriftzeichen (`_stamp`) sind
-  Bildschmuck hinter den Figuren, nie Spieltext.
+  Bildschmuck hinter den Figuren, nie Spieltext. Sie sind mit dem Pinsel
+  gemalt (`assets/glyphs`); neue Zeichen erst mit `tools/bake_glyphs.gd` backen.
+- Jede Bewegung hat ihren eigenen Klang (siehe Geräusche), nie „slash" für alles.
 - Im Bot-Lauf (`auto_mode`) entfallen Einblendungen und Impact-Bilder.
+
+### Geräusche (`tools/sounds/` → `assets/sfx_own/`)
+
+`synth.mjs` enthält Bausteine (Rauschen, Filter, schwingende Körper, Saiten,
+Hall), `bake.mjs` die Baupläne: `name: [Lautheit, Anzahl Fassungen, Plan]`.
+`node tools/sounds/bake.mjs katana_cut` backt neu, `--sheet bild.png namen…`
+zeigt Spektrogramme (hören kann Claude nicht: senkrechte Striche = Knackser).
+Danach Editor-Lauf. `play_sfx(id)` sucht dort zuerst, dann in `assets/sfx`.
 
 ### Figuren im Kampf
 
@@ -161,6 +175,10 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
   damit Godot die Bilder importiert. Alles neu dauert rund 15 Minuten; nach
   einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter.
+- Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
+  schmale Augen, gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
+  gezeichnet und mit `Body.resize` verkleinert (`k` in den Maßen); `ref` ist die
+  Rumpfhöhe, für die die Kleidung entworfen ist. Helen führt ein Katana.
 - Kampfbilder werden 1,3-fach gezeichnet (`BATTLE_ZOOM`), Feldbilder einfach.
 - Zugriff im Spiel nur über `Figures.picture / frames / foot / anchor`
   (`anchor(..., "tip")` = Klingen- oder Stabspitze).

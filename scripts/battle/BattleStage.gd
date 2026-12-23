@@ -601,9 +601,7 @@ func _boss_snort(e: Dictionary) -> void:
 	puff.texture = SpriteFactory.particle("smoke_07")
 	puff.emitting = true
 	s.add_child(puff)
-	get_tree().create_timer(1.1).timeout.connect(func():
-		if is_instance_valid(puff):
-			puff.queue_free())
+	puff.create_tween().tween_callback(puff.queue_free).set_delay(1.1)
 	var tw := create_tween()
 	tw.tween_property(s, "rotation", -0.05, 0.1).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(s, "rotation", 0.0, 0.25).set_trans(Tween.TRANS_SINE)

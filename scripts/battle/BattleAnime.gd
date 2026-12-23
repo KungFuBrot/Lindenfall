@@ -148,6 +148,14 @@ func _fade_out(n: CanvasItem, dur := 0.25) -> void:
 	tw.tween_property(n, "modulate:a", 0.0, dur)
 	tw.tween_callback(n.queue_free)
 
+## Wie _fade_out, aber erst nach "delay". Der Tween hängt am Bild selbst und
+## endet mit ihm, falls der Kampf vorher vorbei ist.
+func _fade_later(n: CanvasItem, delay: float, dur: float) -> void:
+	var tw := n.create_tween()
+	tw.tween_interval(delay)
+	tw.tween_property(n, "modulate:a", 0.0, dur)
+	tw.tween_callback(n.queue_free)
+
 ## Impact-Bild: für zwei, drei Bilder nur Silhouetten — schwarz auf Farbe, dann
 ## umgekehrt. Der klassische Anime-Treffer.
 func _impact_frame(color := Color.WHITE, dur := 0.06) -> void:

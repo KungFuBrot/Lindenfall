@@ -72,7 +72,7 @@ Architecture, conventions and check commands are in [CLAUDE.md](CLAUDE.md) (Germ
 
 Full list in the game (title menu → Credits) and in the `LICENSE.txt` files of the asset folders.
 
-- Characters, portraits, 3D scenes, surfaces: made for this game, CC0
+- Characters, portraits, 3D scenes, surfaces, attack sounds: made for this game, CC0
 - Props, particles, skyline: 0x72 (Dungeon Tileset II), Kenney, Luis Zuno (ansimuz), CC0
 - Music: Juhani Junkala (JRPG Music Packs), CC0; sounds: Kenney, artisticdude, CC0
 - Font: DotGothic16 (Fontworks Inc.), SIL OFL 1.1

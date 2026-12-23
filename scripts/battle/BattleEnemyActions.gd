@@ -466,7 +466,7 @@ func _special_drain(e: Dictionary, target: Dictionary) -> void:
 		w.z_index = 6
 		add_child(w)
 		var goal := _core(e) + Vector2(randf_range(-12, 12), randf_range(-16, 16))
-		get_tree().create_timer(i * 0.03).timeout.connect(func(): if is_instance_valid(w): _wisp(w, goal))
+		w.create_tween().tween_callback(_wisp.bind(w, goal)).set_delay(i * 0.03)
 	await _wait(0.45)
 	var dmg := maxi(int(e["atk"] * randf_range(0.85, 1.05)) - target["data"]["def"], 1)
 	_damage_hero(target, dmg)
@@ -691,7 +691,7 @@ func _aoe_coin_hail(e: Dictionary, targets: Array) -> void:
 		var c := _prop("koban", Vector2(randf_range(520, 900), -40 - randf() * 60), 20.0, 6)
 		var to := Vector2(randf_range(590, 900), randf_range(260, _heroes_floor(targets) + 14.0))
 		c.scale = Vector2.ONE * randf_range(0.8, 1.5)
-		get_tree().create_timer(i * 0.035).timeout.connect(func(): if is_instance_valid(c): _hail(c, to))
+		c.create_tween().tween_callback(_hail.bind(c, to)).set_delay(i * 0.035)
 		if i % 3 == 0:
 			var t: Dictionary = targets[(i / 3) % targets.size()]
 			_fox(_core(e) + Vector2(60, -40), (t["sprite"] as Sprite2D).position, 0.45, 0.9)
@@ -1008,7 +1008,7 @@ func _ult_crash(targets: Array) -> void:
 			bar.color = Color(1.0, 0.24, 0.16, 0.34) if b.y > a.y else Color(1.0, 0.82, 0.36, 0.34)
 			bar.z_index = -1
 			add_child(bar)
-			get_tree().create_timer(1.0).timeout.connect(func(): _fade_out(bar, 0.4))
+			_fade_later(bar, 1.0, 0.4)
 		for l in strokes:
 			l.add_point(a)
 		var n := strokes[0].get_point_count() - 1
@@ -1020,7 +1020,7 @@ func _ult_crash(targets: Array) -> void:
 		_spark_fan(b, (b - a).normalized(), Color(1.0, 0.5, 0.3), 14 if not last else 26, 340.0)
 		_shake_camera(0.6)
 	for l in strokes:
-		get_tree().create_timer(0.7).timeout.connect(func(): _fade_out(l, 0.35))
+		_fade_later(l, 0.7, 0.35)
 	await _impact_frame(Color(1.0, 0.7, 0.5), 0.08)
 	_stamp("崩", hc + Vector2(0, -20), Color(1.0, 0.35, 0.22), 220)
 	AudioManager.play_sfx("nuke")
@@ -1163,7 +1163,7 @@ func _ult_forgetting(e: Dictionary, targets: Array) -> void:
 		await _wait(0.16)
 	for i in 5:
 		var m := _face_mask(Vector2(560 + i * 86, 96 + (i % 2) * 46))
-		get_tree().create_timer(1.1).timeout.connect(func(): _fade_out(m, 0.3))
+		_fade_later(m, 1.1, 0.3)
 		AudioManager.play_sfx("ghost")
 		await _wait(0.08)
 	_gather(center, Color(0.8, 0.75, 1.0), 0.7, 44, 460.0)
@@ -1293,12 +1293,9 @@ func _void_ash(dur: float) -> void:
 	ash.z_index = 6
 	ash.emitting = true
 	add_child(ash)
-	get_tree().create_timer(dur).timeout.connect(func():
-		if is_instance_valid(ash):
-			ash.emitting = false)
-	get_tree().create_timer(dur + 2.4).timeout.connect(func():
-		if is_instance_valid(ash):
-			ash.queue_free())
+	var tw := ash.create_tween()
+	tw.tween_callback(ash.set_emitting.bind(false)).set_delay(dur)
+	tw.tween_callback(ash.queue_free).set_delay(2.4)
 
 ## Gezackter Bodenriss-Streifen (Polygonpunkte), Ursprung links bei x=0 —
 ## Grundform für die Riss-Ultimates (Kernschmelze, Verwerfungslinie).
@@ -1470,7 +1467,7 @@ func _boss_signature(e: Dictionary, targets: Array) -> void:
 			var from := _core(e) + Vector2(50, -70)
 			for k in 5:
 				var l := _cut_line(from, ts.position + Vector2(-14 + k * 7, -34 + (k % 2) * 12), Color(1.0, 0.15, 0.22), 3.0, 0.8)
-				get_tree().create_timer(0.7).timeout.connect(func(): _fade_out(l, 0.2))
+				_fade_later(l, 0.7, 0.2)
 			AudioManager.play_sfx("threads")
 			await _wait(0.25)
 			_stamp("黙", ts.position + Vector2(0, -20), Color(1.0, 0.25, 0.32), 100, 0.5)
