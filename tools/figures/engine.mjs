@@ -68,8 +68,12 @@ export class Body {
     const c = V.mul(pts.reduce((s, q) => V.add(s, q), [0, 0, 0]), 1 / pts.length), pl = planes(pts, c); if (!pl.length) return this; let thin = 1e9; for (let i = 3; i < pl.length; i += 4) thin = Math.min(thin, pl[i]);
     return this._p({ t: 'h', m, a: c, c, pl, soft: Math.min(opt.soft ?? 6, thin * 1.5), swell: Math.min((opt.soft ?? 6) * 0.30, thin * 0.55), R: Math.max(...pts.map(q => V.len(V.sub(q, c)))) }, opt);
   }
-  /** Rock/Hut/Mantel: Kegelstumpf a -> b mit Falten (n, amp), nach b hin tiefer */
-  cone(m, a, b, ra, rb, opt = {}) { const n = opt.n ?? 0; return this._p({ t: 'l', m, a, b, ra, rb, n, amp: opt.amp ?? 0, ph: opt.ph ?? 0, pow: opt.pow ?? 1, c: V.mix(a, b, 0.5), R: Math.hypot(V.len(V.sub(b, a)) / 2, Math.max(ra, rb) * (1 + (opt.amp ?? 0))) }, opt); }
+  /** Rock/Hut/Mantel: Kegelstumpf a -> b mit Falten (n, amp), nach b hin tiefer. crisp: gelegte
+   *  Falten mit scharfer Kante, zählen ab der Achse x; amp0: Tiefe der Falten schon am Anfang (0..1) */
+  cone(m, a, b, ra, rb, opt = {}) {
+    if (opt.crisp) { const d = V.norm(V.sub(b, a)), q = opt.x ?? [1, 0, 0], s = V.norm(V.sub(q, V.mul(d, V.dot(q, d)))); opt = { ...opt, d, s, u: V.cross(d, s) }; }
+    const n = opt.n ?? 0; return this._p({ t: 'l', m, a, b, ra, rb, n, amp: opt.amp ?? 0, ph: opt.ph ?? 0, pow: opt.pow ?? 1, c: V.mix(a, b, 0.5), R: Math.hypot(V.len(V.sub(b, a)) / 2, Math.max(ra, rb) * (1 + (opt.amp ?? 0))) }, opt);
+  }
   /** Reif: Mitte, Achse, großer/kleiner Radius */
   ring(m, c, axis, R0, r0, opt = {}) { return this._p({ t: 't', m, a: c, c, ax1: V.norm(axis), R0, r0, R: R0 + r0 }, opt); }
   /** Klinge: a -> b, Breite w in Richtung side, Dicke th, läuft spitz zu */
@@ -83,6 +87,18 @@ export class Body {
     const bow = V.len(V.sub(V.add(a, b), V.mul(e, 2))); if (bow < 0.2) e = V.add(e, [0.15, 0.1, 0.12]);
     const c = V.mix(V.mix(a, b, 0.5), e, 0.34), R = Math.max(V.len(V.sub(a, c)), V.len(V.sub(b, c)), V.len(V.sub(V.mix(V.mix(a, e, 0.5), V.mix(e, b, 0.5), 0.5), c))) + r;
     return this._p({ t: 'z', m, a, e, b, ra: r, full: opt.full ?? 0.25, root: opt.root ?? 0.72, end: opt.end ?? 0, c, R }, opt);
+  }
+  /** Stoffbahn: Bogen von a über den Zugpunkt e nach b, ohne Naht. s Richtung der Breite, ra/rb halbe
+   *  Breite oben/unten; opt: th Dicke, w Höhe und n Zahl der gelegten Falten, tip Anteil, der spitz zuläuft */
+  cloth(m, a, e, b, s, ra, rb, opt = {}) { return this._arc('s', m, a, e, b, s, ra, rb, { th: 0.5, w: 0.8, n: 1, tip: 0, ...opt }); }
+  /** Weiter Schlauch (Hosenbein, Ärmel, Rock) um einen Bogen, mit n gelegten Falten der Tiefe amp;
+   *  amp0: Tiefe am Anfang (0..1), ph verschiebt die Falten */
+  hose(m, a, e, b, s, ra, rb, opt = {}) { return this._arc('o', m, a, e, b, s, ra, rb, { n: 8, amp: 0.08, amp0: 0.4, ph: 0.1, ...opt }); }
+  _arc(t, m, a, e, b, s, ra, rb, opt) {
+    if (V.len(V.sub(V.add(a, b), V.mul(e, 2))) < 0.3) e = V.add(e, [0.17, 0.12, 0.14]);
+    const d = V.norm(V.sub(b, a)); s = V.sub(s, V.mul(d, V.dot(s, d))); s = V.len(s) < 0.05 ? V.norm(V.cross(d, [0.3, 1, 0.2])) : V.norm(s);
+    const mid = V.mix(V.mix(a, e, 0.5), V.mix(e, b, 0.5), 0.5), c = V.mix(V.mix(a, b, 0.5), mid, 0.5), r = Math.max(ra, rb) * (1 + (opt.amp ?? 0)) + (opt.w ?? 0) + (opt.th ?? 0);
+    return this._p({ t, m, a, e, b, d, s, u: V.cross(d, s), ra, rb, c, R: Math.max(...[a, b, mid, V.mix(a, e, 0.5), V.mix(e, b, 0.5)].map(q => V.len(V.sub(q, c)))) + r }, opt);
   }
   /** Weich verbundene Kette (Haare, Tentakel, Stoffbahn) */
   chain(m, pts, r0, r1, opt = {}) {
@@ -108,7 +124,7 @@ export class Body {
 // Rechenkern. Jede Form wird vor dem Zeichnen in eine flache Shape mit immer gleichen
 // Zahlenfeldern übersetzt: der innere Schleifenkörper läuft viele Millionen Mal, und
 // gleich gebaute Objekte ohne verschachtelte Felder sind dort um ein Vielfaches schneller.
-const KIND = { c: 0, e: 1, b: 2, l: 3, t: 4, k: 5, z: 6, p: 7, h: 8 }, NONE = new Float64Array(0);
+const KIND = { c: 0, e: 1, b: 2, l: 3, t: 4, k: 5, z: 6, p: 7, h: 8, s: 9, o: 10 }, NONE = new Float64Array(0);
 class Shape {
   constructor(q) {
     this.kind = KIND[q.t]; this.group = q.group; this.k = q.k || 0; this.neg = q.neg ? 1 : 0; this.solid = q.paint ? 1 : 0; this.q = q; this.pl = q.pl ? Float64Array.from(q.pl) : NONE; this.m = q.m;
@@ -120,12 +136,13 @@ class Shape {
       case 'c': b = V.sub(q.b, q.a); this.l = V.dot(b, b); this.e0 = q.ra; this.e1 = q.rb - q.ra; break;
       case 'e': [u, v, w] = q.ax; r = q.r; this.e0 = Math.min(...r); break;
       case 'b': [u, v, w] = q.ax; r = [q.h[0] - q.rd, q.h[1] - q.rd, q.h[2] - q.rd]; this.e0 = q.rd; this.e1 = q.h[1]; break;
-      case 'l': b = V.sub(q.b, q.a); this.l = V.len(b); b = V.mul(b, 1 / this.l); this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e2 = q.pow; this.e3 = q.n ? q.amp : 0; this.e4 = q.n; r = [q.ph, 0, 0]; break;
+      case 'l': b = V.sub(q.b, q.a); this.l = V.len(b); b = V.mul(b, 1 / this.l); this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e2 = q.pow; this.e3 = q.n ? q.amp : 0; this.e4 = q.n; r = [q.ph, q.crisp ? 1 : 0, q.amp0 ?? 0]; if (q.crisp) { v = q.s; w = q.u; } break;
       case 't': u = q.ax1; this.e0 = q.R0; this.e1 = q.r0; break;
       case 'k': u = q.d; v = q.s; w = q.u; this.l = q.len; this.e0 = q.w; this.e1 = q.th; this.e2 = q.tip; this.e3 = q.curve || 0; break;
       case 'p': u = q.d; v = q.s; w = q.u; this.l = q.len; this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e2 = 2 * Math.PI / q.n; this.e3 = q.flat; this.e4 = 1 / Math.sqrt(1 + ((q.rb - q.ra) / (q.len || 1)) ** 2); r = [q.soft, 0, 0]; break;
       case 'h': this.e0 = q.soft; this.e1 = q.swell; this.e2 = 1 / (q.R * q.R); break;
       case 'z': { u = V.sub(q.e, q.a); b = V.sub(V.sub(q.b, q.a), V.mul(u, 2)); this.l = 1 / V.dot(b, b); this.e0 = q.ra; this.e1 = q.full; this.e2 = q.root; this.e3 = q.end; r = [this.l * V.dot(u, b), 2 * V.dot(u, u), 0]; break; }
+      case 's': case 'o': { u = V.sub(q.e, q.a); b = V.sub(V.sub(q.b, q.a), V.mul(u, 2)); v = q.s; this.l = 1 / V.dot(b, b); this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e4 = q.n; const cut = q.t === 's'; this.e2 = cut ? q.th : q.amp; this.e3 = cut ? q.w : q.amp0; r = [this.l * V.dot(u, b), 2 * V.dot(u, u), cut ? q.tip : q.ph]; break; }
     }
     [this.ux, this.uy, this.uz] = u; [this.vx, this.vy, this.vz] = v; [this.wx, this.wy, this.wz] = w; [this.bx, this.by, this.bz] = b; [this.rx, this.ry, this.rz] = r;
   }
@@ -159,8 +176,10 @@ function dist(q, px, py, pz) {
       const s = x * q.bx + y * q.by + z * q.bz; let t = s / q.l; t = t < 0 ? 0 : t > 1 ? 1 : t; LT = t;
       const ex = x - q.bx * s, ey = y - q.by * s, ez = z - q.bz * s;
       let r = q.e0 + q.e1 * (q.e2 === 1 ? t : Math.pow(t, q.e2));
-      if (q.e3) r *= 1 + q.e3 * t * Math.sin(Math.atan2(ex, ez) * q.e4 + q.rx);
-      const a = (Math.sqrt(ex * ex + ey * ey + ez * ez) - r) * 0.8, b = Math.abs(s - q.l / 2) - q.l / 2, A = a > 0 ? a : 0, B = b > 0 ? b : 0, m = a > b ? a : b;
+      if (q.ry) {   // gelegte Falte: steigt flach an und bricht steil ab
+        r *= 1 + q.e3 * (q.rz + (1 - q.rz) * t) * pleat(Math.atan2(ex * q.vx + ey * q.vy + ez * q.vz, ex * q.wx + ey * q.wy + ez * q.wz) * q.e4 / 6.2831853 + q.rx);
+      } else if (q.e3) r *= 1 + q.e3 * t * Math.sin(Math.atan2(ex, ez) * q.e4 + q.rx);
+      const a = (Math.sqrt(ex * ex + ey * ey + ez * ez) - r) * (q.ry ? 0.62 : 0.8), b = Math.abs(s - q.l / 2) - q.l / 2, A = a > 0 ? a : 0, B = b > 0 ? b : 0, m = a > b ? a : b;
       d = (m < 0 ? m : 0) + Math.sqrt(A * A + B * B);
       break;
     }
@@ -177,17 +196,24 @@ function dist(q, px, py, pz) {
       if (d > 0) { d *= 0.55; if (a - w > d) d = a - w; }
       break;
     }
-    case 6: {   // quadratischer Bogen, Abstand nach Quilez
-      const kx = q.rx, ky = q.l * (q.ry - (x * q.bx + y * q.by + z * q.bz)) / 3, kz = -q.l * (x * q.ux + y * q.uy + z * q.uz);
-      const P = ky - kx * kx, Q = kx * (2 * kx * kx - 3 * ky) + kz, H = Q * Q + 4 * P * P * P; let t, sq;
-      if (H >= 0) { const h = Math.sqrt(H); t = Math.cbrt((h - Q) / 2) + Math.cbrt((-h - Q) / 2) - kx; t = t < 0 ? 0 : t > 1 ? 1 : t; sq = bow(q, t, x, y, z); }
-      else {
-        const s = Math.sqrt(-P), c = Q / (P * s * 2), v = Math.acos(c < -1 ? -1 : c > 1 ? 1 : c) / 3, m = Math.cos(v), n = Math.sin(v) * 1.7320508;
-        let t1 = (m + m) * s - kx, t2 = (-n - m) * s - kx; t1 = t1 < 0 ? 0 : t1 > 1 ? 1 : t1; t2 = t2 < 0 ? 0 : t2 > 1 ? 1 : t2;
-        const d1 = bow(q, t1, x, y, z), d2 = bow(q, t2, x, y, z); if (d1 < d2) { t = t1; sq = d1; } else { t = t2; sq = d2; }
-      }
+    case 6: {   // quadratischer Bogen
+      const t = near(q, x, y, z), sq = SQ;
       LT = t; const f = t < q.e1 ? q.e2 + (1 - q.e2) * t / q.e1 : 1 - (1 - q.e3) * Math.pow((t - q.e1) / (1 - q.e1), 1.7);
       d = (Math.sqrt(sq) - q.e0 * f - 0.05) * 0.94;
+      break;
+    }
+    case 9: case 10: {   // Stoff um einen Bogen: X quer, Z zur Oberseite, Y über die Enden hinaus
+      const t = near(q, x, y, z); LT = t; let tx = q.ux + q.bx * t, ty = q.uy + q.by * t, tz = q.uz + q.bz * t; const tl = 1 / (Math.sqrt(tx * tx + ty * ty + tz * tz) || 1); tx *= tl; ty *= tl; tz *= tl;
+      const ox = x - (2 * q.ux + q.bx * t) * t, oy = y - (2 * q.uy + q.by * t) * t, oz = z - (2 * q.uz + q.bz * t) * t;
+      const X = ox * q.vx + oy * q.vy + oz * q.vz, Z = ox * (ty * q.vz - tz * q.vy) + oy * (tz * q.vx - tx * q.vz) + oz * (tx * q.vy - ty * q.vx), Y = Math.abs(ox * tx + oy * ty + oz * tz); let r = q.e0 + q.e1 * t;
+      if (q.kind === 9) {
+        if (t > 1 - q.rz) r *= Math.max((1 - t) / q.rz, 0.04); const k = X / (q.e0 + q.e1 * t);
+        const a = Math.abs(X) - r, c = Math.abs(Z - q.e3 * (0.35 + 0.65 * t) * pleat(k * 0.5 * q.e4 + 0.5 * q.e4)) - q.e2, m = a > c ? (a > Y ? a : Y) : (c > Y ? c : Y), A = a > 0 ? a : 0, C = c > 0 ? c : 0, B = Y > 0.02 ? Y : 0;
+        d = (m < 0 || (A === 0 && C === 0 && B === 0) ? (a > c ? a : c) : Math.sqrt(A * A + B * B + C * C)) * 0.62;
+      } else {
+        r *= 1 + q.e2 * (q.e3 + (1 - q.e3) * t) * pleat(Math.atan2(X, Z) * q.e4 / 6.2831853 + q.rz);
+        const a = Math.sqrt(X * X + Z * Z) - r, A = a > 0 ? a : 0; d = (Y > 0.02 ? Math.sqrt(A * A + Y * Y) : a) * 0.62;
+      }
       break;
     }
     case 7: {
@@ -207,6 +233,21 @@ function dist(q, px, py, pz) {
   if (q.bump && d < 6) { const f = q.freq; d += q.bump * Math.sin(px * f + 1.3) * Math.sin(py * f * 1.1 + pz * 0.3) * Math.sin(pz * f + 2.1); }
   return d;
 }
+/** Nächster Punkt auf dem Bogen a + 2ut + bt² (nach Quilez): liefert t, das Abstandsquadrat steht in SQ */
+let SQ = 0;
+function near(q, x, y, z) {
+  const kx = q.rx, ky = q.l * (q.ry - (x * q.bx + y * q.by + z * q.bz)) / 3, kz = -q.l * (x * q.ux + y * q.uy + z * q.uz);
+  const P = ky - kx * kx, Q = kx * (2 * kx * kx - 3 * ky) + kz, H = Q * Q + 4 * P * P * P; let t, sq;
+  if (H >= 0) { const h = Math.sqrt(H); t = Math.cbrt((h - Q) / 2) + Math.cbrt((-h - Q) / 2) - kx; t = t < 0 ? 0 : t > 1 ? 1 : t; sq = bow(q, t, x, y, z); }
+  else {
+    const s = Math.sqrt(-P), c = Q / (P * s * 2), v = Math.acos(c < -1 ? -1 : c > 1 ? 1 : c) / 3, m = Math.cos(v), n = Math.sin(v) * 1.7320508;
+    let t1 = (m + m) * s - kx, t2 = (-n - m) * s - kx; t1 = t1 < 0 ? 0 : t1 > 1 ? 1 : t1; t2 = t2 < 0 ? 0 : t2 > 1 ? 1 : t2;
+    const d1 = bow(q, t1, x, y, z), d2 = bow(q, t2, x, y, z); if (d1 < d2) { t = t1; sq = d1; } else { t = t2; sq = d2; }
+  }
+  SQ = sq; return t;
+}
+/** Höhe einer gelegten Falte an der Stelle f (in Falten gezählt): steigt flach an, bricht steil ab; -1..1 */
+const pleat = f => { const u = f - Math.floor(f); return u < 0.80 ? u * 2.5 - 1 : 9 - u * 10; };
 function bow(q, t, x, y, z) { const ex = (2 * q.ux + q.bx * t) * t - x, ey = (2 * q.uy + q.by * t) * t - y, ez = (2 * q.uz + q.bz * t) * t - z; return ex * ex + ey * ey + ez * ez; }
 
 let HIT = null, HITLT = 0;   // vorderste Form am zuletzt mit want abgetasteten Punkt

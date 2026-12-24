@@ -159,7 +159,7 @@ const ENEMIES := {
 	"boss4": {"name": "The Silence", "hp": 860, "atk": 38, "def": 12, "gold": 0, "xp": 400, "tier": 3,
 		"sprite": "boss4", "boss": true, "theme": "void", "song": "boss4",
 		"attack_line": "%s tears the void open beneath %s.",
-		"entrance_line": "Every sound dies. A tall gray figure simply stands there — looking straight through you.",
+		"entrance_line": "Every sound dies. Something tall unfolds its legs. Half a mask looks straight through you.",
 		"intro": [
 			["The Silence", "..."],
 			["Helen", "Give them back. All the names."],

@@ -215,8 +215,9 @@ Alle Figuren sind eigene 3D-Entwürfe, die ein Node-Skript als Pixelblätter
 zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 
 - `engine.mjs` Formen, Licht, Farbstufen; `rig.mjs` Skelett und Haltungen;
-  `head.mjs` Köpfe und Haare; `people.mjs` Helden und Dorf; `wolf.mjs` Yuki;
-  `finni.mjs` Finni; `foes.mjs` die 13 Gegner, `bosses.mjs` die vier Bosse, `monsters.mjs`
+  `head.mjs` Köpfe und Haare; `people.mjs` Haltungen und Blätter aller Menschen, dazu je Figur
+  `helen.mjs`, `janosch.mjs`, `finni.mjs`, `village.mjs` (Dorf); `clothes.mjs` Kleidung, Hände,
+  Schuhe; `wolf.mjs` Yuki; `foes.mjs` die 13 Gegner, `bosses.mjs` die vier Bosse, `monsters.mjs`
   ihr Antrieb, Farben und Bildmaße; `parts.mjs` Baukasten (Platten, Klauen, Masken, Gewänder);
   `summons.mjs` Ifrit, Bahamut, Leviathan; `faces.mjs` Porträts (`face_`) und
   Augenbänder (`cut_`); `props.mjs` Geschosse und Requisiten (`fx_`).
@@ -239,7 +240,12 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   Platten (`Body.hull`, Hülle um Eckpunkte), Säulen (`Body.prism`) mit weichen Kanten (`soft`)
   und spitzen Bögen (`curl`): hager, gestaffelt, spitz auslaufend. Was zusammengewachsen wirken
   soll (Schädel), kommt mit `k` in eine Gruppe. Augen als schmale Schlitze, nie als runde
-  Leuchtpunkte. Helen, Janosch und das Dorf haben noch die ältere, rundere Bauweise.
+  Leuchtpunkte.
+- Menschen tragen Stoff statt Wülste: `Body.cloth` (Bahn um einen Bogen) und `Body.hose` (Hosenbein,
+  Rock) haben gelegte Falten mit scharfer Kante und keine Nähte. Fertige Teile in `clothes.mjs`:
+  `panel`, `tails` (Mantelschöße), `wide` (Hakama), `sleeve`, `sash`, `band`, `trunk`, `limb`, `shoe`,
+  `hand` (Finger; `grip` macht eine Faust um den Schaft). Für sehr kurze Ringe `cone` mit `crisp`
+  nehmen, `hose` kippt dort.
 - Vor dem Backen neuer Figuren prüfen, ob Krallen, Hörner und Fetzen in den Rahmen passen
   (`CAST` Breite/Höhe, `FLOOR` Platz unter der Fußlinie, vor allem bei `down`).
 - Yuki (`wolf.mjs`) ist im Kampf ein eigenes Dictionary `wolf` ohne Zug: teilt Helens
