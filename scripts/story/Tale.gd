@@ -145,6 +145,8 @@ static func _possess(c: Cinema, who: Cinema.Actor, boss: String, tint: Color) ->
 	who.f.visible = false
 	mask.f.visible = false
 	var demon := c.actor(boss, at.x, at.z, who.dir if who.dir == "left" else "side", "idle", 2.4)
+	# Zurückweichen, bis Hut und Hörner ganz im Bild sind
+	c.ride(c._cam_at, c.view(at + Vector3(0, 2.0, 0), 10.2), 1.1, c.cam.fov, 37.0)
 	demon.f.ghost(Color(tint, 0.9))
 	demon.f.create_tween().tween_method(func(t: float) -> void: demon.f.ghost(Color(tint, 0.9 * (1.0 - t))), 0.0, 1.0, 1.4)
 	demon.play("roar", 9.0, true)
@@ -515,7 +517,7 @@ static func _turn(c: Cinema, who: String, boss: String, at: Vector3, tint: Color
 	AudioManager.play_sfx(sound)
 	c.shake(0.16)
 	c.actor(boss, at.x, at.z).play("roar", 9.0, true)
-	c.ride(c.view(at + Vector3(0, 1.75, 0), 9.6), c.view(at + Vector3(0, 1.6, 0), 9.0), 3.0, 30.0)
+	c.ride(c.view(at + Vector3(0, 2.0, 0), 9.8), c.view(at + Vector3(0, 1.9, 0), 9.4), 3.0, 36.0, 35.0)
 	await c.hold(2.5)
 
 ## ---------- Rückblenden: wer die Plagen einmal waren ----------

@@ -3,7 +3,7 @@
 import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
 import { M as H, ofuda as paper } from './people.mjs';
 import { M, skull } from './monsters.mjs';
-const FOX = mat('#6a2404 #b05a10 #e89a28 #ffcc58 #fff0b0', { lift: 0.10 });
+import { P as B, bladeTail } from './bosses.mjs';
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 const flame = (b, c, d, len, r, t, a = H.flash, z = M.ember) => { for (let i = 0; i < 4; i++) { const w = [0, sin(t * TAU + i * 2) * r * 0.5, cos(t * TAU + i * 1.7) * r * 0.4]; b.g().cap(i < 2 ? z : a, V.add(c, V.mul(w, 0.4)), V.add(V.add(c, V.mul(d, len * (1 - i * 0.2) * (0.85 + 0.15 * sin(t * TAU * 2 + i)))), w), r * (1 - i * 0.18), 0.4); } };
 const koban = (b, c, ax, s) => { b.g().ell(M.gilt, c, [s * 0.66, s, s * 0.12], { ax }); const at = (x, y) => V.add(c, V.add(V.add(V.mul(ax[0], x * s), V.mul(ax[1], y * s)), V.mul(ax[2], s * 0.12))); for (let i = -4; i <= 4; i++) b.g().cap(M.brass, at(-0.40 + Math.abs(i) * 0.03, i * 0.17), at(0.40 - Math.abs(i) * 0.03, i * 0.17), s * 0.022); for (const y of [0.56, -0.56]) b.g().ring(M.brass, at(0, y), ax[2], s * 0.16, s * 0.03); };
@@ -24,15 +24,9 @@ const P = {
   wheel: [136, 136, 8, (b, t) => { const a0 = -t * TAU / 2; b.g().ring(M.wood, [0, 0, 0], [0, 0, 1], 38, 5.6).ring(M.iron, [0, 0, 0], [0, 0, 1], 44, 2.4); for (let i = 0; i < 8; i++) { const a = a0 + i / 8 * TAU; b.g().cap(M.wood, [cos(a) * 18, sin(a) * 18, 0], [cos(a) * 38, sin(a) * 38, 0], 3); } for (let i = 0; i < 16; i++) { const a = a0 + i / 16 * TAU, l = 12 + sin(t * TAU * 2 + i * 2.3) * 6; b.g().cap(i % 2 ? M.rage : M.rageD, [cos(a) * 44, sin(a) * 44, 0], [cos(a - 0.35) * (46 + l), sin(a - 0.35) * (46 + l), -2], 6.4, 0.5); } const hm = { ...M.redS }; b.g().ell(hm, [0, 0, 6], [19, 19, 15]); b.paint(hm, [0, 0, 6], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 19, (x, y) => { const X = Math.abs(x); if (((X - 0.36) / 0.22) ** 2 + ((y - 0.18) / 0.16) ** 2 < 1) return Math.hypot(X - 0.33, y - 0.18) < 0.07 ? '#1a0408' : '#ffe060'; if (Math.abs(y - 0.44 - (X - 0.3) * 0.5) < 0.07 && X < 0.62) return '#1a0408'; if ((x / 0.55) ** 2 + ((y + 0.42) / 0.26) ** 2 < 1) return Math.floor((x + 3) * 8) % 2 && Math.abs(y + 0.42) > 0.09 ? '#fff4d0' : '#1a0408'; return null; }); b.light([0, 0, 30], '#ff6a20', 60, 0.7); }, 68],
   // Goldener Fuchsgeist
   fox: [104, 60, 4, (b, t) => { const w = sin(t * TAU); b.g().ell(M.goldG, [22, 4, 0], [13, 11, 9]).cap(M.goldG, [28, 1, 0], [42, -3, 0], 6, 1.6, { k: 3 }); for (const s of [-1, 1]) b.cap(M.goldG, [16, 11, s * 5], [9, 25, s * 7], 4.4, 0.6, { k: 1 }); b.g().cap(M.rust, [25, 6, 8], [31, 4.4, 7], 1.4, 0.8); for (let i = 0; i < 5; i++) b.g().chain(i % 2 ? M.goldD : M.goldG, [[12, 2, 0], [-6, w * 5 + i * 2 - 4, 0], [-26, -w * 7 + i * 4 - 8, 0], [-44, w * 8 + i * 6 - 12, 0]], 6.4 - i * 0.5, 0.6, { k: 2 }); }],
-  // Fuchsschweif: dünn aus dem Boden, bauschig, weiße Spitze; er peitscht im Bogen
-  tail: [132, 196, 7, (b, _, i) => { const r = tab([0.15, 0.62, 1, 1.03, 1, 0.7, 0.2], i), L = 172 * r, bend = tab([0.2, 0.7, 1, 0.75, 0.55, 0.5, 0.3], i), N = 14;
-    const p = q => [sin(q * 4.4 - 0.5) * 24 * bend * q + q * q * 14 * bend, q * L - 6, 0], w = q => 21 * (q < 0.62 ? 0.28 + 0.72 * smooth(q / 0.62) : Math.max(0.04, 1 - ((q - 0.62) / 0.40) ** 1.5));
-    b.g(); for (let j = 0; j < N; j++) { const q = j / N, m = q > 0.66 ? M.porcelain : FOX; b.cap(m, p(q), p(q + 1 / N), w(q), w(q + 1 / N), { k: 7 }); }
-    // Fellbüschel an beiden Flanken, zur Spitze gestrichen
-    for (let j = 2; j < N; j++) for (const s of [-1, 1]) { const q = (j + (s > 0 ? 0.5 : 0)) / N, a = p(q), o = p(Math.min(1, q + 0.12)), R = w(q), R2 = w(Math.min(1, q + 0.12)); b.g().chain(q > 0.64 ? M.porcelain : FOX, [[a[0] + s * R * 0.55, a[1], 4], [o[0] + s * R2 * 1.02, o[1] - 2, 3], [o[0] + s * (R2 * 1.1 + 2), o[1] + 9, 1]], 6.4 * Math.min(1, r + 0.2), 0.6, { k: 3 }); }
-    // Goldene Zacken greifen in die weiße Spitze
-    for (let k = -2; k <= 2; k++) { const a = p(0.60), o = p(0.66), t = p(0.74 - Math.abs(k) * 0.015), R = w(0.62); b.g().chain(FOX, [[a[0] + k * R * 0.36, a[1], 12 - Math.abs(k) * 4], [o[0] + k * R * 0.40, o[1], 17 - Math.abs(k) * 4], [t[0] + k * R * 0.40, t[1], 18 - Math.abs(k) * 4]], 6.6, 0.6, { k: 3 }); }
-    b.light([0, L * 0.6, 40], '#ffe080', 60, 0.35); }, 182],
+  // Schweif des Fürsten: Klingenschuppen schießen aus dem Boden, die Hakenspitze peitscht nach
+  tail: [132, 196, 7, (b, _, i) => { const r = tab([0.15, 0.62, 1, 1.03, 1, 0.7, 0.2], i), L = 176 * r, bend = tab([0.2, 0.7, 1, 0.75, 0.55, 0.5, 0.3], i), pts = [];
+    for (let j = 0; j <= 9; j++) { const q = j / 9; pts.push([sin(q * 4.4 - 0.5) * 24 * bend * q + q * q * 14 * bend, q * L - 6, 0]); } bladeTail(b, pts, B.gold, 1, 2.1); b.light([0, L * 0.6, 40], '#ffe080', 60, 0.25); }, 182],
   // Weiße Maske, die sich auf Vergessene legt: leere Augen, roter Riss, kurze Hörner
   mask: [56, 64, 8, (b, t) => { const f = rotY(sin(t * TAU) * 0.55), v = q => f(q), ax = [v([1, 0, 0]), v([0, 1, 0]), v([0, 0, 1])];
     b.g().ell(M.porcelain, v([0, 2, 0]), [13, 16, 7], { ax }).ell(M.porcelain, v([0, -8, 1]), [8.4, 9, 6], { ax, k: 6 }).cap(M.porcelain, v([0, 4, 6]), v([0, -3, 9]), 1.4, 2.2, { k: 3 });

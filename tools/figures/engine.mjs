@@ -24,18 +24,30 @@ export const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
 /** Farbreihe von dunkel nach hell; o: glow (leuchtet), metal, bump/freq (Rauheit), rim (Randlichtstärke),
- *  hair (Glanzband), flat (ohne Schattenwurf, für gemalte Gesichter) */
+ *  hair (Glanzband), flat (ohne Schattenwurf, für gemalte Gesichter), edge (abgewetzte helle Kanten, dunkle Kehlen) */
 export const mat = (ramp, o = {}) => ({ ramp: ramp.split(' ').map(hex).map(c => o.glow ? c : tone(c)), ...o });
 /** Gedeckte Farben: weniger Sättigung, tiefere Schatten (Leuchtendes bleibt unberührt) */
 function tone(c) {
   const g = c[0] * 0.30 + c[1] * 0.59 + c[2] * 0.11; return c.map(v => { const q = g + (v - g) * 0.80; return clamp(Math.pow(q, 1.12) * 0.985); });
 }
 
+/** Ebenen der konvexen Hülle um einige Punkte: [nx, ny, nz, Abstand vom Mittelpunkt, ...] */
+function planes(pts, c) {
+  const out = [], n = pts.length, P = pts.map(p => V.sub(p, c));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) {
+    let m = V.cross(V.sub(P[j], P[i]), V.sub(P[k], P[i])); if (V.len(m) < 1e-6) continue; m = V.norm(m); let d = V.dot(m, P[i]); if (d < 0) { m = V.mul(m, -1); d = -d; }
+    if (P.some(q => V.dot(m, q) > d + 1e-4)) continue;
+    let twin = false; for (let q = 0; q < out.length; q += 4) if (Math.abs(out[q] - m[0]) + Math.abs(out[q + 1] - m[1]) + Math.abs(out[q + 2] - m[2]) < 1e-3) { twin = true; break; }
+    if (!twin) out.push(m[0], m[1], m[2], d);
+  }
+  return out;
+}
+
 /** Sammler für Grundformen. Formen derselben Gruppe verschmelzen weich (k). */
 export class Body {
   constructor() { this.prims = []; this.group = 0; this.lights = []; this.marks = {}; this.paints = []; }
   g() { this.group++; return this; }
-  _p(o, opt) { this.prims.push({ group: this.group, k: 0, ...o, ...opt }); return this; }
+  _p(o, opt) { this.prims.push({ group: this.group, k: 0, ...o, ...opt, ...(o.soft === undefined ? null : { soft: o.soft }) }); return this; }
   /** Kapsel von a nach b, Radien ra -> rb */
   cap(m, a, b, ra, rb = ra, opt = {}) { return this._p({ t: 'c', m, a, b, ra, rb, c: V.mix(a, b, 0.5), R: V.len(V.sub(b, a)) / 2 + Math.max(ra, rb) }, opt); }
   ball(m, c, r, opt = {}) { return this.cap(m, c, c, r, r, opt); }
@@ -43,6 +55,19 @@ export class Body {
   ell(m, c, r, opt = {}) { return this._p({ t: 'e', m, a: c, c, r, ax: opt.ax, R: Math.max(...r) }, opt); }
   /** Quader mit gerundeten Kanten */
   box(m, c, h, opt = {}) { return this._p({ t: 'b', m, a: c, c, h, rd: opt.rd ?? 1, ax: opt.ax, R: V.len(h) + 1 }, opt); }
+  /** Kantige Säule von a nach b mit n Seiten, läuft von ra nach rb zu. up: Richtung einer Kante,
+   *  flat: Dicke quer dazu (0.3 = Brett), soft: 0 scharfkantig bis 1 rund */
+  prism(m, a, b, ra, rb = ra, opt = {}) {
+    const d = V.norm(V.sub(b, a)); let u = V.sub(opt.up ?? [0, 0, 1], V.mul(d, V.dot(opt.up ?? [0, 0, 1], d))); if (V.len(u) < 0.05) { u = V.sub([1, 0, 0], V.mul(d, d[0])); } u = V.norm(u);
+    const len = V.len(V.sub(b, a)), n = opt.n ?? 6, far = 1 / Math.cos(Math.PI / n);
+    return this._p({ t: 'p', m, a, b, d, s: u, u: V.cross(d, u), ra, rb, n, flat: opt.flat ?? 1, soft: opt.soft ?? 0.5, len, c: V.mix(a, b, 0.5), R: Math.hypot(len / 2, Math.max(ra, rb) * far * Math.max(opt.flat ?? 1, 1)) }, opt);
+  }
+  /** Platte, Keil, Splitter: die konvexe Hülle um einige Eckpunkte. soft rundet die Kanten
+   *  ab, begrenzt durch die Dicke der Platte (0 = messerscharf) */
+  hull(m, pts, opt = {}) {
+    const c = V.mul(pts.reduce((s, q) => V.add(s, q), [0, 0, 0]), 1 / pts.length), pl = planes(pts, c); if (!pl.length) return this; let thin = 1e9; for (let i = 3; i < pl.length; i += 4) thin = Math.min(thin, pl[i]);
+    return this._p({ t: 'h', m, a: c, c, pl, soft: Math.min(opt.soft ?? 6, thin * 1.5), swell: Math.min((opt.soft ?? 6) * 0.30, thin * 0.55), R: Math.max(...pts.map(q => V.len(V.sub(q, c)))) }, opt);
+  }
   /** Rock/Hut/Mantel: Kegelstumpf a -> b mit Falten (n, amp), nach b hin tiefer */
   cone(m, a, b, ra, rb, opt = {}) { const n = opt.n ?? 0; return this._p({ t: 'l', m, a, b, ra, rb, n, amp: opt.amp ?? 0, ph: opt.ph ?? 0, pow: opt.pow ?? 1, c: V.mix(a, b, 0.5), R: Math.hypot(V.len(V.sub(b, a)) / 2, Math.max(ra, rb) * (1 + (opt.amp ?? 0))) }, opt); }
   /** Reif: Mitte, Achse, großer/kleiner Radius */
@@ -73,7 +98,7 @@ export class Body {
   begin() { return [this.prims.length, this.paints.length]; }
   resize([i, j], o, k) {
     const at = p => V.add(o, V.mul(V.sub(p, o), k));
-    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); if (q.e) q.e = at(q.e); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); }
+    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); if (q.e) q.e = at(q.e); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); if (q.pl) { q.pl = q.pl.map((v, i) => i % 4 === 3 ? v * k : v); q.soft *= k; q.swell *= k; } }
     for (const q of this.paints.slice(j)) { q.c = at(q.c); q.R *= k; } if (this.head) this.head = at(this.head); return this;
   }
   /** Bemalung: fn(x, y, z) in Kopfmaßen (1 = Radius R) liefert '#rrggbb' oder null; gilt nur auf Material m */
@@ -83,10 +108,10 @@ export class Body {
 // Rechenkern. Jede Form wird vor dem Zeichnen in eine flache Shape mit immer gleichen
 // Zahlenfeldern übersetzt: der innere Schleifenkörper läuft viele Millionen Mal, und
 // gleich gebaute Objekte ohne verschachtelte Felder sind dort um ein Vielfaches schneller.
-const KIND = { c: 0, e: 1, b: 2, l: 3, t: 4, k: 5, z: 6 };
+const KIND = { c: 0, e: 1, b: 2, l: 3, t: 4, k: 5, z: 6, p: 7, h: 8 }, NONE = new Float64Array(0);
 class Shape {
   constructor(q) {
-    this.kind = KIND[q.t]; this.group = q.group; this.k = q.k || 0; this.neg = q.neg ? 1 : 0; this.solid = q.paint ? 1 : 0; this.q = q; this.m = q.m;
+    this.kind = KIND[q.t]; this.group = q.group; this.k = q.k || 0; this.neg = q.neg ? 1 : 0; this.solid = q.paint ? 1 : 0; this.q = q; this.pl = q.pl ? Float64Array.from(q.pl) : NONE; this.m = q.m;
     this.bump = q.m.bump || 0; this.freq = q.m.freq ?? 0.6; this.reach = q.R + this.k + 0.6 + this.bump; this.R = q.R; this.far = q.R + this.k + this.bump;
     [this.cx, this.cy, this.cz] = q.c; [this.ax, this.ay, this.az] = q.a;
     // u, v, w: Achsen; b*: Verbindung a -> b bzw. Bogenvorschub; r*: Radien oder halbe Kanten
@@ -98,11 +123,14 @@ class Shape {
       case 'l': b = V.sub(q.b, q.a); this.l = V.len(b); b = V.mul(b, 1 / this.l); this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e2 = q.pow; this.e3 = q.n ? q.amp : 0; this.e4 = q.n; r = [q.ph, 0, 0]; break;
       case 't': u = q.ax1; this.e0 = q.R0; this.e1 = q.r0; break;
       case 'k': u = q.d; v = q.s; w = q.u; this.l = q.len; this.e0 = q.w; this.e1 = q.th; this.e2 = q.tip; this.e3 = q.curve || 0; break;
+      case 'p': u = q.d; v = q.s; w = q.u; this.l = q.len; this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e2 = 2 * Math.PI / q.n; this.e3 = q.flat; this.e4 = 1 / Math.sqrt(1 + ((q.rb - q.ra) / (q.len || 1)) ** 2); r = [q.soft, 0, 0]; break;
+      case 'h': this.e0 = q.soft; this.e1 = q.swell; this.e2 = 1 / (q.R * q.R); break;
       case 'z': { u = V.sub(q.e, q.a); b = V.sub(V.sub(q.b, q.a), V.mul(u, 2)); this.l = 1 / V.dot(b, b); this.e0 = q.ra; this.e1 = q.full; this.e2 = q.root; this.e3 = q.end; r = [this.l * V.dot(u, b), 2 * V.dot(u, u), 0]; break; }
     }
     [this.ux, this.uy, this.uz] = u; [this.vx, this.vy, this.vz] = v; [this.wx, this.wy, this.wz] = w; [this.bx, this.by, this.bz] = b; [this.rx, this.ry, this.rz] = r;
   }
 }
+let CUT = 1e9;  // ab hier zählt ein Abstand nicht mehr: Platten brechen dann ab
 let LT = 0;   // Lage entlang der zuletzt berechneten Form (0 = Anfang, 1 = Ende)
 function dist(q, px, py, pz) {
   const x = px - q.ax, y = py - q.ay, z = pz - q.az;
@@ -162,6 +190,19 @@ function dist(q, px, py, pz) {
       d = (Math.sqrt(sq) - q.e0 * f - 0.05) * 0.94;
       break;
     }
+    case 7: {
+      const s = x * q.ux + y * q.uy + z * q.uz; let t = s / q.l; t = t < 0 ? 0 : t > 1 ? 1 : t; LT = t;
+      const a = x * q.vx + y * q.vy + z * q.vz, c = (x * q.wx + y * q.wy + z * q.wz) / q.e3, w = Math.round(Math.atan2(c, a) / q.e2) * q.e2;
+      const r = q.e0 + q.e1 * t, side = a * Math.cos(w) + c * Math.sin(w), f = (side + (Math.sqrt(a * a + c * c) * 0.96 - side) * q.rx - r) * q.e4 * (q.e3 < 1 ? q.e3 : 1), g = Math.abs(s - q.l / 2) - q.l / 2, A = f > 0 ? f : 0, B = g > 0 ? g : 0, m = f > g ? f : g;
+      d = (m < 0 ? m : 0) + Math.sqrt(A * A + B * B);
+      break;
+    }
+    case 8: {
+      // Nur die Kante zwischen den beiden vordersten Ebenen wird weich; die Flächen wölben sich leicht
+      const P = q.pl; let far = -1e9; d = -1e9; for (let i = 0; i < P.length; i += 4) { const e = P[i] * x + P[i + 1] * y + P[i + 2] * z - P[i + 3]; if (e > d) { far = d; d = e; if (d > CUT + q.e1) break; } else if (e > far) far = e; }
+      if (q.e0 > 0) { const h = q.e0 - d + far; if (h > 0) d += h * h / q.e0 * 0.25; d += q.e1 * ((x * x + y * y + z * z) * q.e2 - 0.45); } LT = 0;
+      break;
+    }
   }
   if (q.bump && d < 6) { const f = q.freq; d += q.bump * Math.sin(px * f + 1.3) * Math.sin(py * f * 1.1 + pz * 0.3) * Math.sin(pz * f + 2.1); }
   return d;
@@ -176,8 +217,8 @@ function scene(list, px, py, pz, want) {
     for (; i < n; i++) {
       const q = list[i]; if (q.group !== g) break;
       if (!q.neg) {   // weiter weg als das bisher Nächste: überspringen
-        const lim = (d < best ? d : best) + q.far, x = px - q.cx, y = py - q.cy, z = pz - q.cz; if (lim > 0 && x * x + y * y + z * z > lim * lim) continue;
-      }
+        const lim = (d < best ? d : best) + q.far, x = px - q.cx, y = py - q.cy, z = pz - q.cz; if (lim > 0 && x * x + y * y + z * z > lim * lim) continue; CUT = (d < best ? d : best) + q.k;
+      } else CUT = 1e9;
       const e = dist(q, px, py, pz);
       if (q.neg) {
         if (q.k > 0) { const s = d + e, h = (q.k - (s < 0 ? -s : s)) / q.k; if (-e > d) d = -e; if (h > 0) d += h * h * q.k * 0.25; }
@@ -227,6 +268,7 @@ export function render(body, cfg) {
     if (p.t === 'e' || p.t === 'b') q.ax = (p.ax ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).map(dir);
     if (p.ax1) q.ax1 = dir(p.ax1);
     if (p.d) { q.d = dir(p.d); q.s = dir(p.s); q.u = dir(p.u); }
+    if (p.pl) { q.pl = []; for (let i = 0; i < p.pl.length; i += 4) q.pl.push(...dir([p.pl[i], p.pl[i + 1], p.pl[i + 2]]), p.pl[i + 3]); }
     if (p.t === 'k' && p.curve) q.R = p.R + Math.abs(p.curve);
     return new Shape(q);
   });
@@ -294,6 +336,7 @@ export function render(body, cfg) {
       let v = (m.lift ?? 0) + 0.16 + 0.70 * Math.max(nl, 0) * (m.lift ? 0.55 + sh * 0.45 : sh) + 0.14 * (n[1] * 0.5 + 0.5) - ao * 0.035;
       if (m.metal) { const hl = V.norm([L[0], L[1], L[2] + 1]); v = v * 0.82 + Math.pow(Math.max(V.dot(n, hl), 0), 18) * m.metal * sh; }
       if (m.shade) v += m.shade(lts[i], x / res, y / res);
+      if (m.edge) v += m.edge * ridge(nrm, zb, w, h, x, y);
       if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; v += grain[i] + 0.20 * sh * smooth(1 - Math.abs(q - 0.86) / 0.075); }
       // Schattierung: drei Flächen (Schatten, Halbton, Licht), dazwischen noch etwas Körper
       v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : m.lift ? 0.18 : 0.36);
@@ -345,6 +388,12 @@ export function render(body, cfg) {
   return { data: out, marks: anchors(), w, h };
 }
 
+/** Wie stark sich die Fläche hier knickt: +1 vorspringende Kante, -1 Kehle, 0 eben */
+function ridge(nrm, zb, w, h, x, y) {
+  if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) return 0; const i = y * w + x, l = i - 1, r = i + 1, o = i - w, u = i + w, z = zb[i];
+  if (Math.abs(zb[l] - z) > 3 || Math.abs(zb[r] - z) > 3 || Math.abs(zb[o] - z) > 3 || Math.abs(zb[u] - z) > 3) return 0;
+  const k = nrm[r * 3] - nrm[l * 3] + nrm[o * 3 + 1] - nrm[u * 3 + 1]; return clamp((Math.abs(k) - 0.12) * 1.6) * Math.sign(k);
+}
 /** Einzelne Haare: feine helle und dunkle Linien längs der Strähne */
 function strands(q, p, at, power) {
   let s;
