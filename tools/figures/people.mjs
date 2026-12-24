@@ -11,8 +11,8 @@ import { REST, keyed, mixPose } from './rig.mjs';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 export const M = {
-  skin: mat('#6c3438 #a8665a #d8a084 #f2caa8 #fde6cc', { lift: 0.26, rim: 0.25 }),
-  pale: mat('#5c4a66 #94809a #cbb8c4 #ece0e4 #fffaf6', { lift: 0.36, rim: 0.25 }),
+  skin: mat('#6a3034 #a45e50 #d89a7c #f2c6a4 #fde4ca', { skin: 1, rim: 0.25 }), pale: mat('#5e3a46 #9c7270 #d2a89c #efd2c2 #fcebde', { skin: 1, rim: 0.25 }),
+  sallow: mat('#4a3440 #8a6e68 #c4a892 #e6d2ba #f8ebda', { skin: 1, rim: 0.25 }),
   blond: mat('#3e241a #7c5030 #b88a4c #e0bc7c #f6e6bc', { hair: 1, strand: 0.18, lift: 0.04 }),
   auburn: mat('#2a0e12 #5a221e #8e4028 #bc6c3c #e4a470', { hair: 1, strand: 0.18 }),
   raven: mat('#07060f #14122a #28264a #4a4a78 #9098c8', { hair: 1, strand: 0.18 }),
@@ -23,7 +23,7 @@ export const M = {
   cream: mat('#5c5470 #9890a8 #ccc4d0 #f0eaec #ffffff', { cloth: 0.42 }),
   black: mat('#05050c #0e0e1c #1b1b2e #2e2f48 #4a4c6c', { cloth: 0.42 }),
   silver: mat('#4e4756 #867e88 #b9b1ab #dad1c2 #f2ebdd', { hair: 1, strand: 0.16, lift: 0.05 }), halo: mat('#e8a83c #ffdc84 #fff8dc', { glow: 1 }),
-  porcelain: mat('#5a3a48 #966878 #cfa4a0 #efd4c8 #fdeee2', { lift: 0.30, rim: 0.25 }),
+  porcelain: mat('#5a3644 #9a6a72 #d2a49c #f0d2c4 #fdece0', { skin: 1, rim: 0.25 }),
   paper: mat('#8a7660 #c0ac8c #e8dab8 #fbf4dc #ffffff', { lift: 0.2, rim: 0.2 }),
   cyan: mat('#2fb8f0 #8cecff #eaffff', { glow: 1 }), arcane: mat('#9a50ff #cf9cff #f8eeff', { glow: 1 }),
   ember: mat('#ff6a1c #ffb648 #fff2b8', { glow: 1 }), flash: mat('#ffa030 #ffe070 #ffffff', { glow: 1 }),

@@ -24,7 +24,7 @@ export const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
 /** Farbreihe von dunkel nach hell; o: glow (leuchtet), metal, bump/freq (Rauheit), rim (Randlichtstärke),
- *  hair (Glanzband), flat (ohne Schattenwurf, für gemalte Gesichter), edge (abgewetzte helle Kanten, dunkle Kehlen) */
+ *  hair (Glanzband), skin (weiche Haut ohne harte Lichtflecken), edge (abgewetzte helle Kanten, dunkle Kehlen) */
 export const mat = (ramp, o = {}) => ({ ramp: ramp.split(' ').map(hex).map(c => o.glow ? c : tone(c)), ...o });
 /** Gedeckte Farben: weniger Sättigung, tiefere Schatten (Leuchtendes bleibt unberührt) */
 function tone(c) {
@@ -51,7 +51,7 @@ export class Body {
   /** Kapsel von a nach b, Radien ra -> rb */
   cap(m, a, b, ra, rb = ra, opt = {}) { return this._p({ t: 'c', m, a, b, ra, rb, c: V.mix(a, b, 0.5), R: V.len(V.sub(b, a)) / 2 + Math.max(ra, rb) }, opt); }
   ball(m, c, r, opt = {}) { return this.cap(m, c, c, r, r, opt); }
-  /** Ellipsoid; ax = drei Achsen (Vorgabe: Weltachsen) */
+  /** Ellipsoid; ax = drei Achsen (Vorgabe: Weltachsen); comb: Punkt, auf den gekämmtes Haar zuläuft */
   ell(m, c, r, opt = {}) { return this._p({ t: 'e', m, a: c, c, r, ax: opt.ax, R: Math.max(...r) }, opt); }
   /** Quader mit gerundeten Kanten */
   box(m, c, h, opt = {}) { return this._p({ t: 'b', m, a: c, c, h, rd: opt.rd ?? 1, ax: opt.ax, R: V.len(h) + 1 }, opt); }
@@ -114,7 +114,7 @@ export class Body {
   begin() { return [this.prims.length, this.paints.length]; }
   resize([i, j], o, k) {
     const at = p => V.add(o, V.mul(V.sub(p, o), k));
-    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); if (q.e) q.e = at(q.e); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); if (q.pl) { q.pl = q.pl.map((v, i) => i % 4 === 3 ? v * k : v); q.soft *= k; q.swell *= k; } }
+    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); if (q.e) q.e = at(q.e); if (q.comb) q.comb = at(q.comb); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); if (q.pl) { q.pl = q.pl.map((v, i) => i % 4 === 3 ? v * k : v); q.soft *= k; q.swell *= k; } }
     for (const q of this.paints.slice(j)) { q.c = at(q.c); q.R *= k; } if (this.head) this.head = at(this.head); return this;
   }
   /** Bemalung: fn(x, y, z) in Kopfmaßen (1 = Radius R) liefert '#rrggbb' oder null; gilt nur auf Material m */
@@ -127,7 +127,7 @@ export class Body {
 const KIND = { c: 0, e: 1, b: 2, l: 3, t: 4, k: 5, z: 6, p: 7, h: 8, s: 9, o: 10 }, NONE = new Float64Array(0);
 class Shape {
   constructor(q) {
-    this.kind = KIND[q.t]; this.group = q.group; this.k = q.k || 0; this.neg = q.neg ? 1 : 0; this.solid = q.paint ? 1 : 0; this.q = q; this.pl = q.pl ? Float64Array.from(q.pl) : NONE; this.m = q.m;
+    this.kind = KIND[q.t]; this.group = q.group; this.k = q.k || 0; this.neg = q.neg ? 1 : 0; this.solid = q.paint ? 1 : 0; this.q = q; this.pl = q.pl ? Float64Array.from(q.pl) : NONE; this.m = q.m; this.hair = q.m.hair ? 1 : 0;
     this.bump = q.m.bump || 0; this.freq = q.m.freq ?? 0.6; this.reach = q.R + this.k + 0.6 + this.bump; this.R = q.R; this.far = q.R + this.k + this.bump;
     [this.cx, this.cy, this.cz] = q.c; [this.ax, this.ay, this.az] = q.a;
     // u, v, w: Achsen; b*: Verbindung a -> b bzw. Bogenvorschub; r*: Radien oder halbe Kanten
@@ -144,6 +144,9 @@ class Shape {
       case 'z': { u = V.sub(q.e, q.a); b = V.sub(V.sub(q.b, q.a), V.mul(u, 2)); this.l = 1 / V.dot(b, b); this.e0 = q.ra; this.e1 = q.full; this.e2 = q.root; this.e3 = q.end; r = [this.l * V.dot(u, b), 2 * V.dot(u, u), 0]; break; }
       case 's': case 'o': { u = V.sub(q.e, q.a); b = V.sub(V.sub(q.b, q.a), V.mul(u, 2)); v = q.s; this.l = 1 / V.dot(b, b); this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e4 = q.n; const cut = q.t === 's'; this.e2 = cut ? q.th : q.amp; this.e3 = cut ? q.w : q.amp0; r = [this.l * V.dot(u, b), 2 * V.dot(u, u), cut ? q.tip : q.ph]; break; }
     }
+    // Bögen: Sehne a -> b und wie weit die Form höchstens davon absteht, um Fernes billig auszuschließen
+    this.gx = this.gy = this.gz = this.gl = this.pad = 0;
+    if (q.e) { const g = V.sub(q.b, q.a); [this.gx, this.gy, this.gz] = g; this.gl = 1 / (V.dot(g, g) || 1); this.pad = V.len(V.sub(q.e, V.mix(q.a, q.b, 0.5))) * 0.5 + Math.max(q.ra, q.rb ?? 0) * (1 + (q.amp ?? 0)) + (q.w ?? 0) + (q.th ?? 0) + this.bump; }
     [this.ux, this.uy, this.uz] = u; [this.vx, this.vy, this.vz] = v; [this.wx, this.wy, this.wz] = w; [this.bx, this.by, this.bz] = b; [this.rx, this.ry, this.rz] = r;
   }
 }
@@ -152,6 +155,10 @@ let LT = 0;   // Lage entlang der zuletzt berechneten Form (0 = Anfang, 1 = Ende
 function dist(q, px, py, pz) {
   const x = px - q.ax, y = py - q.ay, z = pz - q.az;
   let d = 0;
+  if (q.gl > 0 && CUT < 1e8) {
+    let k = (x * q.gx + y * q.gy + z * q.gz) * q.gl; k = k < 0 ? 0 : k > 1 ? 1 : k; const ex = x - q.gx * k, ey = y - q.gy * k, ez = z - q.gz * k;
+    d = (Math.sqrt(ex * ex + ey * ey + ez * ez) - q.pad) * 0.6; if (d > CUT) return d;
+  }
   switch (q.kind) {
     case 0: {
       let t = q.l > 1e-9 ? (x * q.bx + y * q.by + z * q.bz) / q.l : 0;
@@ -207,8 +214,8 @@ function dist(q, px, py, pz) {
       const ox = x - (2 * q.ux + q.bx * t) * t, oy = y - (2 * q.uy + q.by * t) * t, oz = z - (2 * q.uz + q.bz * t) * t;
       const X = ox * q.vx + oy * q.vy + oz * q.vz, Z = ox * (ty * q.vz - tz * q.vy) + oy * (tz * q.vx - tx * q.vz) + oz * (tx * q.vy - ty * q.vx), Y = Math.abs(ox * tx + oy * ty + oz * tz); let r = q.e0 + q.e1 * t;
       if (q.kind === 9) {
-        if (t > 1 - q.rz) r *= Math.max((1 - t) / q.rz, 0.04); const k = X / (q.e0 + q.e1 * t);
-        const a = Math.abs(X) - r, c = Math.abs(Z - q.e3 * (0.35 + 0.65 * t) * pleat(k * 0.5 * q.e4 + 0.5 * q.e4)) - q.e2, m = a > c ? (a > Y ? a : Y) : (c > Y ? c : Y), A = a > 0 ? a : 0, C = c > 0 ? c : 0, B = Y > 0.02 ? Y : 0;
+        const f = t > 1 - q.rz ? Math.max((1 - t) / q.rz, 0.04) : 1, k = X / r, thin = q.hair ? 0.2 + 0.8 * f : 1; r *= f;
+        const a = Math.abs(X) - r, c = Math.abs(Z - q.e3 * thin * (0.35 + 0.65 * t) * pleat(k * 0.5 * q.e4 + 0.5 * q.e4)) - q.e2 * thin, m = a > c ? (a > Y ? a : Y) : (c > Y ? c : Y), A = a > 0 ? a : 0, C = c > 0 ? c : 0, B = Y > 0.02 ? Y : 0;
         d = (m < 0 || (A === 0 && C === 0 && B === 0) ? (a > c ? a : c) : Math.sqrt(A * A + B * B + C * C)) * 0.62;
       } else {
         r *= 1 + q.e2 * (q.e3 + (1 - q.e3) * t) * pleat(Math.atan2(X, Z) * q.e4 / 6.2831853 + q.rz);
@@ -305,7 +312,7 @@ export function render(body, cfg) {
   const prims = body.prims.map(p => {
     const q = { ...p, a: view(p.a), c: view(p.c) };
     if (p.b) q.b = view(p.b);
-    if (p.e) q.e = view(p.e);
+    if (p.e) q.e = view(p.e); if (p.comb) q.comb = view(p.comb);
     if (p.t === 'e' || p.t === 'b') q.ax = (p.ax ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).map(dir);
     if (p.ax1) q.ax1 = dir(p.ax1);
     if (p.d) { q.d = dir(p.d); q.s = dir(p.s); q.u = dir(p.u); }
@@ -380,9 +387,13 @@ export function render(body, cfg) {
       if (m.edge) v += m.edge * ridge(nrm, zb, w, h, x, y);
       if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; v += grain[i] + 0.20 * sh * smooth(1 - Math.abs(q - 0.86) / 0.075); }
       // Schattierung: drei Flächen (Schatten, Halbton, Licht), dazwischen noch etwas Körper
-      v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : m.lift ? 0.18 : 0.36);
       const N = m.ramp.length;
-      { const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }
+      if (m.skin) {   // Haut: Licht läuft um die Form, nur der Schattenrand bleibt als weiche Kante lesbar
+        const hl = V.norm([L[0], L[1], L[2] + 1]); v = 0.27 + 0.56 * clamp((nl + 0.34) / 1.34) * (0.62 + 0.38 * sh) + 0.09 * (n[1] * 0.5 + 0.5) + 0.05 * Math.max(n[2], 0) - ao * 0.022;
+        v = lerp(v, lerp(0.44, 0.78, smooth((v - 0.48) / 0.18)), 0.30) + 0.07 * Math.pow(Math.max(V.dot(n, hl), 0), 26) * sh;
+        const f = clamp(v, 0, 0.999) * (N - 1), i0 = Math.floor(f); [r, g, b] = V.mix(m.ramp[i0], m.ramp[i0 + 1], f - i0);
+      } else { v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : m.lift ? 0.18 : 0.36);
+        const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }
       // Tiefenkante: hinter einer nahen Kontur einen Ton dunkler
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { const dz = zb[Y * w + X] - z; if (dz > (m.line ?? 2.6) && dz < 1e8) { const c = m.ramp[0]; r = c[0] * 0.7; g = c[1] * 0.7; b = c[2] * 0.7; break; } } }
       for (const q of paints) if (q.m === m) {
@@ -392,7 +403,7 @@ export function render(body, cfg) {
       for (const l of lights) {
         const d = [l.p[0] - (x + 0.5 - ox) / Z, l.p[1] - (oy - y - 0.5) / Z, l.p[2] - z], D = V.len(d); if (D > l.reach) continue;
         const f = (1 - D / l.reach) ** 1.5 * (0.35 + 0.65 * Math.max(V.dot(n, d) / D, 0)) * l.power;
-        const s = f; if (s > 0) { r += l.c[0] * s * 0.8; g += l.c[1] * s * 0.8; b += l.c[2] * s * 0.8; }
+        const s = m.skin ? f * 0.45 : f; if (s > 0) { r += l.c[0] * s * 0.8; g += l.c[1] * s * 0.8; b += l.c[2] * s * 0.8; }
       }
       // Randlicht von hinten oben: nur an der Silhouette
       const fr = Math.pow(1 - Math.max(n[2], 0), 2.2) * clamp(n[1] * 0.6 + n[0] * 0.55 + 0.35) * (m.rim ?? 1);
@@ -438,8 +449,13 @@ function ridge(nrm, zb, w, h, x, y) {
 /** Einzelne Haare: feine helle und dunkle Linien längs der Strähne */
 function strands(q, p, at, power) {
   let s;
+  if (q.comb) {   // gekämmtes Haar: Linien laufen wie Längengrade auf den Punkt comb zu
+    const ax = V.norm(V.sub(q.comb, q.c)), e1 = V.norm(V.cross(ax, [0.2, 1, 0.1])), d = V.sub(p, q.c), a = Math.atan2(V.dot(d, e1), V.dot(d, V.cross(ax, e1)));
+    return power * (Math.sin(a * 23) * 0.45 + Math.sin(a * 61 + Math.sin(a * 9)) * 0.55) * 1.1;
+  }
   if (q.t === 'c') { const d = V.norm(V.sub(q.b, q.a)), side = V.norm([d[1], -d[0], 0.001]); s = (p[0] - q.a[0]) * side[0] + (p[1] - q.a[1]) * side[1]; }
   else if (q.t === 'z') { const t = at, k = 1 - t, d = V.norm(V.add(V.mul(V.sub(q.e, q.a), k), V.mul(V.sub(q.b, q.e), t))), side = V.norm([d[1], -d[0], 0.001]); s = [0, 1].reduce((v, i) => v + (p[i] - (k * k * q.a[i] + 2 * k * t * q.e[i] + t * t * q.b[i])) * side[i], q.a[0]); }
+  else if (q.t === 's') { const t = at, k = 1 - t; s = [0, 1, 2].reduce((v, i) => v + (p[i] - (k * k * q.a[i] + 2 * k * t * q.e[i] + t * t * q.b[i])) * q.s[i], q.a[0]); }
   else s = Math.atan2(p[0] - q.c[0], p[2] - q.c[2] + q.R) * q.R * 0.9;
   return power * (Math.sin(s * 4.1 + 0.7) * 0.5 + Math.sin(s * 9.7 + Math.sin(s * 2.3)) * 0.5) * 0.55;
 }

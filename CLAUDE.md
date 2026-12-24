@@ -232,9 +232,12 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   Farbverläufe, geglättete Kanten, `res` Bildpunkte je Spielpixel (`detail` in
   `modules.mjs`). `Figures.sheet` verkleinert die Rechengröße, sodass im Spiel alles
   weiter in Spielpixeln zählt. Jedes Bild ist einzeln beschnitten (`at`).
-- Köpfe kommen aus `head.mjs`: Schädel, Kiefer, Nase, Augenhöhlen sind Form, der Rest
-  Malerei. Jede Figur bekommt eigene Maße (`FACE` zeigt alle), nie wieder dasselbe Gesicht.
-  Haare, Federn, Mantelbahnen: `Body.curl` (`locks` für Frisuren).
+- Köpfe kommen aus `head.mjs`: Schädel, Kieferlinie, Jochbeine, Augäpfel mit Lidern, Nase und
+  Lippen sind Form; Iris, Wimpern, Brauen, Falten und weiche Schatten legt `paint` in Schichten
+  darüber. Jede Figur bekommt eigene Maße (`FACE` zeigt alle), nie wieder dasselbe Gesicht.
+  Haut hat `skin` im Material (weiches Licht). Frisuren: `locks` (flache, spitze Strähnen, `th` dünn
+  für anliegendes Haar); glatt gekämmtes Haar ist ein Ellipsoid mit `comb` (Linien laufen zum Zopf).
+- Helen schaut freundlich und wach, nicht grimmig (Wunsch des Nutzers, 2026-12-24).
 - Keine Figuren aus Kugeln und Ellipsoiden (Wunsch des Nutzers, 2026-12-24: „wirken wie aus
   Kugeln zusammengesetzt", aber auch „nicht zu eckig"). Bosse, Gegner und Finni bestehen aus
   Platten (`Body.hull`, Hülle um Eckpunkte), Säulen (`Body.prism`) mit weichen Kanten (`soft`)
