@@ -6,6 +6,7 @@ import * as monsters from './monsters.mjs';
 import * as faces from './faces.mjs';
 import * as summons from './summons.mjs';
 import * as props from './props.mjs';
+import * as wolf from './wolf.mjs';
 
 /** Wie viele Bilder werden je Bildnummer gebacken? Langsames braucht am meisten
  *  Zwischenbilder, sonst sieht man es springen; Mündungsfeuer soll flackern. */
@@ -16,9 +17,17 @@ function density({ id, anim, n, loop }) {
   return 2;
 }
 
+/** Bildpunkte je Maßeinheit des Blatts und Überabtastung: Feldfiguren und Brust-
+ *  bilder treffen im Vollbild (1080 Zeilen) genau die Bildschirmpunkte; Kampfbilder
+ *  sind viele und groß, dort genügt weniger. */
+function detail({ id, anim }) {
+  if (id === 'face' || id === 'cut') return { res: 3, ss: 2 };
+  return { res: /^(stand|walk)$/.test(anim) ? 2 : 1.5, ss: 1 };
+}
+
 /** Liste aller Blätter: {id, anim, n Bildnummern, sub Bilder je Nummer, m Bilder
  *  insgesamt, w, h, rows Reihen, loop, mod Entwurfsdatei} */
-export const sheets = [people, monsters, faces, summons, props].flatMap(mod => mod.jobs().map(j => {
+export const sheets = [people, wolf, monsters, faces, summons, props].flatMap(mod => mod.jobs().map(j => {
   const sub = density(j);
-  return { ...j, sub, m: j.loop ? j.n * sub : (j.n - 1) * sub + 1, mod };
+  return { ...j, ...detail(j), sub, m: j.loop ? j.n * sub : (j.n - 1) * sub + 1, mod };
 }));

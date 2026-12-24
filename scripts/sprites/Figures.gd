@@ -1,16 +1,21 @@
 class_name Figures
 extends RefCounted
-## Alle Figuren des Spiels: Helden, Dorfbewohner, 13 Gegner und 4 Bosse aus den
-## selbst gebackenen Blättern in assets/figures (Werkzeug: tools/figures).
-## Zwischen zwei Bildnummern liegen gebackene Zwischenbilder, damit Bewegungen
-## fließen. Nur "stand" und "walk" haben drei Zeilen
-## (seitlich, von vorn, von hinten). Alle Figuren blicken nach rechts, der
-## Kampf spiegelt die Helden. Ein Blattpixel ist immer ein Bildschirmpixel. Maße und Bildzahlen stehen in FigureSheets.gd.
+## Alle Figuren des Spiels: Helden, Helens Wolf, Dorfbewohner, 13 Gegner und
+## 4 Bosse aus den selbst gebackenen Blättern in assets/figures (Werkzeug:
+## tools/figures). Zwischen zwei Bildnummern liegen gebackene Zwischenbilder, damit
+## Bewegungen fließen. Nur "stand" und "walk" haben drei Zeilen (seitlich, von vorn,
+## von hinten). Alle Figuren blicken nach rechts, der Kampf spiegelt die Helden.
+##
+## Die Blätter sind feiner gezeichnet als die Spielfläche (960 x 540), jedes Bild ist
+## einzeln beschnitten. Nach außen zählt trotzdem alles in Spielpixeln: das Blatt
+## bekommt beim Laden eine entsprechend kleinere Rechengröße, und "margin" ergänzt
+## den leeren Rand. Maße und Bildzahlen stehen in FigureSheets.gd.
 
 const DIR := "res://assets/figures/"
 const ROWS := {"side": 0, "down": 1, "up": 2}
 
 static var _cache := {}   # "id/anim" -> Bilder je Zeile und gebackenem Bild
+static var _table := {}   # "id/anim" -> Lage der Bilder im Blatt
 
 static func _info(id: String, anim: String) -> Dictionary:
 	return (FigureSheets.DATA.get(id, {}) as Dictionary).get(anim, {})
@@ -37,22 +42,54 @@ static func picture(id: String, anim: String, frame: float, row := 0) -> Texture
 	var key := id + "/" + anim
 	if not _cache.has(key):
 		_cache[key] = {}
+		_table[key] = Marshalls.base64_to_raw(info["at"])
 	var made: Dictionary = _cache[key]
-	var m: int = info.get("m", info["n"])
-	var k := _baked(info, frame) + row * m
+	var k := _baked(info, frame) + row * int(info.get("m", info["n"]))
 	if made.has(k):
 		return made[k]
-	# Gespeichert ist nur der bemalte Ausschnitt; "margin" ergänzt den leeren Rand,
-	# damit Mitte und Fußlinie bei allen Blättern gleich liegen.
-	var cut: Array = info.get("cut", [0, 0, info["w"], info["h"]])
-	var cols: int = info.get("cols", m)
+	var res: float = info["res"]
+	var t: PackedByteArray = _table[key]
+	var v := []
+	for i in 6:
+		v.append(t.decode_s16(k * 12 + i * 2) / res)
 	var at := AtlasTexture.new()
-	at.atlas = Fx.fetch(path(id, anim))
-	at.region = Rect2((k % cols) * int(cut[2]), (k / cols) * int(cut[3]), cut[2], cut[3])
-	at.margin = Rect2(cut[0], cut[1], int(info["w"]) - int(cut[2]), int(info["h"]) - int(cut[3]))
+	at.atlas = sheet(id, anim)
+	at.region = Rect2(v[0], v[1], v[2], v[3])
+	at.margin = Rect2(v[4], v[5], float(info["w"]) - v[2], float(info["h"]) - v[3])
 	at.set_meta("foot", float(info["foot"]))
+	# Abstand der Fußlinie von der Unterkante des Ausschnitts (Fx.UNIT_SHADER_CODE)
+	at.set_meta("drop", v[5] + v[3] - float(info["h"]) * 0.5 - float(info["foot"]))
+	at.set_meta("sheet", Vector2(info["size"][0], info["size"][1]) / res)
 	made[k] = at
 	return at
+
+## Ausschnitt eines Bildes in Spielpixeln (Köpfe in der Gruppenleiste).
+static func crop(id: String, anim: String, part: Rect2) -> Texture2D:
+	var full := picture(id, anim, 0) as AtlasTexture
+	var have := Rect2(full.margin.position, full.region.size)
+	var cut := part.intersection(have)
+	var at := AtlasTexture.new()
+	at.atlas = full.atlas
+	at.region = Rect2(full.region.position + cut.position - have.position, cut.size)
+	at.margin = Rect2(cut.position - part.position, part.size - cut.size)
+	return at
+
+## Lädt ein Blatt und verkleinert seine Rechengröße auf Spielpixel.
+static func sheet(id: String, anim: String) -> Texture2D:
+	var tex: Texture2D = Fx.fetch(path(id, anim))
+	if not tex.has_meta("fine"):
+		var info := _info(id, anim)
+		tex.set_meta("fine", true)
+		RenderingServer.texture_set_size_override(tex.get_rid(), roundi(info["size"][0] / float(info["res"])), roundi(info["size"][1] / float(info["res"])))
+	return tex
+
+## Vergisst die Blätter dieser Figuren, damit der Speicher nicht mit jedem Kampf
+## wächst. Was noch zu sehen ist, bleibt bestehen, solange es jemand hält.
+static func release(ids: Array) -> void:
+	for id: String in ids:
+		for anim: String in FigureSheets.DATA.get(id, {}):
+			_cache.erase(id + "/" + anim)
+			Fx.forget(path(id, anim))
 
 ## Lässt eine Bildfolge endlos laufen; fps = Bildnummern je Sekunde.
 static func play(s: Sprite2D, id: String, anim: String, fps: float) -> Tween:
@@ -61,7 +98,7 @@ static func play(s: Sprite2D, id: String, anim: String, fps: float) -> Tween:
 	tw.tween_method(func(f: float): s.texture = picture(id, anim, f), 0.0, n, n / fps)
 	return tw
 
-## Abstand der Fußlinie von der Bildmitte in Blattpixeln.
+## Abstand der Fußlinie von der Bildmitte in Spielpixeln.
 static func foot(tex: Texture2D) -> float:
 	return float(tex.get_meta("foot", tex.get_height() * 0.5))
 

@@ -28,6 +28,9 @@ static func fetch(path: String) -> Resource:
 		_kept[path] = load(path)
 	return _kept[path]
 
+static func forget(path: String) -> void:
+	_kept.erase(path)
+
 # Nachbearbeitung der Bühne in EINEM Durchgang; jeder weitere kostet im Vollbild
 # mehrere Millisekunden, und der Kompatibilitäts-Renderer kopiert den Schirm je
 # Ebene ohnehin nur einmal:
@@ -317,6 +320,8 @@ uniform float bend = 0.0;
 uniform float squash = 0.0;
 uniform float rate = 0.4;
 uniform float phase = 0.0;
+uniform float drop = 0.0;    // so weit reicht der Ausschnitt unter die Fußlinie
+uniform float height = 140.0;  // Körperhöhe
 const float PAD = 28.0;
 varying vec4 v_col;
 
@@ -337,7 +342,8 @@ void fragment() {
 	vec2 px = TEXTURE_PIXEL_SIZE * texel;
 	vec4 r = vec4(REGION_RECT.xy, abs(REGION_RECT.zw));  // gespiegelt = negative Breite
 	// Zeile von unten (0 = Füße, 1 = Scheitel) und Takt der Eigenbewegung
-	float up = clamp((r.y + r.w - UV.y) / r.w, 0.0, 1.0);
+	float foot = r.y + r.w - drop * TEXTURE_PIXEL_SIZE.y;
+	float up = clamp((foot - UV.y) / (height * TEXTURE_PIXEL_SIZE.y), 0.0, 1.0);
 	float t = (TIME * rate + phase) * 6.2832;
 	float wave = sin(t);
 	float shift = (bend + sway * sin(t * 0.5)) * up * up;
@@ -349,7 +355,6 @@ void fragment() {
 	float wide = 1.0 + tall * 0.7;
 	float cx = r.x + r.z * 0.5;
 	uv.x = cx + (uv.x - cx) / wide;
-	float foot = r.y + r.w;
 	uv.y = foot - (foot - uv.y) / max(1.0 - tall, 0.2);
 	uv.y -= breathe * (0.5 + 0.5 * wave) * smoothstep(0.15, 0.6, up) * px.y;
 	vec4 tex = texture(TEXTURE, uv) * inside(uv, r);
@@ -359,15 +364,13 @@ void fragment() {
 		col.rgb += rim_col.rgb * rim_col.a * open;
 	}
 	col.rgb = mix(col.rgb, flash_col.rgb, flash * step(0.05, tex.a));
-	if (outline_col.a > 0.0 && tex.a < 0.1) {
+	if (outline_col.a > 0.0 && tex.a < 0.5) {
 		vec2 e = vec2(px.x, 0.0), f = vec2(0.0, px.y);
 		float n = texture(TEXTURE, uv + e).a * inside(uv + e, r)
 			+ texture(TEXTURE, uv - e).a * inside(uv - e, r)
 			+ texture(TEXTURE, uv + f).a * inside(uv + f, r)
 			+ texture(TEXTURE, uv - f).a * inside(uv - f, r);
-		if (n > 0.5) {
-			col = outline_col;
-		}
+		col = mix(col, outline_col, clamp(n, 0.0, 1.0) * (1.0 - tex.a));
 	}
 	COLOR = col;
 }
@@ -637,26 +640,15 @@ static func scenery_material(picture: Texture2D, dark: Color, mid: Color, light:
 static var _ui_font: Font
 static var _panel_tex := {}
 
-## Pixelschrift für die ganze Oberfläche (DotGothic16, SIL OFL 1.1) — die
-## klassische JRPG-Textschrift; lateinische Zeichen sind gleich breit, die
-## Symbole der Spieltexte (Sterne, Rauten, Pfeile) bringt sie selbst mit.
-## Was ihr fehlt, kommt weiter aus der Standardschrift der Engine.
+## Schrift der ganzen Oberfläche: Lato (SIL OFL 1.1), klar und ohne Pixelkanten.
+## Symbole der Spieltexte (Sterne, Rauten, Pfeile), die ihr fehlen, kommen aus
+## DotGothic16, der Rest aus der Standardschrift der Engine.
 static func ui_font() -> Font:
 	if _ui_font == null:
-		var p := "res://assets/fonts/DotGothic16.ttf"
-		if ResourceLoader.exists(p):
-			var f: FontFile = load(p)
-			# Ligaturen aus: die Verbindung "fi" dieser Schrift liest sich wie ein
-			# anderer Buchstabe ("fire" sah aus wie "Are").
-			var ts := TextServerManager.get_primary_interface()
-			if ts != null:
-				f.opentype_feature_overrides = {
-					ts.name_to_tag("liga"): 0, ts.name_to_tag("clig"): 0,
-					ts.name_to_tag("dlig"): 0, ts.name_to_tag("calt"): 0}
-			var fb: Font = ThemeDB.fallback_font
-			if fb != null and fb != f:
-				f.fallbacks = [fb]
-			_ui_font = f
+		var f: FontFile = load("res://assets/fonts/Lato-Regular.ttf")
+		var signs: FontFile = load("res://assets/fonts/DotGothic16.ttf")
+		f.fallbacks = [signs, ThemeDB.fallback_font]
+		_ui_font = f
 	return _ui_font
 
 ## Einmal beim Start: Schrift und Fensterrahmen als Standard für alle
@@ -667,11 +659,7 @@ static func install_ui_theme() -> void:
 	var f := ui_font()
 	if th == null:
 		return
-	if f != null:
-		var old: Font = th.default_font
-		if old != null and old != f and f is FontFile:
-			(f as FontFile).fallbacks = [old]
-		th.default_font = f
+	th.default_font = f
 	th.set_stylebox("panel", "PanelContainer", panel_style())
 
 ## Fensterfläche: durchscheinender Schwarzlack, der nach unten dunkler wird,

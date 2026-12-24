@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://do0hgltycn4r5"
-path="res://.godot/imported/rax_attack2.png-9ce191922f96a83d958c4b1f04e7c6c4.ctex"
+uid="uid://k1voa1kitm6s"
+path="res://.godot/imported/wolf_idle.png-318e3f9e46a0582323e912c69e622c2c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/figures/rax_attack2.png"
-dest_files=["res://.godot/imported/rax_attack2.png-9ce191922f96a83d958c4b1f04e7c6c4.ctex"]
+source_file="res://assets/figures/wolf_idle.png"
+dest_files=["res://.godot/imported/wolf_idle.png-318e3f9e46a0582323e912c69e622c2c.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

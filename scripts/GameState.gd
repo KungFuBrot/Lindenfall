@@ -36,10 +36,10 @@ const ITEMS := {
 ##            Monopolfürst fiele als erster zu leicht (messen mit AUTOPLACE)
 ##   gap      Runden Luft zwischen einem Großangriff und dem nächsten Aufladen
 const BOSS_TUNING := {
-	"boss":  {"hp": 1.25, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2, "place": [[1.0, 1.0], [1.0, 0.80], [1.25, 0.80]]},
-	"boss2": {"hp": 1.6, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.8, "ult": [2.8, 3.35], "gap": 2, "place": [[1.15, 1.2], [1.0, 1.0], [1.0, 1.0]]},
-	"boss3": {"hp": 2.6, "atk": 1.5, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.7, "ult": [2.7, 3.2], "gap": 2},
-	"boss4": {"hp": 2.6, "atk": 1.55, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2},
+	"boss":  {"hp": 1.4, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2, "place": [[1.0, 1.0], [1.0, 0.80], [1.25, 0.80]]},
+	"boss2": {"hp": 1.8, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.8, "ult": [2.8, 3.35], "gap": 2, "place": [[1.15, 1.2], [1.0, 1.0], [1.0, 1.0]]},
+	"boss3": {"hp": 2.75, "atk": 1.5, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.7, "ult": [2.7, 3.2], "gap": 2},
+	"boss4": {"hp": 3.0, "atk": 1.55, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2},
 }
 ## Normale Gegner: leicht angehoben, damit auch der Weg zum Boss zehrt.
 const MOB_TUNING := {"hp": 1.15, "atk": 1.15}
@@ -85,10 +85,10 @@ const ENEMIES := {
 		"entrance_line": "The sludge churns — something enormous heaves itself out of the settling tank!",
 		"intro": [
 			["Smokestack Baron", "Who is letting the cold in?! Do you know what happens when this fire goes out?"],
-			["Helen", "The river would live. The fish would. Children could swim again."],
-			["Smokestack Baron", "A child would FREEZE! Never again! This fire never sleeps!"],
-			["Helen", "Then it's time someone told you that it's morning."],
-],
+			["Finni", "Voice match: 94 percent. ... Konrad? It is me. You built me."],
+			["Smokestack Baron", "There is no Konrad! There is only the FIRE! And it never sleeps!"],
+			["Helen", "There's a man under that mask. Hold still, smith. This will hurt."],
+		],
 		"aoe_name": "Toxic Flood", "ultimate_name": "Black Sky",
 		"ultimate2_name": "Core Meltdown"},
 	# --- Konzernturm: die Kapitalisten ---
@@ -111,8 +111,8 @@ const ENEMIES := {
 			["Monopoly Prince", "Every breath in this house is entered in the books. You already owe me for nine hundred and four."],
 			["Finni", "Calculation complete: you own 97 percent of this valley and 0 percent of its decency."],
 			["Monopoly Prince", "What is mine cannot be lost! Do you understand? NOTHING gets lost in here!"],
-			["Finni", "Objection. You did."],
-],
+			["Janosch", "You did, Aldric. Your name fell, and greed moved into the empty house."],
+		],
 		"aoe_name": "Coin Hail", "ultimate_name": "Hostile Takeover",
 		"ultimate2_name": "Market Crash"},
 	# --- Hassfestung: die Rassisten und Nationalisten ---
@@ -137,10 +137,10 @@ const ENEMIES := {
 		"entrance_line": "The embers thicken into a shadow — it is taking shape!",
 		"intro": [
 			["The Divider", "No one gets in! No one gets out! Behind a wall, nobody goes missing!"],
-			["Janosch", "Strange. From far away you looked like a wall. Up close, you're just a lonely man, shouting."],
-			["The Divider", "I divided them ALL! Village against village! Brother against brother!"],
-			["Janosch", "And yet three strangers stand before you, side by side. It didn't work."],
-],
+			["Janosch", "Hello again, gatekeeper. You wear your fear on the outside now."],
+			["The Divider", "I know no one! I divided them ALL! Village against village! Brother against brother!"],
+			["Helen", "And yet we stand here side by side. Two hunters, a stove and a wolf. It didn't work."],
+		],
 		"aoe_name": "Hate Tirade", "ultimate_name": "Wall of Hate",
 		"ultimate2_name": "Fault Line"},
 	# --- Die Leere: keine Emotionen, Einsamkeit, Gleichgültigkeit ---
@@ -165,7 +165,7 @@ const ENEMIES := {
 			["Helen", "Give them back. All the names."],
 			["The Silence", "They asked me to take them. Every one of them, once, in the dark: let me forget. I am only being kind."],
 			["Helen", "That isn't kindness. That's just quiet."],
-],
+		],
 		"aoe_name": "Gray Veil", "ultimate_name": "The Great Forgetting",
 		"ultimate2_name": "Oblivion"},
 }
@@ -246,6 +246,9 @@ func reset_party() -> void:
 				{"name": "Storm Cut", "cost": 2, "target": "one",
 					"power": 13, "kind": "stormcut",
 					"desc": "A swift single strike."},
+				{"name": "Moonfang", "cost": 6, "target": "one",
+					"power": 20, "kind": "moonfang",
+					"desc": "Helen and Yuki hunt as one under a second moon."},
 				{"name": "Focus Pierce", "cost": 3, "target": "one",
 					"power": 16, "kind": "pierce", "unlock_bosses": 1,
 					"desc": "Pierces through defense."},

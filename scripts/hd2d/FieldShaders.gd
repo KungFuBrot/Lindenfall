@@ -192,12 +192,12 @@ void fragment() {
 }
 "
 
-## Figuren: Pixelblatt auf einer stehenden Karte. Das Licht zählt ohne
+## Figuren: Bild auf einer stehenden Karte. Das Licht zählt ohne
 ## Einfallswinkel, sonst wäre eine Figur mit der Lampe im Rücken schwarz.
 const FIGURE := "
 shader_type spatial;
-render_mode cull_disabled, shadows_disabled, specular_disabled;
-uniform sampler2D tex : source_color, filter_nearest, repeat_disable;
+render_mode cull_disabled, shadows_disabled, specular_disabled, depth_prepass_alpha;
+uniform sampler2D tex : source_color, filter_linear, repeat_disable;
 uniform vec4 region = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float flip = 0.0;
 uniform vec4 tint : source_color = vec4(1.0);
@@ -208,7 +208,10 @@ void fragment() {
 	vec2 uv = UV;
 	if (flip > 0.5) { uv.x = 1.0 - uv.x; }
 	vec4 t = texture(tex, region.xy + uv * region.zw);
-	if (t.a < 0.5) { discard; }
+	// Umriss auf rund einen Bildpunkt schärfen: glatt, aber nicht verwaschen
+	float edge = clamp((t.a - 0.5) / max(fwidth(t.a), 0.001) + 0.5, 0.0, 1.0);
+	if (edge < 0.02) { discard; }
+	ALPHA = edge;
 	if (fade < 1.0 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy * 0.5), vec2(0.06711056, 0.00583715)))) > fade) { discard; }
 	EMISSION = (ghost.rgb * 0.45 + t.rgb * ghost.rgb) * ghost.a;
 	ALBEDO = t.rgb * tint.rgb * (1.0 - ghost.a * 0.7);

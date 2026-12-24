@@ -6,9 +6,17 @@ extends RefCounted
 ## Kern: Vor zwanzig Wintern ging ein Kind in den Schnee und kam nicht zurück.
 ## Vier Menschen gaben sich die Schuld. Drei schworen, dass so etwas nie wieder
 ## geschieht: der Schmied (nie wieder Kälte), der Händler (nie wieder ein Verlust),
-## der Torwächter (nie wieder jemand durchs Tor). Aus den Schwüren wurden Plagen.
-## Der Vierte, Theobald, nahm ihren Namen vom Baum, damit niemand trauern muss;
-## daraus wurde die Stille. Das Kind war Mira, Helens Schwester.
+## der Torwächter (nie wieder jemand durchs Tor). Der Vierte, Theobald, nahm ihren
+## Namen vom Baum, damit niemand trauern muss. So lernte die Stille, Namen zu nehmen.
+##
+## Warum Menschen zu Dämonen werden: Fällt der Name vom Baum, vergisst man, wer man
+## ist. Übrig bleibt nur, was man geschworen hat; dann legt sich eine Maske auf das
+## leere Gesicht. Wer beim Namen gerufen wird, kommt zurück.
+##
+## Helen und Janosch sind Dämonenjäger. Helen weiß nicht, woher sie stammt (sie war
+## das kranke Mädchen, das Kind war Mira, ihre Schwester). Yuki, ihr Wolf, trägt
+## Miras Schal. Finni wurde von Konrad gebaut, dem verschwundenen Schmied, und zieht
+## mit, um ihn zu finden. Ob Janosch ein Engel ist, bleibt offen: es wird nie gesagt.
 
 const TREE := Vector3(10.0, 0, 7.45)
 const GOLD := Color(1.0, 0.72, 0.36)
@@ -97,6 +105,53 @@ static func brush(ui: Node, sign_: String, at: Vector2, size: float, tint: Color
 	ui.add_child(t)
 	return t
 
+## Die Gruppe steht beisammen: Helen vorn, Yuki bei ihr. Liefert die vier.
+static func _hunters(c: Cinema, x: float, z: float, look := "side") -> Array[Cinema.Actor]:
+	var k := 1.0 if look != "left" else -1.0
+	var out: Array[Cinema.Actor] = []
+	for e: Array in [["serena", 0.0, 0.0], ["wolf", 0.55, 0.95], ["milo", -1.25, -0.35], ["rax", -1.45, 0.85]]:
+		out.append(c.actor(e[0], x + float(e[1]) * k, z + float(e[2]), look))
+	return out
+
+## Die Maske schwebt, rötlich angeleuchtet, ohne Bodenschatten.
+static func _mask(c: Cinema, at: Vector3) -> Cinema.Actor:
+	var mask := c.actor("fx", at.x, at.z, "side", "mask", 5.0)
+	mask.f.position = at
+	(mask.f.get_child(0) as Node3D).visible = false
+	Kit3D.lamp(mask.f, Vector3(0, 0, 0.7), Color(1.0, 0.24, 0.16), 3.4, 2.2)
+	AudioManager.play_sfx("possess")
+	return mask
+
+## Ein Mensch ohne Namen: der Zettel fällt leer herab, eine Maske senkt sich, und
+## was er geschworen hat, nimmt seine Gestalt an. "who" steht schon im Bild.
+static func _possess(c: Cinema, who: Cinema.Actor, boss: String, tint: Color) -> void:
+	var at := who.f.position
+	who.look("down")
+	AudioManager.play_sfx("paper")
+	_falling(c, at + Vector3(-0.5, 3.4, 0.5), at + Vector3(-0.35, 0.08, 0.7), 2.0)
+	await c.hold(1.7)
+	var mask := _mask(c, at + Vector3(0, 3.6, 0.12))
+	mask.f.create_tween().tween_property(mask.f, "position:y", at.y + 1.62, 1.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	c.saturate(0.75, 1.5)
+	for i in 3:
+		Kit3D.smoke(c.land, at + Vector3((i - 1) * 0.5, 0.1, -0.1), Color(0.03, 0.02, 0.05, 0.85), 1.0, 14)
+	await c.hold(1.75)
+	who.f.create_tween().tween_method(func(t: float) -> void: who.f.tint(Color.WHITE.lerp(Color(0.02, 0.01, 0.03), t)), 0.0, 1.0, 0.5)
+	c.shake(0.08)
+	await c.hold(0.55)
+	AudioManager.play_sfx("roar")
+	c.flash(tint, 0.8)
+	c.shake(0.20)
+	who.f.visible = false
+	mask.f.visible = false
+	var demon := c.actor(boss, at.x, at.z, who.dir if who.dir == "left" else "side", "idle", 2.4)
+	demon.f.ghost(Color(tint, 0.9))
+	demon.f.create_tween().tween_method(func(t: float) -> void: demon.f.ghost(Color(tint, 0.9 * (1.0 - t))), 0.0, 1.0, 1.4)
+	demon.play("roar", 9.0, true)
+	Kit3D.lamp(c.land, at + Vector3(0, 1.6, 1.8), tint, 6.0, 2.4)
+	c.saturate(0.16, 0.6)
+	await c.hold(1.9)
+
 ## ---------- Eröffnung ----------
 
 static func intro(c: Cinema) -> void:
@@ -126,84 +181,78 @@ static func intro(c: Cinema) -> void:
 	await c.curtain(1.0, 0.5)
 	# 3 Vier Laternen
 	mira.f.visible = false
-	var seekers: Array[Cinema.Actor] = []
-	for s: Array in [["npc_smith", 4.4, 9.6], ["npc_trader", 5.9, 10.4], ["npc_warden", 7.6, 9.5], ["npc_elder", 3.0, 10.3]]:
-		var a := c.actor(s[0], s[1], s[2])
+	for q: Array in [["npc_smith", 4.4, 9.6], ["npc_trader", 5.9, 10.4], ["npc_warden", 7.6, 9.5], ["npc_elder", 3.0, 10.3]]:
+		var a := c.actor(q[0], q[1], q[2])
 		a.f.tint(Color(0.42, 0.46, 0.66))
 		_carry(a, 3.0, 1.9)
-		seekers.append(a)
-		c.walk(a, float(s[1]) + 5.6, s[2], 7.4)
+		c.walk(a, float(q[1]) + 5.6, q[2], 7.4)
 	c.ride(TREE + Vector3(-3.0, 2.8, 7.4), TREE + Vector3(0.3, 2.9, 7.4), 7.4, 38.0)
 	c.curtain(0.0, 0.7)
-	await c.tell("Four people searched for her until dawn.", 3.6)
-	await c.tell("They came home with an empty lantern.", 3.4)
-	# 4 bis 6 Die drei Schwüre
-	await c.card("One swore that no one would ever be cold again.", c.stage.bind("dungeon", false, 13.0))
-	var baron := c.actor("boss", 17.6, 8.6, "side", "idle", 2.4)
-	for x: float in [15.6, 20.0]:
-		Kit3D.fire(c.land, Vector3(x, 0, 7.4), Color(0.80, 1.0, 0.35), 1.5, 6.5, 2.6)
-	Kit3D.smoke(c.land, Vector3(17.6, 0.6, 7.0), Color(0.16, 0.20, 0.12, 0.7), 1.9, 16)
-	_menace(c, baron, Vector3(17.6, 0, 8.6), "eruption")
-	await c.hold(3.5)
-	await c.card("One swore that nothing would ever be lost again.", c.stage.bind("dungeon2", false, 13.0))
+	await c.tell("Four people searched for her until dawn.", 3.2)
+	await c.tell("Three of them swore an oath. The fourth took her name down.", 3.8)
+	# 4 Heute: ein Name fällt, und ein Mensch vergisst sich selbst
+	await c.card("Twenty years later, the names began to fall by themselves.", c.stage.bind("town"), 1.8)
+	names(c.land, 0.0, 16)
+	var konrad := c.actor("npc_smith", 11.4, 9.4, "left")
+	c.ride(Vector3(10.6, 3.5, 15.1), Vector3(11.3, 3.5, 14.9), 9.0, 44.0)
+	await c.curtain(0.0, 0.6)
+	c.caption("Whose name falls, forgets who he is. Only the oath is left ...")
+	_later(c, 3.2, c.caption.bind("... and something else moves in."))
+	await _possess(c, konrad, "boss", Color(0.72, 1.0, 0.34))
+	# 5 Die beiden anderen
+	await c.card("\"Nothing will ever be lost again.\"", c.stage.bind("dungeon2", false, 13.0), 1.0)
 	var prince := c.actor("boss2", 11.4, 10.6, "side", "idle", 2.4)
 	_coin_rain(c, Vector3(11.4, 0, 10.4))
 	_menace(c, prince, Vector3(11.4, 0, 10.6), "coin_hit")
-	await c.hold(3.5)
-	await c.card("One swore that no one would ever pass the gate again.", c.stage.bind("dungeon3", false, 13.0))
+	await c.hold(3.1)
+	await c.card("\"No one will ever pass this gate again.\"", c.stage.bind("dungeon3", false, 13.0), 1.0)
 	var divider := c.actor("boss3", 18.2, 6.6, "side", "idle", 2.4)
 	for x: float in [16.6, 19.8]:
 		Kit3D.fire(c.land, Vector3(x, 0, 5.6), Color(1.0, 0.34, 0.16), 1.5, 6.5, 2.6)
 	_menace(c, divider, Vector3(18.2, 0, 6.6), "stone_rise")
-	await c.hold(3.5)
-	# 7 Der Vierte
-	await c.card("The fourth swore nothing.\nHe only reached up into the tree.", c.stage.bind("town", true))
-	names(c.land, 0.7)
-	var elder := c.actor("npc_elder", 9.6, 9.0, "up")
-	elder.f.tint(Color(0.20, 0.22, 0.34))
-	c.ride(TREE + Vector3(-0.4, 3.0, 8.4), TREE + Vector3(-0.3, 3.7, 7.4), 5.0)
-	await c.curtain(0.0, 0.6)
-	await c.hold(0.7)
-	AudioManager.play_sfx("paper")
-	_falling(c, TREE + Vector3(-0.35, 2.5, 1.7), TREE + Vector3(-0.32, 1.55, 1.75), 1.6)
-	await c.hold(1.3)
-	AudioManager.play_sfx("astray")
-	c.saturate(1.0, 1.0)
-	await c.hold(1.4)
-	# 8 Heute
-	await c.card("Tonight, the names are falling.", c.stage.bind("town"))
+	await c.hold(3.1)
+	# 6 Die Jäger
+	await c.card("When people turn into demons, someone sends for the hunters.", c.stage.bind("town"))
 	AudioManager.play_music("title")
-	names(c.land, 0.0)
-	var helen := c.actor("serena", 9.1, 9.7, "up")
-	var janosch := c.actor("milo", 7.7, 9.9, "side")
-	var finni := c.actor("rax", 10.6, 9.9, "left")
-	for i in 12:
+	names(c.land, 0.0, 16)
+	for i in 8:
 		_falling(c, TREE + Vector3(randf_range(-2.2, 2.2), randf_range(2.6, 4.4), randf_range(0.6, 1.8)),
-			TREE + Vector3(randf_range(-3.0, 3.0), 0.12, randf_range(1.2, 3.4)), randf_range(4.0, 9.0), 0.30)
-	_falling(c, TREE + Vector3(-0.2, 3.6, 2.0), TREE + Vector3(-0.72, 0.85, 2.42), 4.2)
-	c.ride(TREE + Vector3(-0.5, 5.2, 10.4), TREE + Vector3(-0.7, 2.75, 7.6), 6.0)
-	AudioManager.play_sfx("paper")
-	await c.curtain(0.0, 0.8)
-	await c.hold(4.2)
-	helen.look("side")
-	await c.say("Helen", "It's blank. There was a name on this one. I'm sure of it.")
-	janosch.look("side")
-	await c.say("Janosch", "They're all blank. And tomorrow, no one will know who they belonged to.", true)
-	finni.look("left")
-	await c.say("Finni", "Forty-one names lost since sundown. Someone has to go and ask why.")
+			TREE + Vector3(randf_range(-3.0, 3.0), 0.12, randf_range(1.2, 3.4)), randf_range(5.0, 11.0), 0.30)
+	var finni := c.actor("rax", 8.6, 9.7, "side")
+	var helen := c.actor("serena", 15.0, 9.4, "left")
+	var yuki := c.actor("wolf", 14.2, 10.3, "left")
+	var janosch := c.actor("milo", 16.2, 9.1, "left")
+	c.ride(Vector3(11.8, 3.0, 14.9), Vector3(10.3, 2.6, 14.3), 5.0, 42.0, 38.0)
+	c.curtain(0.0, 0.8)
+	c.walk(yuki, 10.4, 10.3, 3.7)
+	c.walk(helen, 11.1, 9.4, 3.8)
+	c.walk(janosch, 12.3, 9.1, 3.8)
+	await c.hold(4.0)
+	await c.say("Finni", "Hunters. My maker is missing. Konrad, the smith. He built me. Please find him.")
+	await c.say("Janosch", "A stove that says please. We should have come sooner.", true)
+	await c.say("Helen", "Can you walk?", true)
+	await c.say("Finni", "He insisted on legs. I now believe he knew why.")
 	c.hush()
-	helen.look("down")
-	c.ride(TREE + Vector3(-0.7, 2.75, 7.6), TREE + Vector3(-0.4, 5.9, 9.0), 4.6)
-	await c.hold(1.6)
+	finni.look("side")
+	yuki.play("howl", 9.0, true)
+	AudioManager.play_sfx("howl")
+	c.ride(Vector3(10.3, 2.6, 14.3), TREE + Vector3(-0.2, 5.9, 9.0), 4.4, 38.0, 30.0)
+	await c.hold(1.8)
 	c.flash(Color(1.0, 0.94, 0.86), 0.9)
 	AudioManager.play_sfx("stamp")
 	var board := Control.new()
 	board.position = Vector2(150, 96)
 	c.ui.add_child(board)
 	Title.logo(board)
-	await c.hold(3.4)
+	await c.hold(3.2)
 	board.create_tween().tween_property(board, "modulate:a", 0.0, 0.5)
 	await c.curtain(1.0, 0.5)
+
+## Ruft etwas nach einigen Sekunden auf, ohne zu warten; endet mit der Szene.
+static func _later(c: Cinema, secs: float, what: Callable) -> void:
+	var tw := c.create_tween()
+	tw.tween_interval(secs)
+	tw.tween_callback(what)
 
 ## Eine Plage stellt sich vor: Kamera fährt von unten heran, Gebrüll, Beben.
 static func _menace(c: Cinema, boss: Cinema.Actor, at: Vector3, sound: String) -> void:
@@ -261,26 +310,37 @@ static func _beacon(c: Cinema) -> void:
 	c.saturate(0.85, 1.0)
 	await c.tell("It was the only light you could see from the forest.", 3.2)
 	await c.curtain(1.0, 0.5)
-	# Danach: das Feuer, das nie schläft, und der kleine Ofen auf Beinen
+	# Danach: der kleine Ofen auf Beinen
 	hearth.visible = true
 	konrad.f.position = c.ground(8.2, 6.9)
 	var finni := c.actor("rax", 9.4, 7.6, "left")
 	AudioManager.play_sfx("fire")
+	c.saturate(0.34, 0.1)
 	c.ride(Vector3(8.2, 2.8, 14.0), Vector3(8.8, 2.7, 13.2), 9.0, 34.0)
 	await c.curtain(0.0, 0.5)
 	konrad.look("side")
-	await c.say("Konrad", "Then I will build a fire that never sleeps. And you, little stove: go and find her. Don't stop.", true)
+	await c.say("Konrad", "You'll have a fire inside that never goes out, little stove. And legs. Now go and find her.", true)
+	await c.say("Konrad", "And I swear: no one in this valley will ever be cold again.", true)
 	c.hush()
 	c.walk(finni, 14.8, 8.8, 4.0)
-	await c.hold(2.4)
+	await c.hold(2.0)
+	# Die Nacht, in der sein Name fiel
+	await c.card("Twenty years he kept that oath. Then his name fell.", c.stage.bind("dungeon"), 1.2)
+	var smith := c.actor("npc_smith", 17.8, 9.8, "left")
+	Kit3D.lamp(c.land, Vector3(17.4, 1.8, 11.4), Color(1.0, 0.80, 0.56), 5.0, 1.8)
+	c.ride(Vector3(17.0, 3.6, 18.6), Vector3(17.6, 3.5, 18.0), 8.0, 33.0)
+	await c.curtain(0.0, 0.5)
+	await c.say("Konrad", "Keep it burning ... for whom? Who am I ... doing this for?")
+	c.hush()
+	await _possess(c, smith, "boss", Color(0.72, 1.0, 0.34))
 	# Heute
-	await c.card("Twenty years later", c.stage.bind("dungeon"), 0.7)
+	await c.card("Now the mask is broken.", c.stage.bind("dungeon"), 0.6)
 	AudioManager.play_music("town")
 	_circle(c, "npc_smith")
 	await c.curtain(0.0, 0.6)
-	await c.say("Finni", "Directive one: find her. It was always there. I took it for an error.")
-	await c.say("Konrad", "You are still looking? After all this time? ... Oh, little stove.", true)
-	await c.say("Helen", "Who was she, Konrad? What was her name?")
+	await c.say("Finni", "Konrad. Search complete. You are late for supper by eleven days.")
+	await c.say("Konrad", "Little stove ... you found me? I sent you to find someone else. Someone small.", true)
+	await c.say("Helen", "Who was she? What was her name?")
 	await c.say("Konrad", "It began with ... \"Mi\". The rest is gone. As if someone had cut it out of me.", true)
 	await c.curtain(1.0, 0.5)
 
@@ -308,12 +368,19 @@ static func _half_measure(c: Cinema) -> void:
 	mira.f.fade_to(0.0, 1.0)
 	aldric.look("down")
 	await c.say("Aldric", "I counted out every drop. I could have just filled the lamp.", true)
-	await c.say("Aldric", "If everything were mine ... nothing could ever run out again.", true)
-	await c.card("Twenty years later", c.stage.bind("dungeon2"), 0.7)
+	await c.say("Aldric", "I swear: whatever this valley owns, I will keep it. Nothing will ever run out again.", true)
+	await c.card("He counted for twenty years. Then his name fell.", c.stage.bind("dungeon2"), 1.2)
+	var clerk := c.actor("npc_trader", 12.0, 10.4, "left")
+	c.ride(Vector3(11.4, 3.6, 19.0), Vector3(11.8, 3.5, 18.6), 8.0, 33.0)
+	await c.curtain(0.0, 0.5)
+	await c.say("Aldric", "Nine hundred doors, nine hundred wells ... and in this column? Whose name goes here?")
+	c.hush()
+	await _possess(c, clerk, "boss2", Color(1.0, 0.80, 0.32))
+	await c.card("Now the mask is broken.", c.stage.bind("dungeon2"), 0.6)
 	AudioManager.play_music("town")
 	_circle(c, "npc_trader")
 	await c.curtain(0.0, 0.6)
-	await c.say("Aldric", "It is the first line in my ledger. \"Lamp oil, half a measure. Paid by\" ... and then the ink is gone.", true)
+	await c.say("Aldric", "The first line in my ledger. \"Lamp oil, half a measure. Paid by\" ... and then the ink is gone.", true)
 	await c.say("Janosch", "Not all of it. Four letters. The last two are \"ra\".")
 	await c.say("Helen", "A sister with a fever. Why are my hands shaking?")
 	await c.curtain(1.0, 0.5)
@@ -344,46 +411,86 @@ static func _open_gate(c: Cinema) -> void:
 	AudioManager.play_sfx("gate")
 	c.shake(0.05)
 	await c.tell("Then he closed the gate, and never opened it for anyone again.", 3.2)
-	await c.say("Wendel", "One word. \"No.\" That's all it would have taken. So now I say it to everyone.", true)
-	await c.card("Twenty years later", c.stage.bind("dungeon3"), 0.7)
+	await c.say("Wendel", "One word. \"No.\" That's all it would have taken. I swear I'll say it to everyone from now on.", true)
+	await c.card("He said no for twenty years. Then his name fell.", c.stage.bind("dungeon3"), 1.2)
+	var guard := c.actor("npc_warden", 18.2, 10.2, "left")
+	Kit3D.lamp(c.land, Vector3(17.6, 1.8, 11.8), Color(1.0, 0.74, 0.56), 5.0, 1.8)
+	c.ride(Vector3(17.4, 3.6, 18.9), Vector3(17.9, 3.5, 18.4), 8.0, 33.0)
+	await c.curtain(0.0, 0.5)
+	await c.say("Wendel", "Halt. Who goes there? ... Who ... stands here?")
+	c.hush()
+	await _possess(c, guard, "boss3", Color(1.0, 0.34, 0.24))
+	await c.card("Now the mask is broken.", c.stage.bind("dungeon3"), 0.6)
 	AudioManager.play_music("town")
 	_circle(c, "npc_warden")
 	await c.curtain(0.0, 0.6)
-	await c.say("Janosch", "You turned me away at that gate when I was nine. In the rain. I always thought you hated me.")
-	await c.say("Wendel", "I was afraid for you, boy. After a few years I couldn't tell the two apart.", true)
-	await c.say("Helen", "She must have signed the gate book. What does it say?")
-	await c.say("Wendel", "Four big, crooked letters. She was so proud she could write. And now ... the page is white.", true)
+	await c.say("Wendel", "She signed the gate book. Four big, crooked letters. The page is white now.", true)
+	await c.say("Wendel", "There was a man that night. White coat. He asked me to let him follow her. I sent him away.", true)
+	await c.say("Janosch", "... It was snowing. You couldn't have known.")
+	await c.say("Wendel", "That was twenty years ago, sir. You haven't aged a day.", true)
+	await c.say("Janosch", "Good soap.")
 	await c.curtain(1.0, 0.5)
 
 ## Die Gefährten stehen um den, der einmal eine Plage war.
 static func _circle(c: Cinema, id: String) -> void:
-	c.actor("serena", 16.5, 10.3)
-	c.actor("milo", 15.4, 9.9)
-	c.actor("rax", 16.0, 11.0)
+	_hunters(c, 16.4, 10.0)
 	c.actor(id, 18.3, 10.2, "left")
 	Kit3D.lamp(c.land, Vector3(17.3, 1.8, 11.6), Color(1.0, 0.86, 0.66), 5.0, 1.8)
 	c.ride(Vector3(16.8, 2.7, 17.4), Vector3(17.2, 2.4, 16.4), 14.0)
 
 ## ---------- Zwischenspiele im Dorf ----------
 
-## Nach der zweiten Plage: Pia verliert ihren Namen.
+## Nach der zweiten Plage: Pias Name fällt, die Maske kommt für sie. Wer beim Namen
+## gerufen wird, bleibt.
 static func fading(c: Cinema) -> void:
-	await c.card("That night, eleven more names fell.", c.stage.bind("town"))
+	await c.card("That night, eleven more names fell. One of them was short.", c.stage.bind("town"))
 	names(c.land, 0.0, 14)
-	c.actor("serena", 9.0, 9.5)
-	c.actor("milo", 7.8, 9.2)
-	c.actor("rax", 8.1, 10.2)
-	var pia := c.actor("npc_kid", 13.4, 9.9, "left")
-	var elder := c.actor("npc_elder", 12.0, 8.6, "up")
-	for i in 5:
-		_falling(c, TREE + Vector3(randf_range(-1.8, 1.8), randf_range(2.4, 3.6), 1.5), TREE + Vector3(randf_range(-2.4, 2.4), 0.12, randf_range(1.6, 3.0)), randf_range(5.0, 9.0), 0.30)
-	c.ride(TREE + Vector3(0.6, 3.3, 9.0), TREE + Vector3(0.5, 2.7, 7.6), 9.0)
+	var pia := c.actor("npc_kid", 11.6, 9.8, "down")
+	var elder := c.actor("npc_elder", 14.6, 8.9, "left")
+	c.ride(TREE + Vector3(1.2, 3.4, 9.0), TREE + Vector3(1.0, 2.8, 7.6), 7.0, 32.0)
 	await c.curtain(0.0, 0.7)
-	c.walk(pia, 10.4, 9.8, 1.8)
+	AudioManager.play_sfx("paper")
+	_falling(c, Vector3(11.2, 3.6, 10.3), Vector3(11.1, 0.1, 10.6), 2.0)
+	await c.hold(1.4)
+	await c.say("Pia", "Five skips is my record. No one has ... no one ... who has five skips?", true)
+	c.hush()
+	var mask := _mask(c, Vector3(11.6, 3.4, 9.95))
+	mask.f.create_tween().tween_property(mask.f, "position:y", 1.45, 2.6).set_trans(Tween.TRANS_SINE)
+	c.saturate(0.75, 1.6)
+	c.caption("Whose name falls, forgets who she is. And something else moves in.")
 	await c.hold(1.7)
-	await c.say("Pia", "Helen! Something fell out of the tree, and now I can't ... what do people shout when they mean me?", true)
-	await c.say("Helen", "Pia. They shout \"Pia\".")
-	await c.say("Pia", "Pia ... That's pretty. Is it really mine?", true)
+	var helen := c.actor("serena", 5.6, 9.6)
+	var yuki := c.actor("wolf", 5.0, 10.2)
+	c.caption("")
+	yuki.play("run", 20.0)
+	helen.play("run", 16.0)
+	helen.f.scale = Vector3.ONE / 1.3
+	yuki.f.scale = Vector3.ONE / 1.3
+	helen.f.create_tween().tween_property(helen.f, "position:x", 9.2, 0.75)
+	AudioManager.play_sfx("growl_wolf")
+	var leap := yuki.f.create_tween()
+	leap.tween_method(func(t: float) -> void: yuki.f.position = c.ground(lerpf(5.0, 11.9, t), 10.05) + Vector3(0, maxf(sin((t - 0.45) / 0.55 * PI), 0.0) * 1.1 if t > 0.45 else 0.0, 0), 0.0, 1.0, 0.85)
+	await c.hold(0.72)
+	AudioManager.play_sfx("bite")
+	AudioManager.play_sfx("block")
+	c.flash(Color(1.0, 0.9, 0.86), 0.4)
+	c.shake(0.12)
+	mask.f.visible = false
+	Kit3D.motes(c.land, Vector3(11.7, 1.4, 10.1), Vector3(0.4, 0.4, 0.2), Color(1.0, 0.95, 0.92, 1.0), 26, 0.16, Vector3(0.4, -0.5, 0.2))
+	c.saturate(0.16, 0.8)
+	await c.hold(0.35)
+	yuki.f.scale = Vector3.ONE
+	yuki.play("stand", 2.0)
+	yuki.look("left")
+	helen.f.scale = Vector3.ONE
+	helen.play("stand", 2.0)
+	c.actor("milo", 7.8, 9.2)
+	c.actor("rax", 7.4, 10.3)
+	await c.say("Helen", "PIA! Your name is Pia! Five skips, on the river, last summer!")
+	pia.look("left")
+	pia.f.hop(0.2)
+	await c.say("Pia", "... Pia. Yes. That's me. Can you say it again?", true)
+	await c.say("Janosch", "So that is how it works. Someone has to call them. In time.")
 	elder.look("left")
 	await c.say("Elder Theobald", "Let it go, child. What you don't remember can't hurt you.", true)
 	await c.say("Janosch", "Did you hear that? He isn't comforting her. He is asking her.")
@@ -394,9 +501,7 @@ static func confession(c: Cinema) -> void:
 	await c.card("Four lanterns searched that night.", c.stage.bind("town"))
 	names(c.land, 0.0, 8)
 	var elder := c.actor("npc_elder", 10.6, 9.0, "up")
-	c.actor("serena", 8.6, 9.6)
-	c.actor("milo", 7.4, 9.3)
-	c.actor("rax", 7.8, 10.3)
+	_hunters(c, 8.4, 9.5)
 	c.ride(TREE + Vector3(-0.2, 3.2, 8.8), TREE + Vector3(-0.1, 2.5, 7.0), 16.0)
 	await c.curtain(0.0, 0.7)
 	await c.say("Helen", "Konrad. Aldric. Wendel. Who carried the fourth lantern, Theobald?")
@@ -405,8 +510,9 @@ static func confession(c: Cinema) -> void:
 	await c.say("Elder Theobald", "At dawn there was a girl with a fever, asking for her little sister. Again and again. I couldn't bear it.", true)
 	await c.say("Elder Theobald", "So I climbed up and took the name off the tree. By noon, no one was crying. No one knew why they ever had.", true)
 	await c.say("Janosch", "You didn't bury the grief. You fed it.")
-	await c.say("Elder Theobald", "It takes every name it can reach. And I can't give hers back, Helen. I took it from myself, too.", true)
-	await c.say("Helen", "... That girl with the fever. That was me.")
+	await c.say("Elder Theobald", "But the tree learned it from me. Now it lets go of every name. And whoever has none, the masks come for.", true)
+	await c.say("Elder Theobald", "In spring, hunters took the girl along. She was strong. She had a wolf by then. It came out of the snow with a red scarf.", true)
+	await c.say("Helen", "... Yuki has always worn that scarf.")
 	c.hush()
 	AudioManager.hush(0.6)
 	AudioManager.play_sfx("astray")
@@ -432,8 +538,9 @@ static func naming(c: Cinema) -> void:
 	var silence := c.actor("boss4", 13.6, 5.6, "left", "idle", 2.0)
 	silence.f.fade(0.55)
 	var helen := c.actor("serena", 9.4, 8.6)
-	c.actor("milo", 7.9, 8.3)
-	c.actor("rax", 8.3, 9.3)
+	var janosch := c.actor("milo", 7.6, 8.1)
+	c.actor("rax", 7.4, 9.3)
+	var yuki := c.actor("wolf", 9.0, 9.7)
 	c.ride(Vector3(10.4, 3.9, 17.6), Vector3(10.8, 3.2, 16.0), 10.0, 32.0)
 	await c.curtain(0.0, 0.8)
 	await c.say("The Silence", "It makes no difference. Tomorrow you will have forgotten this, too.", true)
@@ -474,14 +581,22 @@ static func naming(c: Cinema) -> void:
 	bloom.lifetime = 5.0
 	mira.f.hop(0.25, 2)
 	await c.hold(1.6)
-	await c.say("Mira", "You remembered!", true)
-	await c.say("Mira", "I was on my way back, you know. The whole time.", true)
+	await c.say("Mira", "You remembered! And Yuki, you found her! I told you to!", true)
+	c.hush()
+	c.walk(yuki, 10.6, 9.2, 0.9)
+	await c.hold(1.1)
+	mira.look("left")
+	await c.say("Mira", "And you're the man with the light. You walked behind me the whole way, so I wouldn't be scared.", true)
+	janosch.look("side")
+	await c.say("Janosch", "... You must be thinking of someone else.")
+	await c.say("Mira", "I was on my way back, Helen. The whole time.", true)
 	await c.say("Helen", "I know. Come on, Mira. The soup is getting cold.")
 	c.hush()
 	c.walk(mira, 9.9, 9.6, 1.2, "left")
 	await c.hold(1.3)
 	c.walk(helen, 3.6, 10.0, 6.0, "left")
 	c.walk(mira, 4.4, 10.2, 6.0, "left")
+	c.walk(yuki, 4.9, 10.9, 6.0, "left")
 	for a in c.actors:
 		if a.id in ["milo", "rax"]:
 			c.walk(a, a.f.position.x - 5.6, a.f.position.z, 6.0, "left")
@@ -495,44 +610,45 @@ static func naming(c: Cinema) -> void:
 # Je Figur die Zeilen nach Zahl der gefallenen Plagen.
 const TALK := {
 	"npc_elder": [
-		["You saw it too, then. In all my years, this tree has never let go of a name.",
-			"Three shadows lie on the valley: the Smokeworks in the east, the Corporate Spire in the northeast, the Fortress in the southwest.",
-			"Take them in any order. Each one you break makes you stronger for the next.",
-			"And Helen ... that blank charm you picked up. You should put it back down."],
-		["So there was a man inside. I had hoped you wouldn't find that out.",
+		["You are the hunters. Good. I am Theobald. I look after the tree. I used to, anyway.",
+			"Three of our people are gone, and three demons have come. I can count, thank you.",
+			"The Smokeworks in the east. The Corporate Spire in the northeast. The Fortress in the southwest. Take them in any order.",
+			"Have we met, young woman? ... No. No, of course not. Forget I asked."],
+		["So there was a man under the mask. I had hoped you wouldn't find that out.",
 			"A child, you say? No. No, I wouldn't know anything about a child."],
-		["Pia asked me for her own name this morning. I had to look it up.",
+		["You called her name, and the mask broke. So simple. All these years, so simple.",
 			"Stop digging in that winter, Helen. I closed that door for a reason."],
 		["The rift is north of the village. I would go myself, but it already has most of me.",
 			"When you find her ... tell her the tree was wrong to listen to me."]],
 	"npc_kid": [
-		["My record is five skips! On the river, before it got dirty.",
-			"The tree is dropping names. What if mine falls? I've only got the one!"],
-		["Did you see? One of the bad places went quiet!",
+		["Are you real demon hunters? Is that a real wolf? Can I touch him?",
+			"My record is five skips! On the river, before it got dirty.",
+			"The tree is dropping names. When yours falls, you go strange, and then you go away. Mine is still up there. I check every morning."],
+		["Konrad's workshop has been so quiet. And then one of the demons went quiet, too.",
 			"I'm practicing my name every night, just in case. Pia, Pia, Pia."],
-		["Hello! I'm ... wait. I had it a second ago.",
-			"Greta wrote it on my hand. P, I, A. It's a nice name, isn't it?"],
+		["Greta wrote it on my hand. P, I, A. So I can always look.",
+			"Yuki let me hug him. He smells like snow."],
 		["If you find whoever takes the names, tell them I need mine back.",
 			"Then I'll show you the best skipping spot. Promise!"]],
 	"npc_shop": [
-		["Welcome to Greta's! Fair prices, no fine print.",
-			"Stock up before you go. Everything you see out there bites."],
-		["Business is odd. People come in and forget what for.",
-			"I've started writing things down. Come, have a look around."],
+		["Welcome to Greta's! Hunters pay the same as everyone. No fine print.",
+			"The things out there wear masks. Ever wonder what's under them? I try not to. I may have sold them bread."],
+		["You brought one back! As a person! I'll put the kettle on for the others, then.",
+			"What do you need?"],
 		["I wrote the girl's name on her hand. And on the door. And on the cat.",
 			"What do you need?"],
 		["If you're going into that gray thing, you're not going empty-handed.",
 			"Come back and complain about my prices, you hear?"]],
 	"npc_smith": [
 		["I let the beacon go out to save one bucket of coal. One bucket.",
-			"Then I burned a whole valley so I'd never have to think about it.",
-			"There's a new beacon on the hill now. I sit next to it. It helps."]],
+			"I forgot my own name, but not the fire. That's all that was left of me, in there. The fire.",
+			"Take care of my little stove. He walks better than I built him."]],
 	"npc_trader": [
 		["I am giving it back. House by house. It takes longer than taking did.",
 			"She paid in full, you know. I'm the one who still owes."]],
 	"npc_warden": [
 		["The gate is open. I still check it every hour. Old habit.",
-			"Boy with the hat: it was raining, and you had one shoe. I do remember. I'm sorry."]],
+			"Your friend in the white coat. I would swear he stood at my gate that night. He says I'm mistaken. He smiled, though."]],
 }
 const WHO := {"npc_elder": "Elder Theobald", "npc_kid": "Pia", "npc_shop": "Greta", "npc_smith": "Konrad", "npc_trader": "Aldric", "npc_warden": "Wendel"}
 
@@ -549,4 +665,4 @@ static func goal() -> String:
 		open.append("Spire (northeast)")
 	if not GameState.boss3_defeated:
 		open.append("Fortress (southwest)")
-	return "Enter the gray rift in the north." if open.is_empty() else "Find out why the names fall: " + ", ".join(open)
+	return "Enter the gray rift in the north." if open.is_empty() else "Hunt the demons: " + ", ".join(open)

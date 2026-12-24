@@ -30,7 +30,7 @@ func show_frame(tex: Texture2D) -> void:
 		return
 	_shown = tex
 	var at := tex as AtlasTexture
-	var whole := at.atlas.get_size()
+	var whole: Vector2 = at.get_meta("sheet")
 	_mat.set_shader_parameter("tex", at.atlas)
 	_mat.set_shader_parameter("region", Vector4(at.region.position.x / whole.x, at.region.position.y / whole.y,
 		at.region.size.x / whole.x, at.region.size.y / whole.y))

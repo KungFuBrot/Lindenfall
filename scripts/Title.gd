@@ -21,7 +21,7 @@ const CREDIT_LINES := [
 	["Music & sound", 15, "sec"],
 	["\"JRPG Music Packs 1-5\" by Juhani Junkala (SubspaceAudio), CC0", 13, "body"],
 	["Sound effects by Kenney and artisticdude, CC0", 13, "body"],
-	["Font \"DotGothic16\" by Fontworks Inc., SIL OFL 1.1", 13, "body"],
+	["Fonts \"Lato\" by Lukasz Dziedzic and \"DotGothic16\" by Fontworks Inc., SIL OFL 1.1", 13, "body"],
 	["Z / X: Close", 13, "dim"],
 ]
 const CREDIT_INK := {"head": Color(0.66, 0.86, 1.0), "sec": Color(0.65, 0.88, 1.0),
@@ -147,23 +147,22 @@ static func logo(board: Node) -> void:
 	glow.material = Fx.additive(true)
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(glow)
-	# Buchstabe für Buchstabe gesetzt: die Schrift ist dicktengleich, im großen
-	# Schriftzug rissen L und I sonst Löcher.
-	var x := 64.0
-	for c in "LINDENFALL":
-		var slim: bool = c == "I"
-		var l := Label.new()
-		l.text = c
-		l.add_theme_font_size_override("font_size", 88)
-		l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.90))
-		l.position = Vector2(x - (8.0 if slim else 0.0), 78)
-		board.add_child(l)
-		x += {"I": 30.0, "L": 41.0, "F": 41.0}.get(c, 46.0)
-		l.add_theme_color_override("font_outline_color", Color(0.13, 0.03, 0.10))
-		l.add_theme_constant_override("outline_size", 14)
-		l.add_theme_color_override("font_shadow_color", Color(0.95, 0.22, 0.16, 0.60))
-		l.add_theme_constant_override("shadow_offset_x", 0)
-		l.add_theme_constant_override("shadow_offset_y", 4)
+	var wide := FontVariation.new()
+	wide.base_font = Fx.ui_font()
+	wide.spacing_glyph = 5
+	var l := Label.new()
+	l.text = "LINDENFALL"
+	l.add_theme_font_override("font", wide)
+	l.add_theme_font_size_override("font_size", 74)
+	l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.90))
+	l.add_theme_color_override("font_outline_color", Color(0.13, 0.03, 0.10))
+	l.add_theme_constant_override("outline_size", 14)
+	l.add_theme_color_override("font_shadow_color", Color(0.95, 0.22, 0.16, 0.60))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 4)
+	l.position = Vector2(62, 84)
+	board.add_child(l)
+	var x := 62.0 + wide.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 74).x
 	for i in 9:
 		var r := TextureRect.new()
 		r.texture = Kit3D.rune_texture(i)

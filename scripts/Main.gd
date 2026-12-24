@@ -201,6 +201,10 @@ func play_scene(story: Callable) -> void:
 
 func clear_screen() -> void:
 	if is_instance_valid(current_screen):
+		if current_screen is Battle:
+			# Gegner und Beschwörungen belegen viel Grafikspeicher und kommen so
+			# schnell nicht wieder; die Blätter der Helden bleiben.
+			Figures.release((current_screen as Battle).enemies.map(func(e: Dictionary) -> String: return e["id"]) + ["ifrit", "leviathan", "bahamut"])
 		current_screen.queue_free()
 	current_screen = null
 

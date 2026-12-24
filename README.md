@@ -38,8 +38,10 @@ On devices without a keyboard an on-screen pad appears.
 
 ## Story
 
-In Lindenhain every name hangs in the old linden tree. Twenty winters ago a child walked out
-into the snow. Tonight the names are falling, and no one remembers why.
+In Lindenhain every name hangs in the old linden tree. Now the names are falling, and whoever
+loses theirs forgets who they are, until a mask settles on the empty face and a demon stands
+there instead. Two hunters are sent for: **Helen** with her wolf **Yuki**, and **Janosch**, who
+may or may not be an angel. **Finni**, a walking stove, joins them to find the smith who built him.
 
 Four short chapters, the first three in any order, each with its own idea:
 
@@ -53,8 +55,10 @@ Four short chapters, the first three in any order, each with its own idea:
 Enemies are visible on the map. Story scenes play in game graphics (Z: next, X: skip).
 Each boss victory strengthens the party and breaks ability seals.
 
-- **Three heroes:** Helen (katana), Janosch (talisman mage, healing, summons),
-  Finni (samurai robot, repair, heavy weapons).
+- **Helen and Yuki** fight as one: katana and fangs, one shared health bar, one hunt under a
+  second moon (Moonfang).
+- **Janosch:** ring staff, talismans, healing, summons.
+- **Finni:** samurai robot, repair, heavy weapons.
 
 ### Battles
 
@@ -83,4 +87,4 @@ Full list in the game (title menu → Credits) and in the `LICENSE.txt` files of
 - Characters, portraits, 3D scenes, surfaces, attack sounds: made for this game, CC0
 - Props, particles, skyline: 0x72 (Dungeon Tileset II), Kenney, Luis Zuno (ansimuz), CC0
 - Music: Juhani Junkala (JRPG Music Packs), CC0; sounds: Kenney, artisticdude, CC0
-- Font: DotGothic16 (Fontworks Inc.), SIL OFL 1.1
+- Fonts: Lato (Łukasz Dziedzic), DotGothic16 (Fontworks Inc.), SIL OFL 1.1

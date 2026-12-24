@@ -123,11 +123,10 @@ Danach Editor-Lauf. `play_sfx(id)` sucht dort zuerst, dann in `assets/sfx`.
 
 ### Oberfläche
 
-- `Fx.install_ui_theme()` (Aufruf in `Main._ready`) setzt die Pixelschrift
-  DotGothic16 (`assets/fonts`, SIL OFL) und den Fensterrahmen
-  `Fx.panel_style()` als Standard für alle Bedienelemente. Lateinische Zeichen
-  sind gleich breit — Breiten deshalb in Zeichen rechnen (Schriftgröße / 2 px
-  je Zeichen). Ligaturen sind abgeschaltet.
+- `Fx.install_ui_theme()` (Aufruf in `Main._ready`) setzt die Schrift Lato
+  (`assets/fonts`, SIL OFL; Symbole aus DotGothic16) und den Fensterrahmen
+  `Fx.panel_style()` als Standard für alle Bedienelemente. Spalten nie mit
+  Leerzeichen ausrichten, die Zeichen sind verschieden breit.
 - Gespräche laufen über `DialogBand.say(name, text, porträt, rechts)`; Porträts
   sind die Blätter `face_<id>`. Erste Bestätigung zeigt den Satz ganz
   (`finish`), die zweite blättert.
@@ -170,10 +169,11 @@ Unschärfe, Farbstimmung und Randabdunklung laufen in EINEM Durchgang
 
 ### Geschichte und Kapitel
 
-Vor zwanzig Wintern ging Mira, Helens kleine Schwester, in den Schnee. Schmied,
-Händler und Torwächter gaben sich die Schuld; aus ihren Schwüren wurden die drei
-Plagen. Theobald nahm Miras Namen vom Baum, daraus wurde die Stille. Die Spielenden
-sollen das erst nach und nach erfahren (Kopf von `Tale.gd`). Kurz halten: ein
+Helen und Janosch sind Dämonenjäger, Finni sucht mit ihnen seinen Erbauer Konrad (Vorgabe
+des Nutzers, 2026-12-24). Wessen Name vom Baum fällt, vergisst sich selbst; eine Maske
+macht ihn zum Dämon, wer beim Namen gerufen wird, kommt zurück. Dahinter steckt Mira,
+Helens vergessene Schwester. Alles Weitere im Kopf von `Tale.gd`; die Spielenden sollen
+es erst nach und nach erfahren. Kurz halten: ein
 Kapitel rund fünf Minuten (Wunsch des Nutzers, 2026-12-23).
 
 - Neue Szene: Funktion `static func name(c: Cinema)` in `Tale`, Aufruf über
@@ -210,22 +210,32 @@ Alle Figuren sind eigene 3D-Entwürfe, die ein Node-Skript als Pixelblätter
 zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 
 - `engine.mjs` Formen, Licht, Farbstufen; `rig.mjs` Skelett und Haltungen;
-  `people.mjs` Helden und Dorf; `monsters.mjs` 13 Gegner, 4 Bosse;
+  `head.mjs` Köpfe und Haare; `people.mjs` Helden und Dorf; `wolf.mjs` Yuki;
+  `monsters.mjs` 13 Gegner, 4 Bosse;
   `summons.mjs` Ifrit, Bahamut, Leviathan; `faces.mjs` Porträts (`face_`) und
   Augenbänder (`cut_`); `props.mjs` Geschosse und Requisiten (`fx_`).
 - `node tools/figures/preview.mjs aus.png 2 4 serena/attack/3 boss/idle/0`
   zeigt einzelne Bilder in Sekunden,
   `node tools/figures/bake.mjs serena boss/idle` backt Blätter und schreibt
   `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
-  damit Godot die Bilder importiert. Alles neu dauert rund 30 Minuten; nach
+  damit Godot die Bilder importiert. Alles neu dauert rund eine Stunde; nach
   einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter, `FIGOUT`
   (bei Klängen `SFXOUT`) leitet einen Probelauf in einen anderen Ordner.
+- Figuren sind seit 2026-12-24 nicht mehr verpixelt (Wunsch des Nutzers): weiche
+  Farbverläufe, geglättete Kanten, `res` Bildpunkte je Spielpixel (`detail` in
+  `modules.mjs`). `Figures.sheet` verkleinert die Rechengröße, sodass im Spiel alles
+  weiter in Spielpixeln zählt. Jedes Bild ist einzeln beschnitten (`at`).
+- Köpfe kommen aus `head.mjs`: Schädel, Kiefer, Nase, Augenhöhlen sind Form, der Rest
+  Malerei. Jede Figur bekommt eigene Maße (`FACE` zeigt alle), nie wieder dasselbe Gesicht.
+  Haare, Federn, Mantelbahnen: `Body.curl` (`locks` für Frisuren).
+- Yuki (`wolf.mjs`) ist im Kampf ein eigenes Dictionary `wolf` ohne Zug: teilt Helens
+  Lebenspunkte, folgt ihren Posen (`_wolf_pose`), `busy` hält ihn während eigener Aktionen frei.
+- Janosch: menschlich, vielleicht ein Engel. Nur Andeutungen (Mantelbahnen, Ring hinter
+  dem Kopf, einzelne Federn), es wird nie aufgelöst.
 - Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
   schmale Augen, gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
   gezeichnet und mit `Body.resize` verkleinert (`k` in den Maßen); `ref` ist die
   Rumpfhöhe, für die die Kleidung entworfen ist. Helen führt ein Katana.
-- Im Blatt steht nur der bemalte Ausschnitt (`cut`), `Figures.picture` ergänzt den
-  leeren Rand als `margin`. Größe, Mitte und Fußlinie stimmen dadurch weiter.
 - `frame(id, anim, bild)` muss gebrochene Bildnummern vertragen: Tabellen über
   `tab(liste, i)` lesen, nie mit `[i]`.
 - Kampfbilder werden 1,3-fach gezeichnet (`BATTLE_ZOOM`), Feldbilder einfach.

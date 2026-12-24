@@ -11,8 +11,8 @@ export const V = {
   mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
   dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  len: a => Math.hypot(a[0], a[1], a[2]),
-  norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  len: a => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]),
+  norm: a => { const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
   mix: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t],
 };
 export const rotX = a => { const c = Math.cos(a), s = Math.sin(a); return p => [p[0], p[1] * c - p[2] * s, p[1] * s + p[2] * c]; };
@@ -52,6 +52,13 @@ export class Body {
     const d = V.norm(V.sub(b, a)); const s = V.norm(V.sub(side, V.mul(d, V.dot(side, d))));
     return this._p({ t: 'k', m, a, b, d, s, u: V.cross(d, s), w, th, tip: opt.tip ?? 3, len: V.len(V.sub(b, a)), c: V.mix(a, b, 0.5), R: V.len(V.sub(b, a)) / 2 + w }, opt);
   }
+  /** Strähne, Feder, Mantelbahn: Bogen von a über den Zugpunkt e nach b, läuft spitz zu.
+   *  r größte Dicke, full = Stelle der größten Dicke, end = Dicke an der Spitze */
+  curl(m, a, e, b, r, opt = {}) {
+    const bow = V.len(V.sub(V.add(a, b), V.mul(e, 2))); if (bow < 0.2) e = V.add(e, [0.15, 0.1, 0.12]);
+    const c = V.mix(V.mix(a, b, 0.5), e, 0.34), R = Math.max(V.len(V.sub(a, c)), V.len(V.sub(b, c)), V.len(V.sub(V.mix(V.mix(a, e, 0.5), V.mix(e, b, 0.5), 0.5), c))) + r;
+    return this._p({ t: 'z', m, a, e, b, ra: r, full: opt.full ?? 0.25, root: opt.root ?? 0.72, end: opt.end ?? 0, c, R }, opt);
+  }
   /** Weich verbundene Kette (Haare, Tentakel, Stoffbahn) */
   chain(m, pts, r0, r1, opt = {}) {
     for (let i = 0; i < pts.length - 1; i++) {
@@ -66,105 +73,132 @@ export class Body {
   begin() { return [this.prims.length, this.paints.length]; }
   resize([i, j], o, k) {
     const at = p => V.add(o, V.mul(V.sub(p, o), k));
-    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); }
+    for (const q of this.prims.slice(i)) { const same = q.c === q.a; q.a = at(q.a); if (q.b) q.b = at(q.b); if (q.e) q.e = at(q.e); q.c = same ? q.a : at(q.c); for (const f of ['ra', 'rb', 'R', 'R0', 'r0', 'w', 'th', 'len', 'rd', 'curve', 'k']) if (q[f]) q[f] *= k; if (q.r) q.r = q.r.map(v => v * k); if (q.h) q.h = q.h.map(v => v * k); }
     for (const q of this.paints.slice(j)) { q.c = at(q.c); q.R *= k; } if (this.head) this.head = at(this.head); return this;
   }
   /** Bemalung: fn(x, y, z) in Kopfmaßen (1 = Radius R) liefert '#rrggbb' oder null; gilt nur auf Material m */
   paint(m, c, ax, R, fn) { this.paints.push({ m, c, ax, R, fn }); return this; }
 }
 
-let fine = false;   // Porträt: Haare bekommen Strähnen
-function dist(q, p) {  // q = Form, p = Punkt; schreibt q.lt (Lage entlang der Form)
-  const x = p[0] - q.a[0], y = p[1] - q.a[1], z = p[2] - q.a[2];
-  let d;
-  switch (q.t) {
-    case 'c': {
-      const bx = q.b[0] - q.a[0], by = q.b[1] - q.a[1], bz = q.b[2] - q.a[2];
-      const l = bx * bx + by * by + bz * bz;
-      let t = l > 1e-9 ? (x * bx + y * by + z * bz) / l : 0;
-      t = t < 0 ? 0 : t > 1 ? 1 : t; q.lt = t;
-      const ex = x - bx * t, ey = y - by * t, ez = z - bz * t;
-      d = Math.sqrt(ex * ex + ey * ey + ez * ez) - (q.ra + (q.rb - q.ra) * t);
+// Rechenkern. Jede Form wird vor dem Zeichnen in eine flache Shape mit immer gleichen
+// Zahlenfeldern übersetzt: der innere Schleifenkörper läuft viele Millionen Mal, und
+// gleich gebaute Objekte ohne verschachtelte Felder sind dort um ein Vielfaches schneller.
+const KIND = { c: 0, e: 1, b: 2, l: 3, t: 4, k: 5, z: 6 };
+class Shape {
+  constructor(q) {
+    this.kind = KIND[q.t]; this.group = q.group; this.k = q.k || 0; this.neg = q.neg ? 1 : 0; this.solid = q.paint ? 1 : 0; this.q = q; this.m = q.m;
+    this.bump = q.m.bump || 0; this.freq = q.m.freq ?? 0.6; this.reach = q.R + this.k + 0.6 + this.bump; this.R = q.R; this.far = q.R + this.k + this.bump;
+    [this.cx, this.cy, this.cz] = q.c; [this.ax, this.ay, this.az] = q.a;
+    // u, v, w: Achsen; b*: Verbindung a -> b bzw. Bogenvorschub; r*: Radien oder halbe Kanten
+    let u = [0, 0, 0], v = u, w = u, b = u, r = u; this.l = 0; this.e0 = this.e1 = this.e2 = this.e3 = this.e4 = 0;
+    switch (q.t) {
+      case 'c': b = V.sub(q.b, q.a); this.l = V.dot(b, b); this.e0 = q.ra; this.e1 = q.rb - q.ra; break;
+      case 'e': [u, v, w] = q.ax; r = q.r; this.e0 = Math.min(...r); break;
+      case 'b': [u, v, w] = q.ax; r = [q.h[0] - q.rd, q.h[1] - q.rd, q.h[2] - q.rd]; this.e0 = q.rd; this.e1 = q.h[1]; break;
+      case 'l': b = V.sub(q.b, q.a); this.l = V.len(b); b = V.mul(b, 1 / this.l); this.e0 = q.ra; this.e1 = q.rb - q.ra; this.e2 = q.pow; this.e3 = q.n ? q.amp : 0; this.e4 = q.n; r = [q.ph, 0, 0]; break;
+      case 't': u = q.ax1; this.e0 = q.R0; this.e1 = q.r0; break;
+      case 'k': u = q.d; v = q.s; w = q.u; this.l = q.len; this.e0 = q.w; this.e1 = q.th; this.e2 = q.tip; this.e3 = q.curve || 0; break;
+      case 'z': { u = V.sub(q.e, q.a); b = V.sub(V.sub(q.b, q.a), V.mul(u, 2)); this.l = 1 / V.dot(b, b); this.e0 = q.ra; this.e1 = q.full; this.e2 = q.root; this.e3 = q.end; r = [this.l * V.dot(u, b), 2 * V.dot(u, u), 0]; break; }
+    }
+    [this.ux, this.uy, this.uz] = u; [this.vx, this.vy, this.vz] = v; [this.wx, this.wy, this.wz] = w; [this.bx, this.by, this.bz] = b; [this.rx, this.ry, this.rz] = r;
+  }
+}
+let LT = 0;   // Lage entlang der zuletzt berechneten Form (0 = Anfang, 1 = Ende)
+function dist(q, px, py, pz) {
+  const x = px - q.ax, y = py - q.ay, z = pz - q.az;
+  let d = 0;
+  switch (q.kind) {
+    case 0: {
+      let t = q.l > 1e-9 ? (x * q.bx + y * q.by + z * q.bz) / q.l : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t; LT = t;
+      const ex = x - q.bx * t, ey = y - q.by * t, ez = z - q.bz * t;
+      d = Math.sqrt(ex * ex + ey * ey + ez * ez) - (q.e0 + q.e1 * t);
       break;
     }
-    case 'e': {
-      let u = x, v = y, w = z;
-      if (q.ax) { u = x * q.ax[0][0] + y * q.ax[0][1] + z * q.ax[0][2]; v = x * q.ax[1][0] + y * q.ax[1][1] + z * q.ax[1][2]; w = x * q.ax[2][0] + y * q.ax[2][1] + z * q.ax[2][2]; }
-      const r = q.r; const a = u / r[0], b = v / r[1], c = w / r[2];
-      const k0 = Math.sqrt(a * a + b * b + c * c);
-      const k1 = Math.sqrt(a * a / (r[0] * r[0]) + b * b / (r[1] * r[1]) + c * c / (r[2] * r[2]));
-      d = k1 < 1e-6 ? -Math.min(r[0], r[1], r[2]) : k0 * (k0 - 1) / k1; q.lt = 0.5 - b * 0.5;
+    case 1: {
+      const a = (x * q.ux + y * q.uy + z * q.uz) / q.rx, b = (x * q.vx + y * q.vy + z * q.vz) / q.ry, c = (x * q.wx + y * q.wy + z * q.wz) / q.rz;
+      const k0 = Math.sqrt(a * a + b * b + c * c), aa = a / q.rx, bb = b / q.ry, cc = c / q.rz, k1 = Math.sqrt(aa * aa + bb * bb + cc * cc);
+      d = k1 < 1e-6 ? -q.e0 : k0 * (k0 - 1) / k1; LT = 0.5 - b * 0.5;
       break;
     }
-    case 'b': {
-      let u = x, v = y, w = z;
-      if (q.ax) { u = x * q.ax[0][0] + y * q.ax[0][1] + z * q.ax[0][2]; v = x * q.ax[1][0] + y * q.ax[1][1] + z * q.ax[1][2]; w = x * q.ax[2][0] + y * q.ax[2][1] + z * q.ax[2][2]; }
-      const a = Math.abs(u) - q.h[0] + q.rd, b = Math.abs(v) - q.h[1] + q.rd, c = Math.abs(w) - q.h[2] + q.rd;
-      const m = Math.max(a, b, c);
-      d = Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(m, 0) - q.rd; q.lt = 0.5 - v / q.h[1] * 0.5;
+    case 2: {
+      const v = x * q.vx + y * q.vy + z * q.vz, a = Math.abs(x * q.ux + y * q.uy + z * q.uz) - q.rx, b = Math.abs(v) - q.ry, c = Math.abs(x * q.wx + y * q.wy + z * q.wz) - q.rz;
+      const m = a > b ? (a > c ? a : c) : (b > c ? b : c), A = a > 0 ? a : 0, B = b > 0 ? b : 0, C = c > 0 ? c : 0;
+      d = Math.sqrt(A * A + B * B + C * C) + (m < 0 ? m : 0) - q.e0; LT = 0.5 - v / q.e1 * 0.5;
       break;
     }
-    case 'l': {
-      const bx = q.b[0] - q.a[0], by = q.b[1] - q.a[1], bz = q.b[2] - q.a[2];
-      const l = Math.sqrt(bx * bx + by * by + bz * bz);
-      const s = (x * bx + y * by + z * bz) / l; const t = clamp(s / l); q.lt = t;
-      const ex = x - bx / l * s, ey = y - by / l * s, ez = z - bz / l * s;
-      let r = q.ra + (q.rb - q.ra) * Math.pow(t, q.pow);
-      if (q.n) r *= 1 + q.amp * t * Math.sin(Math.atan2(ex, ez) * q.n + q.ph);
-      const a = (Math.sqrt(ex * ex + ey * ey + ez * ez) - r) * 0.8, b = Math.abs(s - l / 2) - l / 2;
-      d = Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0));
+    case 3: {
+      const s = x * q.bx + y * q.by + z * q.bz; let t = s / q.l; t = t < 0 ? 0 : t > 1 ? 1 : t; LT = t;
+      const ex = x - q.bx * s, ey = y - q.by * s, ez = z - q.bz * s;
+      let r = q.e0 + q.e1 * (q.e2 === 1 ? t : Math.pow(t, q.e2));
+      if (q.e3) r *= 1 + q.e3 * t * Math.sin(Math.atan2(ex, ez) * q.e4 + q.rx);
+      const a = (Math.sqrt(ex * ex + ey * ey + ez * ez) - r) * 0.8, b = Math.abs(s - q.l / 2) - q.l / 2, A = a > 0 ? a : 0, B = b > 0 ? b : 0, m = a > b ? a : b;
+      d = (m < 0 ? m : 0) + Math.sqrt(A * A + B * B);
       break;
     }
-    case 't': {
-      const s = x * q.ax1[0] + y * q.ax1[1] + z * q.ax1[2];
-      const r = Math.sqrt(Math.max(x * x + y * y + z * z - s * s, 0)) - q.R0;
-      d = Math.sqrt(r * r + s * s) - q.r0; q.lt = 0;
+    case 4: {
+      const s = x * q.ux + y * q.uy + z * q.uz, rr = x * x + y * y + z * z - s * s, r = Math.sqrt(rr > 0 ? rr : 0) - q.e0;
+      d = Math.sqrt(r * r + s * s) - q.e1; LT = 0;
       break;
     }
-    case 'k': {
-      const s = x * q.d[0] + y * q.d[1] + z * q.d[2]; const t = clamp(s / q.len); q.lt = t;
-      const w = Math.max(q.w * (1 - Math.pow(t, q.tip)), 0.8); const cu = q.curve ? q.curve * t * t : 0;
-      const a = Math.abs(x * q.s[0] + y * q.s[1] + z * q.s[2] - cu), b = Math.abs(x * q.u[0] + y * q.u[1] + z * q.u[2]);
-      d = Math.max(a / w * q.th + b - q.th, Math.abs(s - q.len / 2) - q.len / 2);
-      if (d > 0) d = Math.max(d * 0.55, a - w);
+    case 5: {
+      const s = x * q.ux + y * q.uy + z * q.uz; let t = s / q.l; t = t < 0 ? 0 : t > 1 ? 1 : t; LT = t;
+      const w0 = q.e0 * (1 - Math.pow(t, q.e2)), w = w0 > 0.8 ? w0 : 0.8;
+      const a = Math.abs(x * q.vx + y * q.vy + z * q.vz - q.e3 * t * t), b = Math.abs(x * q.wx + y * q.wy + z * q.wz), f = a / w * q.e1 + b - q.e1, g = Math.abs(s - q.l / 2) - q.l / 2;
+      d = f > g ? f : g;
+      if (d > 0) { d *= 0.55; if (a - w > d) d = a - w; }
+      break;
+    }
+    case 6: {   // quadratischer Bogen, Abstand nach Quilez
+      const kx = q.rx, ky = q.l * (q.ry - (x * q.bx + y * q.by + z * q.bz)) / 3, kz = -q.l * (x * q.ux + y * q.uy + z * q.uz);
+      const P = ky - kx * kx, Q = kx * (2 * kx * kx - 3 * ky) + kz, H = Q * Q + 4 * P * P * P; let t, sq;
+      if (H >= 0) { const h = Math.sqrt(H); t = Math.cbrt((h - Q) / 2) + Math.cbrt((-h - Q) / 2) - kx; t = t < 0 ? 0 : t > 1 ? 1 : t; sq = bow(q, t, x, y, z); }
+      else {
+        const s = Math.sqrt(-P), c = Q / (P * s * 2), v = Math.acos(c < -1 ? -1 : c > 1 ? 1 : c) / 3, m = Math.cos(v), n = Math.sin(v) * 1.7320508;
+        let t1 = (m + m) * s - kx, t2 = (-n - m) * s - kx; t1 = t1 < 0 ? 0 : t1 > 1 ? 1 : t1; t2 = t2 < 0 ? 0 : t2 > 1 ? 1 : t2;
+        const d1 = bow(q, t1, x, y, z), d2 = bow(q, t2, x, y, z); if (d1 < d2) { t = t1; sq = d1; } else { t = t2; sq = d2; }
+      }
+      LT = t; const f = t < q.e1 ? q.e2 + (1 - q.e2) * t / q.e1 : 1 - (1 - q.e3) * Math.pow((t - q.e1) / (1 - q.e1), 1.7);
+      d = (Math.sqrt(sq) - q.e0 * f - 0.05) * 0.94;
       break;
     }
   }
-  const m = q.m;
-  if (m.bump && d < 6) { const f = m.freq ?? 0.6; d += m.bump * Math.sin(x * f + 1.3) * Math.sin(y * f * 1.1 + z * 0.3) * Math.sin(z * f + 2.1); }
-  if (fine && m.strand && d < 4) d += m.strand * Math.sin((p[0] + p[2] * 0.7) * 2.3 + p[1] * 0.35) * (0.6 + 0.4 * Math.sin(p[0] * 0.9 + p[1] * 0.5));
+  if (q.bump && d < 6) { const f = q.freq; d += q.bump * Math.sin(px * f + 1.3) * Math.sin(py * f * 1.1 + pz * 0.3) * Math.sin(pz * f + 2.1); }
   return d;
 }
+function bow(q, t, x, y, z) { const ex = (2 * q.ux + q.bx * t) * t - x, ey = (2 * q.uy + q.by * t) * t - y, ez = (2 * q.uz + q.bz * t) * t - z; return ex * ex + ey * ey + ez * ez; }
 
-const hit = { m: null, q: null, lt: 0 };
-function scene(list, p, want) {
-  let best = 1e9, bm = null, bq = null, blt = 0, i = 0;
-  while (i < list.length) {
-    const g = list[i].group; let d = 1e9, gm = null, gq = null, glt = 0;
-    for (; i < list.length && list[i].group === g; i++) {
-      const q = list[i];
+let HIT = null, HITLT = 0;   // vorderste Form am zuletzt mit want abgetasteten Punkt
+function scene(list, px, py, pz, want) {
+  let best = 1e9, bq = null, blt = 0, i = 0; const n = list.length;
+  while (i < n) {
+    const g = list[i].group; let d = 1e9, gq = null, glt = 0;
+    for (; i < n; i++) {
+      const q = list[i]; if (q.group !== g) break;
       if (!q.neg) {   // weiter weg als das bisher Nächste: überspringen
-        const lim = (d < best ? d : best) + q.R + q.k + (q.m.bump || 0), x = p[0] - q.c[0], y = p[1] - q.c[1], z = p[2] - q.c[2]; if (lim > 0 && x * x + y * y + z * z > lim * lim) continue;
+        const lim = (d < best ? d : best) + q.far, x = px - q.cx, y = py - q.cy, z = pz - q.cz; if (lim > 0 && x * x + y * y + z * z > lim * lim) continue;
       }
-      const e = dist(q, p);
-      if (q.neg) { if (-e > d) { d = -e; if (q.paint) { gm = q.m; gq = q; glt = q.lt; } } continue; }
+      const e = dist(q, px, py, pz);
+      if (q.neg) {
+        if (q.k > 0) { const s = d + e, h = (q.k - (s < 0 ? -s : s)) / q.k; if (-e > d) d = -e; if (h > 0) d += h * h * q.k * 0.25; }
+        else if (-e > d) { d = -e; if (q.solid) { gq = q; glt = LT; } }
+        continue;
+      }
       if (q.k > 0 && d < 1e8) {
-        const h = Math.max(q.k - Math.abs(d - e), 0) / q.k;
-        if (e < d) { gm = q.m; gq = q; glt = q.lt; }
-        d = Math.min(d, e) - h * h * q.k * 0.25;
-      } else if (e < d) { d = e; gm = q.m; gq = q; glt = q.lt; }
+        const s = d - e, h = (q.k - (s < 0 ? -s : s)) / q.k;
+        if (e < d) { gq = q; glt = LT; d = e; }
+        if (h > 0) d -= h * h * q.k * 0.25;
+      } else if (e < d) { d = e; gq = q; glt = LT; }
     }
-    if (d < best) { best = d; bm = gm; bq = gq; blt = glt; }
+    if (d < best) { best = d; bq = gq; blt = glt; }
   }
-  if (want) { hit.m = bm; hit.q = bq; hit.lt = blt; }
+  if (want) { HIT = bq; HITLT = blt; }
   return best;
 }
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16 - 0.5);
-
-/** Kampfbilder werden größer gezeichnet als Feldbilder: mehr Bildpunkte, gleiche Körper */
 /** Wert einer Tabelle zwischen den Einträgen: Bildnummern dürfen Zwischenbilder (3.5) sein */
 export const tab = (list, i) => { const k = Math.min(Math.floor(i), list.length - 1), f = i - k; return f > 0 && k + 1 < list.length ? list[k] * (1 - f) + list[k + 1] * f : list[k]; };
+/** Kampfbilder werden größer gezeichnet als Feldbilder: mehr Bildpunkte, gleiche Körper */
 export const BATTLE_ZOOM = 1.3;
 export function enlarge(cfg) {
   const w = Math.round(cfg.w * BATTLE_ZOOM / 2) * 2, h = Math.round(cfg.h * BATTLE_ZOOM / 2) * 2;
@@ -174,102 +208,111 @@ export const big = v => Math.round(v * BATTLE_ZOOM / 2) * 2;
 /** Zeichnet einen Körper. cfg: w, h Bildgröße; ox, oy Lage der Füße im Bild;
  *  yaw Drehung (0 = zum Betrachter, 90° = nach rechts), rim Randlichtfarbe */
 export function render(body, cfg) {
-  const { w, h, ox, oy } = cfg;
-  const Z = cfg.zoom ?? 1, soft = !!cfg.soft; fine = Z > 1.5;   // Porträts: vergrößert, wahlweise weich schattiert
+  // Feinheit: res Bildpunkte je Maßeinheit des Blatts, ss zusätzliche Überabtastung (Porträts)
+  const res = cfg.res ?? 1, ss = cfg.ss ?? 1;
+  if (ss > 1) return shrink(render(body, { ...cfg, ss: 1, res: res * ss }), ss);
+  const w = Math.round(cfg.w * res), h = Math.round(cfg.h * res), ox = cfg.ox * res, oy = cfg.oy * res;
+  const Z = (cfg.zoom ?? 1) * res;
   const pitch = cfg.pitch ?? 0.24;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const turn = rotY(cfg.yaw ?? 0);
   const view = p => { const q = turn(p); return [q[0], q[1] * cp - q[2] * sp, q[1] * sp + q[2] * cp]; }; // +z = zum Betrachter
   const dir = v => view(v);
-  const anchors = () => { const marks = {}; for (const k in body.marks) { const q = view(body.marks[k]); marks[k] = [Math.round(q[0] * (cfg.zoom ?? 1) + ox - w / 2), Math.round(oy - q[1] * (cfg.zoom ?? 1) - h / 2)]; } return marks; };
+  const anchors = () => { const marks = {}; for (const k in body.marks) { const q = view(body.marks[k]); marks[k] = [Math.round(q[0] * (cfg.zoom ?? 1) + cfg.ox - cfg.w / 2), Math.round(cfg.oy - q[1] * (cfg.zoom ?? 1) - cfg.h / 2)]; } return marks; };
   if (cfg.marksOnly) return { marks: anchors() };
   const prims = body.prims.map(p => {
     const q = { ...p, a: view(p.a), c: view(p.c) };
     if (p.b) q.b = view(p.b);
+    if (p.e) q.e = view(p.e);
     if (p.t === 'e' || p.t === 'b') q.ax = (p.ax ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]).map(dir);
     if (p.ax1) q.ax1 = dir(p.ax1);
     if (p.d) { q.d = dir(p.d); q.s = dir(p.s); q.u = dir(p.u); }
     if (p.t === 'k' && p.curve) q.R = p.R + Math.abs(p.curve);
-    return q;
+    return new Shape(q);
   });
   const lights = body.lights.map(l => ({ ...l, p: view(l.p) }));
   const paints = body.paints.map(q => ({ ...q, c: view(q.c), ax: q.ax.map(dir) }));
   const T = 8, tw = Math.ceil(w / T), th = Math.ceil(h / T);
   const tiles = Array.from({ length: tw * th }, () => []);
   for (const q of prims) {
-    const m = (q.R + (q.k || 0) + 3 + (q.m.bump || 0)) * Z, X = q.c[0] * Z, Y = q.c[1] * Z;
+    const m = q.reach * Z, X = q.cx * Z, Y = q.cy * Z;
     const x0 = Math.floor((X + ox - m) / T), x1 = Math.floor((X + ox + m) / T);
     const y0 = Math.floor((oy - Y - m) / T), y1 = Math.floor((oy - Y + m) / T);
     for (let y = Math.max(y0, 0); y <= Math.min(y1, th - 1); y++) for (let x = Math.max(x0, 0); x <= Math.min(x1, tw - 1); x++) tiles[y * tw + x].push(q);
   }
   const zb = new Float32Array(w * h).fill(-1e9), out = new Uint8Array(w * h * 4);
-  const mats = new Array(w * h), lts = new Float32Array(w * h), nrm = new Float32Array(w * h * 3);
-  const p = [0, 0, 0];
+  const mats = new Array(w * h), lts = new Float32Array(w * h), nrm = new Float32Array(w * h * 3), grain = new Float32Array(w * h);
+  const p = [0, 0, 0], list = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const list = tiles[(y >> 3) * tw + (x >> 3)]; if (!list.length) continue;
-    let top = -1e9, bot = 1e9; for (const q of list) { top = Math.max(top, q.c[2] + q.R + 4); bot = Math.min(bot, q.c[2] - q.R - 4); }
-    p[0] = (x + 0.5 - ox) / Z; p[1] = (oy - y - 0.5) / Z; p[2] = top;
+    const near = tiles[(y >> 3) * tw + (x >> 3)]; if (!near.length) continue;
+    // Nur Formen, deren Hüllkugel dieser Sehstrahl trifft; los geht es an der vordersten
+    let top = -1e9, bot = 1e9; list.length = 0; p[0] = (x + 0.5 - ox) / Z; p[1] = (oy - y - 0.5) / Z;
+    for (const q of near) { const dx = p[0] - q.cx, dy = p[1] - q.cy, s = q.reach * q.reach - dx * dx - dy * dy; if (s <= 0) continue; list.push(q); if (q.neg) continue; const z = Math.sqrt(s); if (q.cz + z > top) top = q.cz + z; if (q.cz - z < bot) bot = q.cz - z; }
+    if (top < -1e8) continue; p[2] = top;
     let ok = false;
-    for (let s = 0; s < (soft ? 160 : 90) && p[2] > bot; s++) { const d = scene(list, p, false); if (d < 0.12 / Z) { ok = true; break; } p[2] -= Math.max(d * 0.85, 0.12 / Z); }
+    for (let s = 0; s < 140 && p[2] > bot; s++) { const d = scene(list, p[0], p[1], p[2], false); if (d < 0.12 / Z) { ok = true; break; } p[2] -= Math.max(d * 0.85, 0.12 / Z); }
     if (!ok) continue;
-    const i = y * w + x; scene(list, p, true);
-    zb[i] = p[2]; let m = hit.m; const q = hit.q;
-    let lt = hit.lt; if (q.f0 !== undefined) lt = lerp(q.f0, q.f1, lt);
+    const i = y * w + x; scene(list, p[0], p[1], p[2], true);
+    zb[i] = p[2]; const q = HIT.q; let m = q.m, lt = HITLT; const along = lt; if (q.f0 !== undefined) lt = lerp(q.f0, q.f1, lt);
     if (q.bands) for (const b of q.bands) if (lt >= b[0] && lt < b[1]) m = b[2];
-    mats[i] = m; lts[i] = lt;
+    mats[i] = m; lts[i] = lt; if (m.hair && Z > 1.4) grain[i] = strands(q, p, along, m.strand ?? 0.16) * clamp((Z - 1.2) / 3, 0, 1);
     const e = 0.35 / Math.sqrt(Z); const px = p[0], py = p[1], pz = p[2];
-    p[0] = px + e; const a1 = scene(list, p); p[0] = px - e; const a0 = scene(list, p); p[0] = px;
-    p[1] = py + e; const b1 = scene(list, p); p[1] = py - e; const b0 = scene(list, p); p[1] = py;
-    p[2] = pz + e; const c1 = scene(list, p); p[2] = pz - e; const c0 = scene(list, p); p[2] = pz;
-    const n = V.norm([a1 - a0, b1 - b0, c1 - c0]); nrm.set(n, i * 3);
+    // Gefälle aus vier Punkten eines Tetraeders
+    const k1 = scene(list, px + e, py - e, pz - e, false), k2 = scene(list, px - e, py - e, pz + e, false), k3 = scene(list, px - e, py + e, pz - e, false), k4 = scene(list, px + e, py + e, pz + e, false);
+    let n = V.norm([k1 - k2 - k3 + k4, -k1 - k2 + k3 + k4, -k1 + k2 - k3 + k4]);
+    if (m.cloth) n = crease(n, px, py, pz, m.cloth, Z);
+    nrm.set(n, i * 3);
   }
   // Schatten und Verdeckung direkt aus dem Tiefenbild
   const L = V.norm(cfg.sun ?? [-0.42, 0.80, 0.50]);
   const rim = hex(cfg.rim ?? '#7fb4ff');
+  const shade = new Float32Array(w * h).fill(1), occ = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (zb[i] < -1e8 || mats[i].glow) continue; const z = zb[i];
+    for (let s = 2; s < 26; s += 2) {
+      const X = Math.round(x + L[0] * s * Z), Y = Math.round(y - L[1] * s * Z); if (X < 0 || Y < 0 || X >= w || Y >= h) break;
+      const dz = zb[Y * w + X] - (z + L[2] * s); if (dz > 1.2 && dz < 22) { shade[i] = 0.45; break; }
+    }
+    let ao = 0;
+    for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3], [5, 5], [-5, 5], [5, -5], [-5, -5]]) {
+      const X = Math.round(x + dx * Z), Y = Math.round(y + dy * Z); if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      const dz = zb[Y * w + X] - z; if (dz > 0.8 && dz < 30) ao += clamp((dz - 0.8) / 1.6);
+    }
+    occ[i] = ao;
+  }
+  calm(shade, zb, w, h, Math.round(Z * 0.7)); calm(occ, zb, w, h, Math.round(Z * 1.2));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x; if (zb[i] < -1e8) continue;
     const m = mats[i], n = [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]], z = zb[i];
-    const by = BAYER[(y & 3) * 4 + (x & 3)];
-    let r, g, b, a = 255, painted = false;
+    let r, g, b, a = 255;
     if (m.glow) {
       const v = clamp(n[2] * 1.02 - 0.06); const c = m.ramp[Math.min(Math.floor(v * m.ramp.length), m.ramp.length - 1)];
       [r, g, b] = c; a = 230;
     } else {
-      let sh = 1;
-      for (let s = 2; s < 26; s += 2) {
-        const X = Math.round(x + L[0] * s * Z), Y = Math.round(y - L[1] * s * Z); if (X < 0 || Y < 0 || X >= w || Y >= h) break;
-        const dz = zb[Y * w + X] - (z + L[2] * s); if (dz > 1.2 && dz < 22) { sh = 0.45; break; }
-      }
-      let ao = 0;
-      for (const [dx, dy] of [[3, 0], [-3, 0], [0, 3], [0, -3], [5, 5], [-5, 5], [5, -5], [-5, -5]]) {
-        const X = Math.round(x + dx * Z), Y = Math.round(y + dy * Z); if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
-        const dz = zb[Y * w + X] - z; if (dz > 1.5 && dz < 30) ao += 1;
-      }
+      const sh = shade[i], ao = occ[i];
       const nl = V.dot(n, L);
       let v = (m.lift ?? 0) + 0.16 + 0.70 * Math.max(nl, 0) * (m.lift ? 0.55 + sh * 0.45 : sh) + 0.14 * (n[1] * 0.5 + 0.5) - ao * 0.035;
       if (m.metal) { const hl = V.norm([L[0], L[1], L[2] + 1]); v = v * 0.82 + Math.pow(Math.max(V.dot(n, hl), 0), 18) * m.metal * sh; }
-      if (m.shade) v += m.shade(lts[i], x, y);
-      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; if (q > 0.82 && q < 0.89 && sh === 1) v += 0.20; }
+      if (m.shade) v += m.shade(lts[i], x / res, y / res);
+      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; v += grain[i] + 0.20 * sh * smooth(1 - Math.abs(q - 0.86) / 0.075); }
       // Schattierung: drei Flächen (Schatten, Halbton, Licht), dazwischen noch etwas Körper
-      v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : 0.42);
-      const N = m.ramp.length; const lv = clamp(Math.floor(v * N + by * 0.06), 0, N - 1);
-      [r, g, b] = m.ramp[lv];
-      if (soft) { const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }
+      v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : m.lift ? 0.18 : 0.36);
+      const N = m.ramp.length;
+      { const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }
       // Tiefenkante: hinter einer nahen Kontur einen Ton dunkler
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { const dz = zb[Y * w + X] - z; if (dz > (m.line ?? 2.6) && dz < 1e8) { const c = m.ramp[0]; r = c[0] * 0.7; g = c[1] * 0.7; b = c[2] * 0.7; break; } } }
       for (const q of paints) if (q.m === m) {
         const d = [(x + 0.5 - ox) / Z - q.c[0], (oy - y - 0.5) / Z - q.c[1], z - q.c[2]];
-        const c = q.fn(V.dot(d, q.ax[0]) / q.R, V.dot(d, q.ax[1]) / q.R, V.dot(d, q.ax[2]) / q.R, v); if (c) { [r, g, b] = hex(c); painted = true; }
+        const c = q.fn(V.dot(d, q.ax[0]) / q.R, V.dot(d, q.ax[1]) / q.R, V.dot(d, q.ax[2]) / q.R, v); if (c) { if (typeof c === 'string') [r, g, b] = hex(c); else { const k = c[3] ?? 1; r = lerp(r, c[0], k); g = lerp(g, c[1], k); b = lerp(b, c[2], k); } }
       }
       for (const l of lights) {
         const d = [l.p[0] - (x + 0.5 - ox) / Z, l.p[1] - (oy - y - 0.5) / Z, l.p[2] - z], D = V.len(d); if (D > l.reach) continue;
         const f = (1 - D / l.reach) ** 1.5 * (0.35 + 0.65 * Math.max(V.dot(n, d) / D, 0)) * l.power;
-        const s = soft ? f : Math.floor(f * 5 + by * 0.30 + 0.5) / 5; if (s > 0) { r += l.c[0] * s * 0.8; g += l.c[1] * s * 0.8; b += l.c[2] * s * 0.8; }
+        const s = f; if (s > 0) { r += l.c[0] * s * 0.8; g += l.c[1] * s * 0.8; b += l.c[2] * s * 0.8; }
       }
       // Randlicht von hinten oben: nur an der Silhouette
       const fr = Math.pow(1 - Math.max(n[2], 0), 2.2) * clamp(n[1] * 0.6 + n[0] * 0.55 + 0.35) * (m.rim ?? 1);
-      if (soft) { const s = smooth((fr - 0.3) / 0.5) * 0.6; r = lerp(r, rim[0], s); g = lerp(g, rim[1], s); b = lerp(b, rim[2], s); }
-      else if (!painted && fr > 0.42 + by * 0.06) { const s = fr > 0.68 ? 0.62 : 0.34; r = lerp(r, rim[0], s); g = lerp(g, rim[1], s); b = lerp(b, rim[2], s); }
+      { const s = smooth((fr - 0.3) / 0.5) * 0.6; r = lerp(r, rim[0], s); g = lerp(g, rim[1], s); b = lerp(b, rim[2], s); }
     }
     const o = i * 4; out[o] = clamp(r) * 255; out[o + 1] = clamp(g) * 255; out[o + 2] = clamp(b) * 255; out[o + 3] = a;
   }
@@ -286,8 +329,8 @@ export function render(body, cfg) {
     const P = tr.pts.map(pair => pair.map(q => { const v = view(q); return [v[0] * Z + ox, oy - v[1] * Z]; })); const ramp = tr.ramp.map(hex), N = P.length - 1;
     const way = [0]; for (let i = 1; i <= N; i++) way.push(way[i - 1] + Math.hypot(P[i][1][0] - P[i - 1][1][0], P[i][1][1] - P[i - 1][1][1])); const G = i => way[i] / (way[N] || 1);   // Alter nach Weg, nicht nach Zeit
     const put = (x, y, s, age) => {
-      if (x < 0 || y < 0 || x >= w || y >= h) return; const f = Math.pow(age, tr.fade ?? 1.5) * smooth((s - (tr.inner ?? 0.25)) / 0.45) * (s > 0.985 ? 0.8 : 1); const by = BAYER[(y & 3) * 4 + (x & 3)] * 0.16;
-      const k = f + by; if (k < 0.16) return; const o = (y * w + x) * 4, c = ramp[k > 0.80 ? 2 : k > 0.46 ? 1 : 0], A = k > 0.46 ? 0.94 : 0.62; const over = out[o + 3] > 0, m = over ? A * 0.55 : 1;
+      if (x < 0 || y < 0 || x >= w || y >= h) return; const f = Math.pow(age, tr.fade ?? 1.5) * smooth((s - (tr.inner ?? 0.25)) / 0.45) * (s > 0.985 ? 0.8 : 1); 
+      const k = f; if (!(k >= 0.08)) return; const o = (y * w + x) * 4, u = clamp((k - 0.30) / 0.55) * 2, c = V.mix(ramp[Math.min(Math.floor(u), 1)], ramp[Math.min(Math.floor(u), 1) + 1], u - Math.min(Math.floor(u), 1)), A = 0.94 * smooth((k - 0.08) / 0.40); const over = out[o + 3] > 0, m = over ? A * 0.55 : 1;
       for (let i = 0; i < 3; i++) out[o + i] = over ? lerp(out[o + i], c[i] * 255, m) : c[i] * 255; out[o + 3] = over ? 255 : Math.max(out[o + 3], A * 255);
     };
     for (let i = 0; i < N; i++) for (const [A, B, C] of [[[P[i][0], 0, G(i)], [P[i][1], 1, G(i)], [P[i + 1][1], 1, G(i + 1)]], [[P[i][0], 0, G(i)], [P[i + 1][1], 1, G(i + 1)], [P[i + 1][0], 0, G(i + 1)]]]) {
@@ -298,15 +341,80 @@ export function render(body, cfg) {
       }
     }
   }
-  return { data: out, marks: anchors() };
+  if (cfg.smooth !== false) soften(out, w, h);
+  return { data: out, marks: anchors(), w, h };
+}
+
+/** Einzelne Haare: feine helle und dunkle Linien längs der Strähne */
+function strands(q, p, at, power) {
+  let s;
+  if (q.t === 'c') { const d = V.norm(V.sub(q.b, q.a)), side = V.norm([d[1], -d[0], 0.001]); s = (p[0] - q.a[0]) * side[0] + (p[1] - q.a[1]) * side[1]; }
+  else if (q.t === 'z') { const t = at, k = 1 - t, d = V.norm(V.add(V.mul(V.sub(q.e, q.a), k), V.mul(V.sub(q.b, q.e), t))), side = V.norm([d[1], -d[0], 0.001]); s = [0, 1].reduce((v, i) => v + (p[i] - (k * k * q.a[i] + 2 * k * t * q.e[i] + t * t * q.b[i])) * side[i], q.a[0]); }
+  else s = Math.atan2(p[0] - q.c[0], p[2] - q.c[2] + q.R) * q.R * 0.9;
+  return power * (Math.sin(s * 4.1 + 0.7) * 0.5 + Math.sin(s * 9.7 + Math.sin(s * 2.3)) * 0.5) * 0.55;
+}
+/** Mittelt eine Fläche (Schatten, Verdeckung) über Nachbarn gleicher Tiefe */
+function calm(f, zb, w, h, r) {
+  if (r < 1) return; const t = new Float32Array(w * h);
+  for (const [sx, sy, from, to] of [[1, 0, f, t], [0, 1, t, f]]) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (zb[i] < -1e8) { to[i] = from[i]; continue; } let a = 0, n = 0;
+    for (let k = -r; k <= r; k++) { const X = x + sx * k, Y = y + sy * k; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (Math.abs(zb[j] - zb[i]) > 2.2) continue; a += from[j]; n++; }
+    to[i] = a / n;
+  }
+}
+/** Stofffalten: verbiegt nur die Normale, die Form bleibt. Lange, schräg fallende Züge. */
+function crease(n, x, y, z, power, Z) {
+  const fold = t => { const s = Math.abs(Math.sin(t)); return 1 - s * s * (1.6 - 0.6 * s); };   // schmale Grate, breite Täler
+  const f = (a, b, c) => fold(a * 0.34 + b * 0.13 + Math.sin(b * 0.17 + c * 0.21) * 1.5 + c * 0.22) * 1.1 + fold(a * 0.62 - b * 0.20 + Math.sin(b * 0.26 + a * 0.1) * 1.2) * 0.5;
+  const e = 0.35, g = f(x, y, z); const k = power * Math.min(Z, 2) * 0.5;
+  return V.norm([n[0] - (f(x + e, y, z) - g) / e * k, n[1] - (f(x, y + e, z) - g) / e * k * 0.8, n[2]]);
+}
+/** Kantenglättung: nur wo Deckkraft oder Helligkeit springt, mittelt ein kleiner Filter */
+function soften(d, w, h) {
+  const src = d.slice(), L = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = src[i * 4 + 3] ? (src[i * 4] * 0.3 + src[i * 4 + 1] * 0.59 + src[i * 4 + 2] * 0.11) : 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let jump = 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; jump = Math.max(jump, Math.abs(src[j * 4 + 3] - src[i * 4 + 3]), Math.abs(L[j] - L[i]) * 1.6); }
+    if (jump < 34) continue;
+    let r = 0, g = 0, b = 0, a = 0, W = 0; const keep = 4 + 6 * (1 - clamp((jump - 34) / 90));
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx, Y = y + dy, k = (dx || dy) ? (dx && dy ? 0.55 : 1.2) : keep; W += k; if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+      const j = (Y * w + X) * 4, A = src[j + 3] / 255 * k; r += src[j] * A; g += src[j + 1] * A; b += src[j + 2] * A; a += A;
+    }
+    if (a < 0.004) continue; const o = i * 4; d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; d[o + 3] = a / W * 255;
+  }
+}
+/** Überabtastung zusammenfassen (Deckkraft gewichtet) */
+function shrink(pic, k) {
+  const w = Math.floor(pic.w / k), h = Math.floor(pic.h / k), d = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const o = ((y * k + j) * pic.w + x * k + i) * 4, A = pic.data[o + 3]; r += pic.data[o] * A; g += pic.data[o + 1] * A; b += pic.data[o + 2] * A; a += A; }
+    const o = (y * w + x) * 4; if (a) { d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; d[o + 3] = a / (k * k); }
+  }
+  return { data: d, marks: pic.marks, w, h };
 }
 
 // ---------- PNG ----------
 const CRC = new Int32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c; });
 const crc = b => { let c = -1; for (const v of b) c = CRC[(c ^ v) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
 export function writePng(file, w, h, data) {
-  const raw = Buffer.alloc((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) Buffer.from(data.buffer, data.byteOffset + y * w * 4, w * 4).copy(raw, y * (w * 4 + 1) + 1);
+  // Je Zeile der Filter mit den kleinsten Resten (0 keiner, 1 links, 2 oben, 4 Paeth)
+  const N = w * 4, raw = Buffer.alloc((N + 1) * h), trial = [0, 1, 2, 4].map(() => Buffer.alloc(N));
+  for (let y = 0; y < h; y++) {
+    let best = 0, low = Infinity;
+    [0, 1, 2, 4].forEach((f, t) => {
+      let sum = 0; const out = trial[t];
+      for (let x = 0; x < N; x++) {
+        const o = y * N + x, v = data[o], a = x > 3 ? data[o - 4] : 0, b = y ? data[o - N] : 0, c = x > 3 && y ? data[o - N - 4] : 0; let q = 0;
+        if (f === 1) q = a; else if (f === 2) q = b; else if (f === 4) { const g = a + b - c, pa = Math.abs(g - a), pb = Math.abs(g - b), pc = Math.abs(g - c); q = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+        const r = (v - q) & 255; out[x] = r; sum += r < 128 ? r : 256 - r;
+      }
+      if (sum < low) { low = sum; best = t; }
+    });
+    raw[y * (N + 1)] = [0, 1, 2, 4][best]; trial[best].copy(raw, y * (N + 1) + 1);
+  }
   const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]); const l = Buffer.alloc(4), c = Buffer.alloc(4); l.writeUInt32BE(d.length); c.writeUInt32BE(crc(b)); return Buffer.concat([l, b, c]); };
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 6;
   fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]));

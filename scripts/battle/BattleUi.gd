@@ -63,11 +63,7 @@ func _build_ui() -> void:
 		row.add_child(pf)
 		var port := TextureRect.new()
 		# Kopf aus dem großen Gesprächsporträt
-		var face := Figures.picture("face", h["data"]["id"], 0) as AtlasTexture
-		var at := AtlasTexture.new()
-		at.atlas = face.atlas
-		at.region = Rect2(34, 22 if h["data"]["id"] != "milo" else 48, 92, 92)
-		port.texture = at
+		port.texture = Figures.crop("face", h["data"]["id"], Rect2(34, 22, 92, 92))
 		port.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		port.custom_minimum_size = Vector2(34, 34)
 		# Ohne das bestimmt die Textur die Zeilenhöhe —
@@ -76,14 +72,23 @@ func _build_ui() -> void:
 		port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		port.flip_h = true
 		pf.add_child(port)
+		if h["data"]["id"] == "serena":
+			_wolf_badge(port)
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 2)
 		col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(col)
-		var l := Label.new()
-		l.add_theme_font_size_override("font_size", 16)
-		col.add_child(l)
-		h["hp_label"] = l
+		# Name, Stufe, LP, MP, Zustand: feste Spalten, damit nichts springt
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 0)
+		col.add_child(line)
+		h["cells"] = []
+		for wide: int in [70, 50, 104, 86, 60]:
+			var l := Label.new()
+			l.add_theme_font_size_override("font_size", 16)
+			l.custom_minimum_size.x = wide
+			line.add_child(l)
+			(h["cells"] as Array).append(l)
 		var bars := HBoxContainer.new()
 		bars.add_theme_constant_override("separation", 10)
 		col.add_child(bars)
@@ -112,6 +117,16 @@ func _build_ui() -> void:
 	if not boss_def.is_empty():
 		_build_boss_bar()
 	_refresh_party()
+
+## Yukis Kopf in der Ecke von Helens Porträt: eine Leiste für beide.
+func _wolf_badge(port: Control) -> void:
+	var badge := TextureRect.new()
+	badge.texture = Figures.crop("face", "wolf", Rect2(28, 40, 96, 96))
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.flip_h = true
+	badge.position = Vector2(14, 14)
+	badge.size = Vector2(24, 24)
+	port.add_child(badge)
 
 ## Kleine Statusleiste (dunkler Rahmen + farbige Füllung); liefert die Füllung.
 ## Dahinter liegt eine „Ghost"-Füllung, die Verluste verzögert nachzieht —
@@ -249,11 +264,11 @@ func _tick_status(h: Dictionary) -> void:
 func _refresh_party() -> void:
 	for h in heroes:
 		var d: Dictionary = h["data"]
-		h["hp_label"].text = "%-7s Lv%2d HP %3d/%3d MP %2d/%2d%s" % \
-			[d["name"], d.get("level", 1), d["hp"], d["max_hp"], d["mp"], d["max_mp"],
-			_status_tags(h)]
-		h["hp_label"].add_theme_color_override("font_color",
-			Color(1, 0.4, 0.4) if d["hp"] <= d["max_hp"] / 4 else Color.WHITE)
+		var texts := [d["name"], "Lv %d" % d.get("level", 1), "HP %d/%d" % [d["hp"], d["max_hp"]], "MP %d/%d" % [d["mp"], d["max_mp"]], _status_tags(h).strip_edges()]
+		for i in texts.size():
+			var l: Label = h["cells"][i]
+			l.text = texts[i]
+			l.add_theme_color_override("font_color", Color(1, 0.4, 0.4) if d["hp"] <= d["max_hp"] / 4 else Color.WHITE)
 		var hp_ratio: float = float(d["hp"]) / float(d["max_hp"])
 		(h["hp_fill"] as ColorRect).color = Color(0.35, 0.95, 0.45) if hp_ratio > 0.5 \
 			else (Color(0.95, 0.8, 0.25) if hp_ratio > 0.25 else Color(0.95, 0.3, 0.2))

@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cb7k8rrxvj4fe"
-path="res://.godot/imported/milo_attack2.png-7c2b88083b5f6a4fb711898475740cd1.ctex"
+uid="uid://c4wx4mjrb0n2s"
+path="res://.godot/imported/wolf_stand.png-58a0d76a031f398c3cbc4c9de8327d84.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/figures/milo_attack2.png"
-dest_files=["res://.godot/imported/milo_attack2.png-7c2b88083b5f6a4fb711898475740cd1.ctex"]
+source_file="res://assets/figures/wolf_stand.png"
+dest_files=["res://.godot/imported/wolf_stand.png-58a0d76a031f398c3cbc4c9de8327d84.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

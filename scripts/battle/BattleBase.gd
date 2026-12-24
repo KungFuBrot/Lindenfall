@@ -21,6 +21,7 @@ const BATTLE_FORMATION := {
 	"milo": Vector2(842, 236),
 	"rax": Vector2(662, 306),
 }
+const WOLF_HOME := Vector2(590, 226)   # Yuki steht eine Wolfslänge vor Helen
 
 var enemy_ids: Array = []
 var escaped := false       # die Gruppe ist geflohen
@@ -52,7 +53,10 @@ const THEME_STYLE := {
 }
 
 var boss_def := {}         # ENEMIES-Definition des Bosses in diesem Kampf (falls vorhanden)
-var heroes := []   # {data, sprite, home, hp_label, hp_fill, mp_fill}
+var heroes := []   # {data, sprite, home, cells, hp_fill, mp_fill}
+## Yuki, Helens Wolf: kämpft mit ihr, teilt ihre Lebenspunkte und hat keinen
+## eigenen Zug. Aufgebaut wie ein Gegner (id, alive), damit alle Bausteine passen.
+var wolf := {}
 var enemies := []  # {name, hp, max_hp, atk, def, gold, sprite, home, alive, ...}
 
 var ui_state := "none"  # none | menu | target | item | ally
@@ -146,6 +150,10 @@ func _mark_once_used(h: Dictionary, ab: Dictionary) -> void:
 		h["used_once"] = []
 	if not (ab["name"] in h["used_once"]):
 		h["used_once"].append(ab["name"])
+
+## Gehört der Wolf zu dieser Figur?
+func _has_wolf(u: Dictionary) -> bool:
+	return not wolf.is_empty() and u.has("data") and u["data"]["id"] == "serena"
 
 func _alive_enemies() -> Array:
 	return enemies.filter(func(e: Dictionary) -> bool: return e["alive"])

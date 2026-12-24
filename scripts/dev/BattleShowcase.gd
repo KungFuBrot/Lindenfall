@@ -66,7 +66,7 @@ func _film(dir: String, shot: String) -> void:
 	sheet.save_png(dir + "/" + shot + ".png")
 
 func _run_showcase(dir: String, acts: Dictionary) -> void:
-	for u in b.heroes + b.enemies:
+	for u in b.heroes + b.enemies + [b.wolf]:
 		(u["sprite"] as Sprite2D).position = u["home"]
 		(u["sprite"] as Sprite2D).modulate.a = 1.0
 	b._start_idle_animations()
@@ -119,9 +119,10 @@ func _spell_showcase() -> void:
 		"attack": func(): await b._hero_attack(b.heroes[0], b.enemies[2]),
 		"whirl": func(): await b._whirl_all(b.heroes[0], ab.call(0, 0)),
 		"stormcut": func(): await b._storm_cut(b.heroes[0], ab.call(0, 1), b.enemies[1]),
-		"pierce": func(): await b._pierce(b.heroes[0], ab.call(0, 2), b.enemies[1]),
-		"dance": func(): await b._blade_dance(b.heroes[0], ab.call(0, 3), b.enemies[1]),
-		"bladestorm": func(): await b._blade_storm(b.heroes[0], ab.call(0, 4)),
+		"pierce": func(): await b._pierce(b.heroes[0], ab.call(0, 3), b.enemies[1]),
+		"dance": func(): await b._blade_dance(b.heroes[0], ab.call(0, 4), b.enemies[1]),
+		"bladestorm": func(): await b._blade_storm(b.heroes[0], ab.call(0, 5)),
+		"moonfang": func(): await b._moonfang(b.heroes[0], ab.call(0, 2), b.enemies[1]),
 		"starblade": func(): await b._ultimate_serena(b.heroes[0]),
 		"staff": func(): await b._hero_attack(b.heroes[1], b.enemies[2]),
 		"fireball": func(): await b._fireball(b.heroes[1], ab.call(1, 0), b.enemies[0]),

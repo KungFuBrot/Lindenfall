@@ -39,6 +39,12 @@ func _ready() -> void:
 		f.position = Vector3(at.x, land.height(at.x, at.z), at.z)
 		f.flip_h = p[2]
 		_figures.append([f, ids[i]])
+	# Yuki steht neben Helen und schaut in dieselbe Richtung.
+	var w := Figure3D.create(land, PITCH, 1.3)
+	var near := LINDEN + Vector3(float(stand[0][0]) - 1.05, 0, float(stand[0][1]) + 0.25)
+	w.position = Vector3(near.x, land.height(near.x, near.z), near.z)
+	w.flip_h = stand[0][2]
+	_figures.append([w, "wolf"])
 	_process(0.0)
 
 func _process(delta: float) -> void:

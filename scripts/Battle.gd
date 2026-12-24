@@ -31,7 +31,7 @@ func _run_battle() -> void:
 	# Gestaffelter Einmarsch: alle gleiten nacheinander eingeblendet an ihre
 	# Position, dann beginnt das Idle-Wippen.
 	await _wait(0.15)
-	var units: Array = heroes + enemies
+	var units: Array = [heroes[0], wolf] + heroes.slice(1) + enemies
 	for i in units.size():
 		var u: Dictionary = units[i]
 		var s: Sprite2D = u["sprite"]
@@ -97,7 +97,7 @@ func _run_battle() -> void:
 func _march_in(u: Dictionary) -> void:
 	var s: Sprite2D = u["sprite"]
 	create_tween().tween_property(s, "modulate:a", 1.0, 0.25)
-	if u.has("data"):
+	if u.has("data") or is_same(u, wolf):
 		_sprint(u, u["home"], 0.55)
 		return
 	var from := s.position
@@ -303,6 +303,7 @@ func _ability_menu(h: Dictionary) -> bool:
 				"beam": await _laser(h, ab, enemies[t])
 				"dance": await _blade_dance(h, ab, enemies[t])
 				"stormcut": await _storm_cut(h, ab, enemies[t])
+				"moonfang": await _moonfang(h, ab, enemies[t])
 				"lance": await _plasma_lance(h, ab, enemies[t])
 				_: await _pierce(h, ab, enemies[t])
 			_resume_bob(h, 2.0)
@@ -343,7 +344,7 @@ func _victory() -> void:
 	if not boss_def.is_empty():
 		_say("%s is defeated!  %d gold, %d XP!" % [boss_def["name"], gold, xp])
 	else:
-		_say("Victory!  Looted %d gold and %d XP!" % [gold, xp])
+		_say("The masks shatter. Somewhere, someone wakes up.  %d gold, %d XP!" % [gold, xp])
 	# Münzregen über den Helden
 	for i in 14:
 		var coin := Sprite2D.new()

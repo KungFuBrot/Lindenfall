@@ -159,6 +159,6 @@ func _reunite() -> void:
 	field.go_together(REUNION)
 	await GameState.main._fade(0.0, 0.4)
 	field.talk([["Helen", "There you are."],
-		["Janosch", "I turned nine at a gate like this. Alone, on the wrong side of it."],
-		["Finni", "Correction to your records: that side now has three people on it."]])
+		["Janosch", "I stood at a gate like this once, and let them send me away. Never again."],
+		["Finni", "Log entry: Helen, Janosch, Finni, Yuki. All present."]])
 	field._refresh_hud()

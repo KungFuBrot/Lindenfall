@@ -1,6 +1,6 @@
 // Requisiten der Kampfeffekte, im selben Stil wie die Figuren gezeichnet.
 // Geschosse fliegen nach rechts; das Spiel dreht sie in ihre Flugrichtung.
-import { Body, V, mat, rotX, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
+import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
 import { M as H, ofuda as paper } from './people.mjs';
 import { M, skull } from './monsters.mjs';
 const FOX = mat('#6a2404 #b05a10 #e89a28 #ffcc58 #fff0b0', { lift: 0.10 });
@@ -33,6 +33,13 @@ const P = {
     // Goldene Zacken greifen in die weiße Spitze
     for (let k = -2; k <= 2; k++) { const a = p(0.60), o = p(0.66), t = p(0.74 - Math.abs(k) * 0.015), R = w(0.62); b.g().chain(FOX, [[a[0] + k * R * 0.36, a[1], 12 - Math.abs(k) * 4], [o[0] + k * R * 0.40, o[1], 17 - Math.abs(k) * 4], [t[0] + k * R * 0.40, t[1], 18 - Math.abs(k) * 4]], 6.6, 0.6, { k: 3 }); }
     b.light([0, L * 0.6, 40], '#ffe080', 60, 0.35); }, 182],
+  // Weiße Maske, die sich auf Vergessene legt: leere Augen, roter Riss, kurze Hörner
+  mask: [56, 64, 8, (b, t) => { const f = rotY(sin(t * TAU) * 0.55), v = q => f(q), ax = [v([1, 0, 0]), v([0, 1, 0]), v([0, 0, 1])];
+    b.g().ell(M.porcelain, v([0, 2, 0]), [13, 16, 7], { ax }).ell(M.porcelain, v([0, -8, 1]), [8.4, 9, 6], { ax, k: 6 }).cap(M.porcelain, v([0, 4, 6]), v([0, -3, 9]), 1.4, 2.2, { k: 3 });
+    for (const s of [-1, 1]) { b.ell(H.black, v([s * 5.6, 3.6, 8.4]), [4.0, 1.9, 5], { ax: [v([0.96, s * 0.28, 0]), v([-s * 0.28, 0.96, 0]), ax[2]], neg: 1, paint: 1 }); }
+    b.ell(H.black, v([0, -9.4, 8]), [5.2, 2.0, 5], { ax, neg: 1, paint: 1 });
+    for (const s of [-1, 1]) b.g().chain(H.seal, [v([s * 7, 14, 1]), v([s * 11, 20, 0]), v([s * 10.4, 27, -1])], 2.8, 0.5);
+    b.g().chain(H.seal, [v([4.6, 17, 5.4]), v([7.4, 10, 6.4]), v([5.8, 5.8, 7.2])], 0.7, 0.5); b.g().chain(H.seal, [v([-6, 1.0, 7]), v([-7, -6, 6]), v([-5.2, -11, 6.4])], 0.7, 0.4); b.light(v([0, 0, 18]), '#ff4030', 26, 0.4); }],
   lantern: [44, 60, 6, (b, t) => { const y = sin(t * TAU) * 1.5; b.g().ell(M.ember, [0, y, 0], [13, 17, 13]); for (const k of [-10, -5, 0, 5, 10]) b.g().ring(M.rust, [0, y + k, 0], [0, 1, 0], 13.2 * Math.sqrt(1 - (k / 17) ** 2), 0.6); b.g().cap(M.coal, [0, y + 16, 0], [0, y + 20, 0], 6.4).cap(M.coal, [0, y - 16, 0], [0, y - 20, 0], 6.4); for (const s of [-1, 1]) b.g().ell(M.hole, [s * 5, y + 4, 11.6], [2.8, 3.4, 2]); b.g().ell(M.hole, [0, y - 5, 12], [6.4, 3, 2]).cap(M.flesh, [1, y - 6, 13], [3, y - 15, 14], 2.6, 1.6); }],
   goo: [36, 36, 4, (b, t) => { const w = sin(t * TAU) * 1.6; b.g().ell(M.ooze, [2, 0, 0], [10 + w, 9 - w, 9]); b.ball(M.ooze, [-9, 1, 0], 4 - w * 0.4, { k: 5 }).ball(M.ooze, [-14, 0, 0], 2, { k: 3 }); b.g().ball(M.tox, [4, 1, 8], 2.4); }],
   page: [36, 40, 6, (b, t) => { const a = t * TAU, f = rotX(sin(a) * 0.8), ax = [f([cos(a * 0.5), 0, -sin(a * 0.5)]), f([0, 1, 0]), f([sin(a * 0.5), 0, cos(a * 0.5)])]; b.g().box(H.paper, [0, 0, 0], [9, 12, 0.6], { ax, rd: 0.4 }); const at = (x, y) => V.add(V.add(V.mul(ax[0], x), V.mul(ax[1], y)), V.mul(ax[2], 1)); b.g(); for (const x of [-4.6, -1.4, 1.8]) b.cap(M.coal, at(x, 8), at(x, -4), 0.8); b.g().box(H.seal, at(4.6, -7), [2.4, 2.4, 0.5], { ax }); }],

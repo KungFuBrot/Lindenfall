@@ -60,6 +60,8 @@ func _rest(u: Dictionary) -> void:
 	_stop_loop(u)
 	u["lock"] = ""
 	u["anim"] = "idle"
+	if u.has("id") and not u["alive"]:   # wer inzwischen gefallen ist, bleibt liegen
+		return
 	_show(u, "idle", 0)
 	var s: Sprite2D = u["sprite"]
 	s.rotation = 0.0
@@ -149,7 +151,7 @@ func _impact_frame(color := Color.WHITE, dur := 0.06) -> void:
 	r.color = color
 	add_child(r)
 	var mats: Array[ShaderMaterial] = []
-	for u: Dictionary in heroes + enemies:
+	for u: Dictionary in heroes + enemies + [wolf]:
 		var s: Sprite2D = u["sprite"]
 		if is_instance_valid(s) and s.visible and Fx.is_unit(s.material):
 			mats.append(s.material)

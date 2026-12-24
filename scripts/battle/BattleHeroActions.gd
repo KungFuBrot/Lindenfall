@@ -8,7 +8,8 @@ extends BattleDamage
 const HERO_FOOT := 73.0                   # Fußlinie der Helden unter der Bildmitte
 const STEEL := Color(0.62, 0.82, 0.96)      # Helens Klingenlicht
 const FOX := Color(1.0, 0.52, 0.16)        # Fuchsfeuer
-const SPELL := Color(0.74, 0.50, 1.0)      # Janoschs Bannlicht
+const SPELL := Color(1.0, 0.78, 0.40)      # Janoschs Bannlicht
+const MOON := Color(0.62, 0.86, 1.0)       # Yukis Mondlicht
 
 ## Mitte des Körpers (nicht des Bildes) eines Gegners.
 func _core(e: Dictionary) -> Vector2:
@@ -44,6 +45,8 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 	s.z_index = 2
 	await _clip(h, "attack", 1, 5, 0.17)
 	await _wait(0.05)
+	# Yuki setzt schon an und beißt gleich nach Helens zweitem Schnitt.
+	_wolf_stalk(e)
 	# Ausfallschritt und Schnitt fallen in dieselben zwei Bilder.
 	var total: int = maxi(int(h["data"]["atk"] * randf_range(0.9, 1.2)) - e["def"], 2)
 	_clip(h, "attack", 6, 9, 0.10)
@@ -53,7 +56,7 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 	_spark_fan(_core(e), Vector2(-0.7, 0.7), Color(0.75, 0.92, 1.0))
 	_shake_camera(0.8)
 	await _hitstop(0.06)
-	await _damage_enemy(e, maxi(int(total * 0.45), 1))
+	await _damage_enemy(e, maxi(int(total * 0.36), 1))
 	if e["alive"]:
 		await _clip(h, "attack2", 0, 3, 0.13)
 		_clip(h, "attack2", 4, 7, 0.10)
@@ -68,9 +71,205 @@ func _hero_attack(h: Dictionary, e: Dictionary) -> void:
 			await _impact_frame(Color(0.85, 0.95, 1.0))
 			_crit_fx(_core(e))
 		await _hitstop(0.12 if crit else 0.07)
-		await _damage_enemy(e, maxi(int(total * 0.55 * (2.0 if crit else 1.0)), 1))
-		await _clip(h, "attack2", 8, 10, 0.12)
+		await _damage_enemy(e, maxi(int(total * 0.42 * (2.0 if crit else 1.0)), 1))
+		_clip(h, "attack2", 8, 10, 0.12)
+	_hop_home(h)
+	await _wolf_bite(e, int(total * 0.32))
+
+## Anschleichen: Yuki läuft im Bogen vor das Ziel.
+func _wolf_stalk(e: Dictionary) -> void:
+	wolf["busy"] = true
+	(wolf["sprite"] as Sprite2D).z_index = 2
+	_sprint(wolf, _wolf_front(e, 70.0), 0.34)
+
+## Standplatz des Wolfs vor einem Gegner, einen Schritt tiefer als Helen.
+func _wolf_front(e: Dictionary, gap := 0.0) -> Vector2:
+	var s: Sprite2D = wolf["sprite"]
+	return Vector2((e["sprite"] as Sprite2D).position.x + _strike_offset(e) + 6.0 + gap, _feet(e).y + 16.0 - Figures.foot(s.texture))
+
+## Sprung, Biss, Schütteln, zurück an Helens Seite.
+func _wolf_bite(e: Dictionary, dmg: int) -> void:
+	if e["alive"]:
+		AudioManager.play_sfx("growl_wolf")
+		await _clip(wolf, "bite", 1, 4, 0.16)
+		_clip(wolf, "bite", 5, 7, 0.12)
+		await _move(wolf, _wolf_front(e), 0.10, 14.0)
+		AudioManager.play_sfx("bite")
+		_fang_marks(_core(e) + Vector2(6, 14), 46.0, MOON)
+		_spark_fan(_core(e), Vector2(-0.6, -0.4), MOON, 14)
+		await _hitstop(0.05)
+		await _damage_enemy(e, maxi(dmg, 1))
+		await _clip(wolf, "bite", 8, 11, 0.20)
+	await _wolf_home()
+
+func _wolf_home() -> void:
+	var s: Sprite2D = wolf["sprite"]
+	await _sprint(wolf, wolf["home"], 0.34)
+	s.flip_h = true
+	s.z_index = 0
+	wolf["busy"] = false
+	_rest(wolf)
+
+## Zwei Reihen Reißzähne aus Licht schnappen zusammen.
+func _fang_marks(at: Vector2, size: float, color: Color) -> void:
+	var jaws := Node2D.new()
+	jaws.position = at
+	jaws.z_index = 6
+	add_child(jaws)
+	for up: float in [-1.0, 1.0]:
+		var row := Node2D.new()
+		row.position.y = up * size * 1.1
+		jaws.add_child(row)
+		for i in 4:
+			var t := Polygon2D.new()
+			var x := (i - 1.5) * size * 0.46
+			var long := size * (0.95 if i in [0, 3] else 0.55)
+			t.polygon = PackedVector2Array([Vector2(x - size * 0.13, 0), Vector2(x + size * 0.13, 0), Vector2(x + size * 0.02, -up * long)])
+			t.color = color.lerp(Color.WHITE, 0.5)
+			t.material = Fx.additive()
+			row.add_child(t)
+		var tw := row.create_tween()
+		tw.tween_property(row, "position:y", up * size * 0.34, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_interval(0.10)
+		tw.tween_property(row, "modulate:a", 0.0, 0.18)
+	_expire(jaws, 0.5)
+
+## Mondreißer: Yuki heult einen zweiten Mond an den Himmel. Beide jagen aus
+## entgegengesetzten Seiten durch das Ziel, dann schnappt der Geist des Wolfs zu.
+func _moonfang(h: Dictionary, ab: Dictionary, e: Dictionary) -> void:
+	var d: Dictionary = h["data"]
+	var s: Sprite2D = h["sprite"]
+	var ws: Sprite2D = wolf["sprite"]
+	wolf["busy"] = true
+	_say("%s and Yuki call the %s!" % [d["name"], ab["name"]])
+	var core := _core(e)
+	# Heulen: der Himmel wird dunkel, hinter dem Gegner geht ein Mond auf.
+	_sprint(h, _front_of(h, e, 190.0), 0.26)
+	await _sprint(wolf, Vector2(core.x + 250.0, _feet(e).y + 14.0 - Figures.foot(ws.texture)), 0.28)
+	_loop(h, "focus", 10.0)
+	await _clip(wolf, "howl", 0, 9, 0.42)
+	_loop(wolf, "sing", 9.0)
+	AudioManager.play_sfx("howl")
+	var night := _focus_lines(core, Color(0.35, 0.55, 0.95, 0.35), 0, Color(0.01, 0.02, 0.09, 0.90))
+	var moon := _moon(core + Vector2(0, -58), 150.0)
+	_cam_to((ws.position + core) * 0.5, 1.18, 0.6)
+	for i in 3:
+		_ring(_anchor(wolf), MOON, 60.0 + i * 46.0)
+		await _wait(0.26)
+	await _cut_in("wolf", ab["name"], "月", MOON)
+	_cam_home(0.2)
+	# Kreuzjagd: Helen von rechts, Yuki in weitem Satz von links.
+	var y := s.position.y
+	s.z_index = 3
+	ws.z_index = 3
+	_stop_loop(wolf)
+	ws.position = Vector2(core.x - 330.0, _feet(e).y - Figures.foot(ws.texture) - 10.0)
+	ws.flip_h = false
+	_loop(wolf, "run", 22.0)
+	await _clip(h, "iai_set", 3, 6, 0.14)
+	_glint(_anchor(h), MOON)
+	await _wait(0.10)
+	AudioManager.play_sfx("katana_draw")
+	_clip(h, "iai_cut", 1, 4, 0.10)
+	_echo(h, 0.12, MOON, 5)
+	_echo(wolf, 0.16, MOON, 6)
+	_move(wolf, ws.position + Vector2(660, 0), 0.20, 40.0, Tween.TRANS_LINEAR)
+	await _move(h, Vector2(core.x - 190.0, y), 0.13, 0.0, Tween.TRANS_LINEAR)
+	AudioManager.play_sfx("katana_cut")
+	AudioManager.play_sfx("claw")
+	_cut_line(core + Vector2(130, -56), core + Vector2(-130, 56), MOON, 14.0)
+	for i in 3:
+		_cut_line(core + Vector2(-104, -52 + i * 22), core + Vector2(104, 34 + i * 22), Color(0.85, 0.95, 1.0), 9.0)
+	_spark_fan(core, Vector2(0, -1), MOON, 22, 420.0)
+	_shake_camera(1.4)
+	await _hitstop(0.07)
+	var total: int = int((ab["power"] + d["atk"] * 0.9) * randf_range(0.92, 1.1)) - e["def"]
+	await _damage_enemy(e, maxi(int(total * 0.4), 1))
+	if e["alive"]:
+		# Der Geist: riesig, aus Mondlicht, springt aus der Scheibe herab.
+		s.flip_h = false
+		_clip(h, "iai_cut", 6, 8, 0.12)
+		ws.flip_h = true
+		_loop(wolf, "block", 9.0)
+		AudioManager.play_sfx("growl_wolf")
+		AudioManager.play_sfx("ghost")
+		var ghost := Sprite2D.new()
+		ghost.material = Fx.spirit_material(MOON)
+		ghost.flip_h = true
+		ghost.scale = Vector2.ONE * 2.9
+		ghost.z_index = 5
+		ghost.modulate.a = 0.0
+		add_child(ghost)
+		var tw := ghost.create_tween()
+		tw.tween_method(func(f: float) -> void: ghost.texture = Figures.picture("wolf", "bite", f), 1.0, 7.0, 0.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(ghost, "modulate:a", 0.95, 0.16)
+		tw.parallel().tween_property(ghost, "position", core + Vector2(128, -34), 0.46).from(core + Vector2(210, -250)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		await tw.finished
+		await _impact_frame(Color(0.80, 0.93, 1.0), 0.06)
+		AudioManager.play_sfx("bite")
+		AudioManager.play_sfx("katana_heavy")
+		_fang_marks(core, 118.0, MOON)
+		_stamp("牙", core + Vector2(0, -30), MOON.lightened(0.25), 190)
+		_ground_crack(_feet(e), 160.0, MOON)
+		_shockwave(core)
+		_shake_camera(2.4)
+		var crit := randf() < 0.15
+		await _hitstop(0.14 if crit else 0.10)
+		var out := ghost.create_tween()
+		out.tween_property(ghost, "modulate:a", 0.0, 0.35)
+		out.tween_callback(ghost.queue_free)
+		if crit:
+			_crit_fx(core)
+		await _damage_enemy(e, maxi(int(total * 0.75 * (1.6 if crit else 1.0)), 1))
+	_fade_out(night, 0.4)
+	_fade_out(moon, 0.5)
+	_wolf_home()
 	await _hop_home(h)
+
+## Aufgehender Mond aus Licht, hinter den Kämpfern.
+func _moon(at: Vector2, radius: float) -> Node2D:
+	var n := Node2D.new()
+	n.position = at + Vector2(0, 120)
+	n.z_index = -2
+	n.modulate.a = 0.0
+	add_child(n)
+	for layer: Array in [[Fx.light_texture(), radius * 5.2 / 256.0, Color(0.45, 0.70, 1.0, 0.75)], [SpriteFactory.circle(64, Color(0.90, 0.96, 1.0)), radius / 64.0, Color(0.92, 0.97, 1.0, 0.95)]]:
+		var disc := Sprite2D.new()
+		disc.texture = layer[0]
+		disc.scale = Vector2.ONE * float(layer[1])
+		disc.modulate = layer[2]
+		disc.material = Fx.additive()
+		n.add_child(disc)
+	for c: Array in [[-0.32, -0.20, 0.26], [0.24, 0.28, 0.20], [0.30, -0.36, 0.13], [-0.12, 0.44, 0.15]]:
+		var crater := Sprite2D.new()
+		crater.texture = SpriteFactory.circle(32, Color(0.62, 0.74, 0.92))
+		crater.scale = Vector2.ONE * radius * float(c[2]) / 32.0
+		crater.position = Vector2(c[0], c[1]) * radius
+		crater.modulate = Color(0.70, 0.80, 0.96, 0.45)
+		n.add_child(crater)
+	var tw := n.create_tween()
+	tw.tween_property(n, "position", at, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(n, "modulate:a", 1.0, 0.5)
+	return n
+
+## Schallring, der sich vom Maul des Wolfs ausbreitet.
+func _ring(at: Vector2, color: Color, size: float) -> void:
+	var l := Line2D.new()
+	var pts := PackedVector2Array()
+	for i in 41:
+		pts.append(Vector2(cos(i * TAU / 40.0), sin(i * TAU / 40.0)) * 40.0)
+	l.points = pts
+	l.width = 3.0
+	l.default_color = Color(color, 0.8)
+	l.material = Fx.additive()
+	l.position = at
+	l.scale = Vector2(0.2, 0.2)
+	l.z_index = 4
+	add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE * size / 24.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.55)
+	tw.tween_callback(l.queue_free)
 
 ## Klingenwirbel: tief ansetzen, dann dreht sie sich als Kreisel durch die Reihe.
 func _whirl_all(h: Dictionary, ab: Dictionary) -> void:

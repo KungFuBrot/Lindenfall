@@ -9,7 +9,7 @@ extends RefCounted
 ##   "naive" drischt nur drauf — damit lässt sich belegen, dass Taktik nötig ist.
 
 ## Geschätzte Wucht je Fähigkeitsart (Mehrfachtreffer stehen nicht in "power").
-const SCORE := {"dance": 62, "pierce": 30, "lance": 48, "nuke": 50}
+const SCORE := {"moonfang": 36, "dance": 62, "pierce": 30, "lance": 48, "nuke": 50}
 
 static func plan(b: BattleBase, h: Dictionary) -> Array:
 	if b.auto_mode != "smart":

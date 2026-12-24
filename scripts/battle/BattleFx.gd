@@ -33,14 +33,15 @@ func _step_dust(pos: Vector2) -> void:
 ## Aufstellungsreihenfolge.
 func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 	var s: Sprite2D = h["sprite"]
+	var id: String = h["data"]["id"] if h.has("data") else h["id"]
 	s.z_index = 2
 	h["anim"] = "run"
 	h["lock"] = "run"
 	var foot_y := Figures.foot(s.texture) * s.scale.y
 	_step_dust(s.position + Vector2(0, foot_y))
 	var frames := create_tween().set_loops()
-	var n := float(Figures.frames(h["data"]["id"], "run"))
-	frames.tween_method(func(f: float): _hero_tex(h, "run", f), 0.0, n, n * 0.06)
+	var n := float(Figures.frames(id, "run"))
+	frames.tween_method(func(f: float): _set_picture(h, Figures.picture(id, "run", f)), 0.0, n, n * 0.06)
 	_ghost_trail(s, dur)
 	# Heimwärts dreht sich die Figur um.
 	var turned: bool = to.x > s.position.x + 30.0
@@ -67,7 +68,7 @@ func _sprint(h: Dictionary, to: Vector2, dur: float) -> void:
 	h["anim"] = "idle"
 	h["lock"] = ""
 	h["frame"] = 0.0
-	_hero_tex(h, "idle", 0.0)
+	_set_picture(h, Figures.picture(id, "idle", 0))
 	if to.is_equal_approx(h["home"]):
 		s.z_index = 0
 
@@ -204,6 +205,8 @@ func _attack_banner(text: String, color: Color) -> void:
 func _pose(h: Dictionary, sheet: String, dur := 0.30) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
+	if _has_wolf(h):
+		_wolf_pose(sheet, dur)
 	h["anim"] = sheet
 	h["frame"] = 0.0
 	_body(h, HERO_BODY.get(sheet, [[0.0, 0.0, 0.12]]))
@@ -225,6 +228,21 @@ func _pose(h: Dictionary, sheet: String, dur := 0.30) -> void:
 		h["anim"] = "idle"
 		h["frame"] = 0.0
 		_hero_tex(h, "idle", 0))
+
+## Was Helen widerfährt, trifft auch Yuki: Treffer, Deckung, Jubel, Fallen.
+func _wolf_pose(sheet: String, dur: float) -> void:
+	if wolf.get("busy", false) or not is_instance_valid(wolf["sprite"]):
+		return
+	if sheet in ["hit", "down"]:
+		_epose(wolf, sheet, dur)
+		return
+	wolf["lock"] = ""
+	wolf["anim"] = sheet
+	wolf["frame"] = 0.0
+	get_tree().create_timer(dur).timeout.connect(func() -> void:
+		if wolf["anim"] == sheet:
+			wolf["anim"] = "idle"
+			wolf["frame"] = 0.0)
 
 ## Körperhaltung: fährt "bend" (Oberkörper vor/zurück, in Kunstpixeln; positiv
 ## = zum Gegenüber) und "squash" (stauchen > 0, strecken < 0) durch die
@@ -308,6 +326,9 @@ func _set_picture(u: Dictionary, tex: Texture2D) -> void:
 		u["sheet_since"] = now
 	s.texture = tex
 	(u["refl"] as Sprite2D).texture = tex
+	# Der Ausschnitt ist je Bild anders beschnitten; der Shader braucht die Fußlinie.
+	if Fx.is_unit(s.material):
+		(s.material as ShaderMaterial).set_shader_parameter("drop", tex.get_meta("drop"))
 
 ## Nachbild der alten Haltung über der neuen; läuft auch im Hit-Stop weiter.
 func _melt(s: Sprite2D, old: Texture2D) -> void:
@@ -326,6 +347,9 @@ func _melt(s: Sprite2D, old: Texture2D) -> void:
 func _play_once(h: Dictionary, sheet: String, dur := 0.42) -> void:
 	if h.is_empty() or not is_instance_valid(h["sprite"]):
 		return
+	if _has_wolf(h) and sheet == "down":
+		wolf["alive"] = false
+		_wolf_pose("down", dur)
 	h["anim"] = sheet
 	h["lock"] = sheet
 	var n: int = maxi(Figures.frames(h["data"]["id"], sheet), 1)

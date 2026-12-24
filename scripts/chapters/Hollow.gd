@@ -118,9 +118,10 @@ func _pass(dir: String) -> void:
 	match k:
 		1: lines.append(["Janosch", "A child's voice. Out here?"])
 		2: lines.append(["Helen", "Finni, how far does your ... Finni?"])
-		3: lines.append(["Helen", "There was someone else with me. A hat. A dry remark. Why can't I ..."])
+		3: lines.append(["Helen", "There was someone else with me. A white coat. A dry remark. Why can't I ..."])
 		4: lines += [["The Silence", "You see. It does not hurt. You came alone. You have always been alone."],
-			["Helen", "No. My pack holds three cups. Three."]]
+			["", "(Yuki stands in front of two empty places and will not move.)"],
+			["Helen", "Then who is he waiting for? ... My pack holds three cups. Three."]]
 	field.talk(lines, _call_them if k == 4 else Callable())
 
 ## Helen erinnert sich: die Namen holen die Gefährten zurück.

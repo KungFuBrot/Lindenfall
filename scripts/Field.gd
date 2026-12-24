@@ -52,6 +52,9 @@ var follower: Figure3D
 var follower_tile: Vector2i
 var follower2: Figure3D       # zweiter Begleiter (Roboter Rax)
 var follower2_tile: Vector2i
+var wolf: Figure3D            # Yuki läuft immer gleich hinter Helen
+var wolf_tile: Vector2i
+var wolf_heading := Vector2i.ZERO
 var heading := Vector2i.ZERO    # Laufrichtungen der beiden Begleiter
 var heading2 := Vector2i.ZERO
 var npc_nodes := {}  # Vector2i -> npc dict
@@ -279,6 +282,9 @@ func _spawn_party() -> void:
 	var beside := _free_beside(player_tile)
 	follower_tile = beside[0]
 	follower2_tile = beside[1]
+	wolf_tile = beside[2]
+	wolf = Figure3D.create(world, world.pitch, 1.3)
+	wolf.position = _place(wolf_tile, 0)
 	player = Figure3D.create(world, world.pitch)
 	follower = Figure3D.create(world, world.pitch)
 	follower2 = Figure3D.create(world, world.pitch)
@@ -288,13 +294,13 @@ func _spawn_party() -> void:
 	_update_sprites()
 	world.follow(player.position, 0.0, Vector3.ZERO, true)
 
-## Zwei freie Kacheln neben dem Startpunkt für das Gefolge (sonst dieselbe).
+## Drei freie Kacheln um den Startpunkt für das Gefolge (sonst dieselbe).
 func _free_beside(t: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for d: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		if out.size() < 2 and MapData.is_walkable(map, t + d) and not npc_nodes.has(t + d) and not map["portals"].any(func(p: Dictionary) -> bool: return p["pos"] == t + d):
+		if out.size() < 3 and MapData.is_walkable(map, t + d) and not npc_nodes.has(t + d) and not map["portals"].any(func(p: Dictionary) -> bool: return p["pos"] == t + d):
 			out.append(t + d)
-	while out.size() < 2:
+	while out.size() < 3:
 		out.append(t)
 	return out
 
@@ -335,13 +341,15 @@ func _update_sprites() -> void:
 	# Blickrichtung: nach oben/unten gibt es eigene Ansichten (Rücken bzw.
 	# Gesicht), seitwärts wird die Seitenansicht gespiegelt.
 	_show_walker(player, ids[0], facing)
+	var wd := wolf_heading if moving else _wolf_owner_tile() - wolf_tile
+	_show_wolf(wd if wd != Vector2i.ZERO else facing)
 	if split:
 		# Wer wartet, steht still und schaut dorthin, wo er zuletzt hinsah.
 		for r: Array in [[follower, ids[1]], [follower2, ids[2]]]:
 			_show_still(r[0], r[1], apart_facing.get(r[1], Vector2i(0, 1)))
 		return
 	# Das Gefolge schaut beim Gehen in seine Laufrichtung, im Stand zum Vordermann.
-	var fd := heading if moving else player_tile - follower_tile
+	var fd := heading if moving else wolf_tile - follower_tile
 	if fd == Vector2i.ZERO:
 		fd = facing
 	var fd2 := heading2 if moving else follower_tile - follower2_tile
@@ -354,6 +362,16 @@ func _show_walker(f: Figure3D, id: String, d: Vector2i) -> void:
 	var view := _dir_name(d)
 	f.show_frame(Figures.field(id, moving, walk_phase if moving else clock * STAND_PACE, view))
 	f.flip_h = view == "side" and d.x < 0
+
+## Wo Helen steht: Yuki schaut zu ihr und läuft nur mit ihr.
+func _wolf_owner_tile() -> Vector2i:
+	return tile_of("serena")
+
+func _show_wolf(d: Vector2i) -> void:
+	var view := _dir_name(d)
+	var goes: bool = moving and (not split or ids[0] == "serena")
+	wolf.show_frame(Figures.field("wolf", goes, walk_phase * 1.15 if goes else clock * STAND_PACE, view))
+	wolf.flip_h = view == "side" and d.x < 0
 
 func _show_still(f: Figure3D, id: String, d: Vector2i) -> void:
 	var view := _dir_name(d)
@@ -445,19 +463,28 @@ func _try_step(dir: Vector2i) -> void:
 	moving = true
 	if split:
 		legs = [[player, player.position, _place(target, 0)]]
+		if ids[0] == "serena":
+			_wolf_follows()
 		AudioManager.play_sfx("step")
 		_step_dust(player.position)
 		player_tile = target
 		return
-	legs = [[player, player.position, _place(target, 0)], [follower, follower.position, _place(player_tile, 1)],
+	legs = [[player, player.position, _place(target, 0)], [follower, follower.position, _place(wolf_tile, 1)],
 		[follower2, follower2.position, _place(follower_tile, 2)]]
 	AudioManager.play_sfx("step")
 	_step_dust(player.position)
-	heading = player_tile - follower_tile
+	heading = wolf_tile - follower_tile
 	heading2 = follower_tile - follower2_tile
 	follower2_tile = follower_tile
-	follower_tile = player_tile
+	follower_tile = wolf_tile
+	_wolf_follows()
 	player_tile = target
+
+## Yuki rückt auf die Kachel nach, die Helen gerade verlässt.
+func _wolf_follows() -> void:
+	legs.append([wolf, wolf.position, _place(player_tile, 0)])
+	wolf_heading = player_tile - wolf_tile
+	wolf_tile = player_tile
 
 func _after_step() -> void:
 	for portal in map["portals"]:
@@ -575,6 +602,9 @@ func teleport(t: Vector2i) -> void:
 	var beside := _free_beside(t)
 	follower_tile = beside[0]
 	follower2_tile = beside[1]
+	wolf_tile = beside[2]
+	wolf_heading = Vector2i.ZERO
+	wolf.position = _place(wolf_tile, 0)
 	heading = Vector2i.ZERO
 	heading2 = Vector2i.ZERO
 	player.position = _place(player_tile, 0)
@@ -597,6 +627,10 @@ func go_separate(tiles: Dictionary, lead := "serena") -> void:
 	player.position = _place(player_tile, 0)
 	follower.position = _place(follower_tile, 0)
 	follower2.position = _place(follower2_tile, 0)
+	wolf_tile = tile_of("serena") + Vector2i(0, 1)
+	if not MapData.is_walkable(map, wolf_tile):
+		wolf_tile = tile_of("serena")
+	wolf.position = _place(wolf_tile, 0)
 	while ids[0] != lead:
 		next_lead()
 	_update_sprites()

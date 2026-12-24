@@ -2,22 +2,22 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4ak1btoexcxl"
-path="res://.godot/imported/rax_attack3.png-c3baea56f310534bc313b1156f73d57a.ctex"
+uid="uid://bcbievlo1q74n"
+path="res://.godot/imported/wolf_weak.png-450d404b05903fccf22de40912b7b0b7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/figures/rax_attack3.png"
-dest_files=["res://.godot/imported/rax_attack3.png-c3baea56f310534bc313b1156f73d57a.ctex"]
+source_file="res://assets/figures/wolf_weak.png"
+dest_files=["res://.godot/imported/wolf_weak.png-450d404b05903fccf22de40912b7b0b7.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

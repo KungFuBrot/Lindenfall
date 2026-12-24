@@ -83,6 +83,8 @@ func _build_scene() -> void:
 		heroes.append({"data": data, "sprite": s, "home": home, "ult_used": false,
 			"frame": 0.0, "anim": "idle", "lock": "", "pace": randf_range(0.85, 1.2), "refl": hrefl})
 
+	_place_wolf()
+
 	# Gegner-Skalierung: Am Anfang sind alle Dungeons gleich schwer — die höheren
 	# Grundwerte der späteren Dungeons werden über ihre `tier`-Stufe aufs
 	# Einstiegsniveau normiert. Mit jedem erledigten Dungeon wachsen die noch
@@ -93,6 +95,25 @@ func _build_scene() -> void:
 		# In der Tiefe gestaffelt, damit alle Füße über der Menükante bleiben.
 		var spot: Vector2 = Vector2(222, 222) if boss_slot else ENEMY_SPOTS[i % ENEMY_SPOTS.size()]
 		enemies.append(_make_enemy(enemy_ids[i], spot))
+
+## Yuki neben Helen. Er ist so gebaut wie ein Held, hat aber keinen eigenen Zug.
+func _place_wolf() -> void:
+	var s := Sprite2D.new()
+	s.texture = Figures.picture("wolf", "idle", 0)
+	s.set_meta("base_scale", s.scale)
+	s.flip_h = true
+	s.material = Fx.unit_material(_rim_color())
+	(s.material as ShaderMaterial).set_shader_parameter("height", 90.0)
+	s.set_meta("unit_mat", true)
+	s.set_meta("bob_amp", 0.0)
+	s.position = WOLF_HOME + Vector2(400, 0)
+	var foot := Figures.foot(s.texture)
+	_attach_shadow(s, 12, 3, foot)
+	_attach_glow_pool(s, foot, _palette()["pool_hero"])
+	var refl := _attach_cast_shadow(s, foot)
+	add_child(s)
+	wolf = {"id": "wolf", "sprite": s, "home": WOLF_HOME, "is_boss": false, "alive": true,
+		"frame": 0.0, "anim": "idle", "lock": "", "pace": 1.1, "refl": refl}
 
 ## Was der Kampf gleich braucht, lädt in der schwarzen Blende: alles vom Gegner,
 ## von den Helden die häufigen Haltungen. Der Rest folgt Datei für Datei, während
@@ -111,6 +132,11 @@ func _fetch_ahead() -> void:
 		for sm: Dictionary in h["data"].get("summons", []):
 			if GameState.skill_unlocked(sm):
 				later += Figures.paths(sm["id"])
+	for anim in ["idle", "run", "bite", "hit", "block"]:
+		now.append(Figures.path("wolf", anim))
+	for sound in ["growl_wolf_1", "growl_wolf_2", "bite"]:
+		now.append(AudioManager.OWN_DIR + sound + ".wav")
+	later += Figures.paths("wolf") + [Figures.path("cut", "wolf")]
 	if enemy_ids.has("boss4"):
 		later += Figures.paths("grauschemen")   # ruft sie zur Verstärkung
 	later += Figures.paths("fx")
@@ -426,6 +452,10 @@ func _restore_if_revived(hero: Dictionary) -> void:
 		hero["anim"] = "idle"
 		hero["frame"] = 0
 		_hero_tex(hero, "idle")
+	if _has_wolf(hero) and not wolf["alive"]:
+		wolf["alive"] = true
+		wolf["lock"] = ""
+		wolf["anim"] = "idle"
 	if absf(s.rotation) > 0.01 or s.modulate.a < 0.95:
 		var tw := create_tween()
 		tw.tween_property(s, "rotation", 0.0, 0.35) \
@@ -693,6 +723,9 @@ func _breathe(u: Dictionary, delta: float) -> void:
 		return
 	if u["data"]["hp"] <= 0 if u.has("data") else not u["alive"]:
 		return
+	if is_same(u, wolf) and anim in ["idle", "weak"]:   # so matt wie Helen
+		anim = "weak" if heroes[0]["data"]["hp"] * 4 <= heroes[0]["data"]["max_hp"] else "idle"
+		u["anim"] = anim
 	var rate: float = u["pace"] * (BREATH_PACE if anim == "idle" else LOOP_PACE)
 	_show(u, anim, fposmod(u["frame"] + delta * rate, float(Figures.frames(_sheet_id(u), anim))))
 
@@ -701,7 +734,7 @@ func _process(delta: float) -> void:
 	if arena != null and is_instance_valid(cam):
 		arena.follow(cam)
 	if breathing:
-		for u: Dictionary in heroes + enemies:
+		for u: Dictionary in heroes + enemies + [wolf]:
 			_breathe(u, delta)
 	if not later.is_empty() and ui_state in ["menu", "target"] and Engine.get_process_frames() % 2 == 0:
 		Fx.fetch(later.pop_front())

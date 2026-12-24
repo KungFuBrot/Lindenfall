@@ -26,7 +26,7 @@ export function keyed(keys, t) {
   let u = Math.min(Math.max((t - t0) / (t1 - t0 || 1), 0), 1); u = how === 'snap' ? 1 - (1 - u) ** 3 : smooth(u);
   return mixPose({ ...REST, ...a }, { ...REST, ...b }, u);
 }
-function bend(a, c, l1, l2, pole) {   // Gelenkpunkt zwischen a und c
+export function bend(a, c, l1, l2, pole) {   // Gelenkpunkt zwischen a und c
   const d = V.sub(c, a); const L = Math.min(V.len(d), (l1 + l2) * 0.999); const n = V.norm(d);
   const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L); const y = Math.sqrt(Math.max(l1 * l1 - x * x, 0));
   const side = V.norm(V.sub(pole, V.mul(n, V.dot(pole, n))));

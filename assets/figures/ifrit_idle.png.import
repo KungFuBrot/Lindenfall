@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/ifrit_idle.png-a471f21f5dac1157cc6b2611be4669
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.8
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
