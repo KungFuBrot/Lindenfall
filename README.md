@@ -2,7 +2,7 @@
 
 > Hobby project. **Play in the browser:** https://kungfubrot.github.io/Lindenfall/
 
-![Title screen: the three companions at the old linden tree](docs/screenshot.png)
+![Title screen: the three companions and the wolf Yuki at the old linden tree](docs/screenshot.png)
 
 A dark, mystical mini JRPG with an HD-2D look: anime heroes against yokai, between torii
 gates, paper lanterns and red spider lilies. Built with **Godot 4**. Worlds, characters,
