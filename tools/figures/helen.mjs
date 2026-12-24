@@ -79,7 +79,7 @@ export function helen(b, p) {
   }
   // Kopf
   const kopf = b.begin();
-  head(b, M.skin, sk, { wide: 0.95, jaw: 0.88, chinW: 0.88, puff: 0.5, cheek: 1.12, noseO: 1.08, noseW: 0.86, ew: 0.178, eh: 0.100, tilt: 0.12, brow: '#8a6230', browW: 0.032, browT: -0.04, browY: 0.012, iris: ['#0e3462', '#2a72b4', '#8ccdf0'], full: 1.05, smile: 0.6, scar: [0.30, -0.20, 0.52, -0.42, 0.010], mouth: p.mouth, eye: p.eye });
+  head(b, M.skin, sk, { wide: 0.95, jaw: 0.88, chinW: 0.88, puff: 0.5, cheek: 1.12, noseO: 1.08, noseW: 0.86, ew: 0.178, eh: 0.100, tilt: 0.12, brow: '#8a6230', browW: 0.032, browT: -0.04, browY: 0.012, iris: ['#0e3462', '#2a72b4', '#8ccdf0'], full: 1.05, smile: 0.8, scar: [0.36, -0.30, 0.50, -0.45, 0.010], mouth: p.mouth, eye: p.eye });
   b.g().ell(M.blond, V.add(sk.head, sk.hf([0, 2.2, -3.4])), [R * 0.92, R * 0.94, R * 0.90], { ax: sk.ax, comb: V.add(sk.head, sk.hf([0, R * 0.74, -R * 1.22])) });
   const H = { t: p.t, wind, up, sway: 1 };
   locks(b, M.blond, sk, [

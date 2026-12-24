@@ -232,11 +232,14 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   Farbverläufe, geglättete Kanten, `res` Bildpunkte je Spielpixel (`detail` in
   `modules.mjs`). `Figures.sheet` verkleinert die Rechengröße, sodass im Spiel alles
   weiter in Spielpixeln zählt. Jedes Bild ist einzeln beschnitten (`at`).
-- Köpfe kommen aus `head.mjs`: Schädel, Kieferlinie, Jochbeine, Augäpfel mit Lidern, Nase und
-  Lippen sind Form; Iris, Wimpern, Brauen, Falten und weiche Schatten legt `paint` in Schichten
-  darüber. Jede Figur bekommt eigene Maße (`FACE` zeigt alle), nie wieder dasselbe Gesicht.
-  Haut hat `skin` im Material (weiches Licht). Frisuren: `locks` (flache, spitze Strähnen, `th` dünn
-  für anliegendes Haar); glatt gekämmtes Haar ist ein Ellipsoid mit `comb` (Linien laufen zum Zopf).
+- Köpfe kommen aus `head.mjs`, seit 2026-12-24 wieder klar im Anime-Stil (Wunsch des Nutzers, nachdem
+  sie zu realistisch geworden waren): große Augen mit kräftigem Lidstrich und klaren Glanzlichtern,
+  kleine Nase, schmales Kinn, feine Mundlinie, Haut in zwei Flächen (`skin`, Licht von vorn:
+  `FACE_SUN`), Glanzband im Haar (`gloss`). Form ist nur, was den Umriss prägt, alles andere malt
+  `paint` in Schichten. Jede Figur bekommt eigene Maße (`FACE` zeigt alle; `big` steuert, wie stark
+  die Augen wachsen, bei alten Männern wenig), nie wieder dasselbe Gesicht. Frisuren: `locks` (flache,
+  spitze Strähnen, `th` dünn für anliegendes Haar); glatt gekämmtes Haar ist ein Ellipsoid mit
+  `comb` (Linien laufen zum Zopf).
 - Helen schaut freundlich und wach, nicht grimmig (Wunsch des Nutzers, 2026-12-24).
 - Keine Figuren aus Kugeln und Ellipsoiden (Wunsch des Nutzers, 2026-12-24: „wirken wie aus
   Kugeln zusammengesetzt", aber auch „nicht zu eckig"). Bosse, Gegner und Finni bestehen aus
@@ -259,7 +262,7 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 - Janosch: menschlich, vielleicht ein Engel. Nur Andeutungen (Mantelbahnen, Ring hinter
   dem Kopf, einzelne Federn), es wird nie aufgelöst.
 - Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
-  schmale Augen, gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
+  gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
   gezeichnet und mit `Body.resize` verkleinert (`k` in den Maßen); `ref` ist die
   Rumpfhöhe, für die die Kleidung entworfen ist. Helen führt ein Katana.
 - `frame(id, anim, bild)` muss gebrochene Bildnummern vertragen: Tabellen über

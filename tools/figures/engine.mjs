@@ -24,7 +24,7 @@ export const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
 /** Farbreihe von dunkel nach hell; o: glow (leuchtet), metal, bump/freq (Rauheit), rim (Randlichtstärke),
- *  hair (Glanzband), skin (weiche Haut ohne harte Lichtflecken), edge (abgewetzte helle Kanten, dunkle Kehlen) */
+ *  hair (Glanzband), gloss (klares Glanzband im Haar), skin (Haut in zwei klaren Flächen), edge (abgewetzte helle Kanten, dunkle Kehlen) */
 export const mat = (ramp, o = {}) => ({ ramp: ramp.split(' ').map(hex).map(c => o.glow ? c : tone(c)), ...o });
 /** Gedeckte Farben: weniger Sättigung, tiefere Schatten (Leuchtendes bleibt unberührt) */
 function tone(c) {
@@ -150,6 +150,7 @@ class Shape {
     [this.ux, this.uy, this.uz] = u; [this.vx, this.vy, this.vz] = v; [this.wx, this.wy, this.wz] = w; [this.bx, this.by, this.bz] = b; [this.rx, this.ry, this.rz] = r;
   }
 }
+const FACE_SUN = V.norm([-0.52, 0.40, 0.76]);   // Gesichter bekommen mehr Licht von vorn
 let CUT = 1e9;  // ab hier zählt ein Abstand nicht mehr: Platten brechen dann ab
 let LT = 0;   // Lage entlang der zuletzt berechneten Form (0 = Anfang, 1 = Ende)
 function dist(q, px, py, pz) {
@@ -385,12 +386,14 @@ export function render(body, cfg) {
       if (m.metal) { const hl = V.norm([L[0], L[1], L[2] + 1]); v = v * 0.82 + Math.pow(Math.max(V.dot(n, hl), 0), 18) * m.metal * sh; }
       if (m.shade) v += m.shade(lts[i], x / res, y / res);
       if (m.edge) v += m.edge * ridge(nrm, zb, w, h, x, y);
-      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; v += grain[i] + 0.20 * sh * smooth(1 - Math.abs(q - 0.86) / 0.075); }
+      if (m.hair) { const q = n[1] * 0.80 + n[2] * 0.52 + n[0] * L[0] * 0.25; v += grain[i] + (m.gloss ? m.gloss * (0.4 + 0.6 * sh) * smooth((0.085 - Math.abs(q - 0.86 - grain[i] * 0.35)) / 0.030) : 0.20 * sh * smooth(1 - Math.abs(q - 0.86) / 0.075)); }
       // Schattierung: drei Flächen (Schatten, Halbton, Licht), dazwischen noch etwas Körper
       const N = m.ramp.length;
-      if (m.skin) {   // Haut: Licht läuft um die Form, nur der Schattenrand bleibt als weiche Kante lesbar
-        const hl = V.norm([L[0], L[1], L[2] + 1]); v = 0.27 + 0.56 * clamp((nl + 0.34) / 1.34) * (0.62 + 0.38 * sh) + 0.09 * (n[1] * 0.5 + 0.5) + 0.05 * Math.max(n[2], 0) - ao * 0.022;
-        v = lerp(v, lerp(0.44, 0.78, smooth((v - 0.48) / 0.18)), 0.30) + 0.07 * Math.pow(Math.max(V.dot(n, hl), 0), 26) * sh;
+      if (m.skin) {   // Haut wie im Zeichentrick: zwei klare Flächen, Licht und Schatten, mit schmalem Übergang
+        // Am Kopf zählt fast nur die Kugelform: so fällt der Schatten sauber statt um jede Wölbung
+        const head = paints.find(q => q.m === m && Math.hypot((x + 0.5 - ox) / Z - q.c[0], (oy - y - 0.5) / Z - q.c[1], z - q.c[2]) < q.R * 1.2), k = head ? V.norm(V.add(V.mul(n, 0.42), V.norm([(x + 0.5 - ox) / Z - head.c[0], (oy - y - 0.5) / Z - head.c[1], z - head.c[2]]))) : n;
+        v = 0.27 + 0.56 * clamp((V.dot(k, head ? FACE_SUN : L) + 0.34) / 1.34) * (0.55 + 0.45 * sh) + 0.09 * (k[1] * 0.5 + 0.5) + 0.05 * Math.max(k[2], 0) - ao * 0.012;
+        v = lerp(v, lerp(0.49, 0.80, smooth((v - 0.500) / 0.040)), 0.82);
         const f = clamp(v, 0, 0.999) * (N - 1), i0 = Math.floor(f); [r, g, b] = V.mix(m.ramp[i0], m.ramp[i0 + 1], f - i0);
       } else { v = lerp(v, v < 0.30 ? 0.16 : v < 0.52 ? 0.42 : v < 0.84 ? 0.66 : 0.92, m.metal ? 0.20 : m.lift ? 0.18 : 0.36);
         const f = clamp(v * N - 0.5, 0, N - 1.001), i0 = Math.floor(f), t = smooth(clamp((f - i0 - 0.2) / 0.6)); const c0 = m.ramp[i0], c1 = m.ramp[i0 + 1]; r = lerp(c0[0], c1[0], t); g = lerp(c0[1], c1[1], t); b = lerp(c0[2], c1[2], t); }
