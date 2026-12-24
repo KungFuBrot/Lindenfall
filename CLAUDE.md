@@ -218,7 +218,7 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   zeigt einzelne Bilder in Sekunden,
   `node tools/figures/bake.mjs serena boss/idle` backt Blätter und schreibt
   `FigureSheets.gd` (Bildzahlen, Fußlinie, Ankerpunkte). Danach Editor-Lauf,
-  damit Godot die Bilder importiert. Alles neu dauert rund eine Stunde; nach
+  damit Godot die Bilder importiert. Alles neu dauert rund 15 Minuten; nach
   einem Abbruch behält `KEEP=<Dateizeit in ms>` die jüngeren Blätter, `FIGOUT`
   (bei Klängen `SFXOUT`) leitet einen Probelauf in einen anderen Ordner.
 - Figuren sind seit 2026-12-24 nicht mehr verpixelt (Wunsch des Nutzers): weiche
