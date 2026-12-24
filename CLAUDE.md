@@ -216,7 +216,8 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
 
 - `engine.mjs` Formen, Licht, Farbstufen; `rig.mjs` Skelett und Haltungen;
   `head.mjs` Köpfe und Haare; `people.mjs` Helden und Dorf; `wolf.mjs` Yuki;
-  `monsters.mjs` 13 Gegner und Die Stille; `bosses.mjs` die drei Plagen;
+  `finni.mjs` Finni; `foes.mjs` die 13 Gegner, `bosses.mjs` die vier Bosse, `monsters.mjs`
+  ihr Antrieb, Farben und Bildmaße; `parts.mjs` Baukasten (Platten, Klauen, Masken, Gewänder);
   `summons.mjs` Ifrit, Bahamut, Leviathan; `faces.mjs` Porträts (`face_`) und
   Augenbänder (`cut_`); `props.mjs` Geschosse und Requisiten (`fx_`).
 - `node tools/figures/preview.mjs aus.png 2 4 serena/attack/3 boss/idle/0`
@@ -234,10 +235,13 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   Malerei. Jede Figur bekommt eigene Maße (`FACE` zeigt alle), nie wieder dasselbe Gesicht.
   Haare, Federn, Mantelbahnen: `Body.curl` (`locks` für Frisuren).
 - Keine Figuren aus Kugeln und Ellipsoiden (Wunsch des Nutzers, 2026-12-24: „wirken wie aus
-  Kugeln zusammengesetzt", aber auch „nicht zu eckig"). Vorbild sind die drei Plagen: Platten
-  (`Body.hull`, Hülle um Eckpunkte) und Säulen (`Body.prism`) mit weichen Kanten (`soft`), hager,
-  gestaffelt, spitz auslaufend. Was zusammengewachsen wirken soll (Schädel), kommt mit `k` in
-  eine Gruppe. Augen als schmale Schlitze, nie als runde Leuchtpunkte.
+  Kugeln zusammengesetzt", aber auch „nicht zu eckig"). Bosse, Gegner und Finni bestehen aus
+  Platten (`Body.hull`, Hülle um Eckpunkte), Säulen (`Body.prism`) mit weichen Kanten (`soft`)
+  und spitzen Bögen (`curl`): hager, gestaffelt, spitz auslaufend. Was zusammengewachsen wirken
+  soll (Schädel), kommt mit `k` in eine Gruppe. Augen als schmale Schlitze, nie als runde
+  Leuchtpunkte. Helen, Janosch und das Dorf haben noch die ältere, rundere Bauweise.
+- Vor dem Backen neuer Figuren prüfen, ob Krallen, Hörner und Fetzen in den Rahmen passen
+  (`CAST` Breite/Höhe, `FLOOR` Platz unter der Fußlinie, vor allem bei `down`).
 - Yuki (`wolf.mjs`) ist im Kampf ein eigenes Dictionary `wolf` ohne Zug: teilt Helens
   Lebenspunkte, folgt ihren Posen (`_wolf_pose`), `busy` hält ihn während eigener Aktionen frei.
   Er hat ein echtes Wolfsskelett (Schulterblatt, Ellbogen, Knie, Sprunggelenk) und wilde Züge

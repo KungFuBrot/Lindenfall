@@ -3,7 +3,7 @@
 import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
 import { M as H, ofuda as paper } from './people.mjs';
 import { M, skull } from './monsters.mjs';
-import { P as B, bladeTail } from './bosses.mjs';
+import { P as B, bladeTail } from './parts.mjs';
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
 const flame = (b, c, d, len, r, t, a = H.flash, z = M.ember) => { for (let i = 0; i < 4; i++) { const w = [0, sin(t * TAU + i * 2) * r * 0.5, cos(t * TAU + i * 1.7) * r * 0.4]; b.g().cap(i < 2 ? z : a, V.add(c, V.mul(w, 0.4)), V.add(V.add(c, V.mul(d, len * (1 - i * 0.2) * (0.85 + 0.15 * sin(t * TAU * 2 + i)))), w), r * (1 - i * 0.18), 0.4); } };
 const koban = (b, c, ax, s) => { b.g().ell(M.gilt, c, [s * 0.66, s, s * 0.12], { ax }); const at = (x, y) => V.add(c, V.add(V.add(V.mul(ax[0], x * s), V.mul(ax[1], y * s)), V.mul(ax[2], s * 0.12))); for (let i = -4; i <= 4; i++) b.g().cap(M.brass, at(-0.40 + Math.abs(i) * 0.03, i * 0.17), at(0.40 - Math.abs(i) * 0.03, i * 0.17), s * 0.022); for (const y of [0.56, -0.56]) b.g().ring(M.brass, at(0, y), ax[2], s * 0.16, s * 0.03); };

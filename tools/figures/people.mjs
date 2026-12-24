@@ -2,6 +2,7 @@
 // Jede Aktion besteht aus Phasen (ansetzen, ausholen, zuschlagen, nachschwingen,
 // zurück). Das Spiel fährt sie über BattleFx._clip einzeln an, damit Bild und
 // Bewegung zusammenpassen.
+import { finni } from './finni.mjs';
 import { Body, V, mat, rotX, rotY, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
 import { REST, keyed, mixPose, skeleton, boot, cape, spikes, ribbon } from './rig.mjs';
 import { head, locks } from './head.mjs';
@@ -312,62 +313,6 @@ b.g().curl(M.ivory, pts[0], V.add(V.mul(pts[3], 2), V.mul(V.add(pts[0], pts[6]),
   if (p.a > 0.05) for (let i = 0; i < 6; i++) { const a = p.t * TAU + i / 6 * TAU, r = 29 * p.a, c = V.add(sk.chest, [cos(a) * r, 4 + sin(a * 2 + i) * 3, sin(a) * r]); if (i % 2) ofuda(b, c, [sin(a) * 0.12, 1, 0.1], [cos(a), 0, sin(a)], 0.95 * smooth(p.a)); else { b.g().blade(M.cream, V.add(c, [0, 5 * p.a, 0]), V.add(c, [sin(a) * 2, -5 * p.a, 0]), [cos(a), 0.2, sin(a)], 1.8 * p.a + 0.2, 0.5, { tip: 2.0, curve: 1.5 }); b.light(V.add(c, [cos(a) * 3, 0, sin(a) * 3]), '#ffcc70', 12, 0.5); } }
 }
 janosch.blade = p => { const sk = skeleton(p, JS), d = V.norm(p.wep); return [V.add(sk.haR, V.mul(d, 25)), V.add(sk.haR, V.mul(d, 45))]; };
-
-const FS = { leg: 37, torso: 29, ref: 26, sh: 13.6, head: 11, arm: 16.4, hipw: 7, k: 0.84 };
-/** Finni: Mecha-Samurai mit Kabuto-Hörnern, Herzkern und verwandelbarem Waffenarm */
-function finni(b, p, o) {
-  const gear = o.gear, c = smooth(clamp(p.c)); const hs = { ...FS }; let q = p;
-  const d = V.norm(p.wep); if ((gear === 'gun' || gear === 'rifle') && c > 0.4) { const s0 = skeleton(p, hs); q = { ...p, hLabs: V.mix(s0.haL, V.add(s0.haR, V.mul(d, gear === 'gun' ? 19 : 22)).map((v, i) => v + (i === 1 ? (gear === 'gun' ? 7 : -2) : 0)), c) }; }
-  const sk = skeleton(q, hs), wind = p.wind, up = p.up;
-  cape(b, M.wine, sk, { w: 6.5, flare: 0.5, len: 27, r: 2.7, n: 5, wind: wind + 4, up, t: p.t, torn: 0.35, back: 7, bands: [[0.86, 0.92, M.gold]] });
-  const lo = { r0: 4.6, r1: 5.2, r2: 6.0, size: 1.5, bands: [[0.10, 0.20, M.wine], [0.55, 0.62, M.runeB], [0.86, 1.01, M.gold]] };
-  leg(b, sk, 'R', M.dark, M.gun, M.gun, lo); leg(b, sk, 'L', M.dark, M.gun, M.gun, lo); for (const k of [sk.knR, sk.knL]) b.g().ell(M.gold, V.add(k, [0, 0, 2.8]), [3.8, 4, 3.2]);
-  if (o.jet) for (const a of [sk.anR, sk.anL]) b.g().cap(M.cyan, V.add(a, [0, 1, -6]), V.add(a, [0, 1, -15 - sin(p.t * TAU * 2) * 3]), 2.6, 0.4);
-  // Kusazuri: Panzerschürzen mit roten Schnüren
-  b.g().ell(M.dark, sk.up([0, 2, 0]), [9, 6, 7], { ax: sk.tx }); for (const a of [-1.25, -0.42, 0.42, 1.25, 2.4, -2.4]) for (let i = 0; i < 2; i++) { const e = [sk.tilt([cos(a), 0, -sin(a)]), sk.tilt(V.norm([sin(a) * 0.32, 1, cos(a) * 0.32])), sk.tilt([sin(a), 0, cos(a)])]; b.g().box(i ? M.gun : M.wine, sk.up([sin(a) * (10 + i * 1.6), -1.6 - i * 5, cos(a) * (8 + i * 1.6)]), [3.6, 2.9, 0.9], { ax: e, rd: 0.7 }); }
-  b.g().ell(M.gun, sk.up([0, 17, 0.6]), [12.6, 11.2, 9.4], { ax: sk.tx }).ell(M.gun, sk.up([0, 7, 0]), [8.4, 6, 7], { ax: sk.tx, k: 2 }); b.g().ring(M.wine, sk.up([0, 9, 0]), sk.tx[1], 9.2, 1.5);
-  b.g().ring(M.gold, sk.up([0, 17.5, 9.2]), sk.tx[2], 4.6, 1.3).ball(M.cyan, sk.up([0, 17.5, 7.8]), 3.6); b.g(); for (const s of [-1, 1]) b.cap(M.cyan, sk.up([s * 6.6, 21, 7.6]), sk.up([s * 9.2, 13, 6.2]), 0.8); b.light(sk.up([0, 17, 16]), '#38d8e8', 22, 0.9);
-  // Rückentornister, aus dem die Waffen kommen
-  b.g().box(M.dark, sk.up([0, 15, -11.5]), [9, 8.6, 4], { ax: sk.tx, rd: 2 }).box(M.gold, sk.up([0, 21, -11.5]), [9.4, 1, 4.4], { ax: sk.tx }); for (const s of [-1, 1]) b.g().ball(M.cyan, sk.up([s * 5, 11, -15.6]), 1.6);
-  const ao = { r0: 4.2, r1: 4.6, r2: 5.4, hand: 4.0, bands: [[0.15, 0.25, M.gold], [0.6, 0.68, M.runeB]] }; arm(b, sk, 'L', M.dark, M.gun, M.dark, ao); arm(b, sk, 'R', M.dark, M.gun, M.dark, ao);
-  const h = sk.haR, side = V.norm(V.cross(Math.abs(d[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0], d)), upv = V.cross(d, side), at = (f, u = 0, v = 0) => V.add(h, V.add(V.mul(d, f), V.add(V.mul(side, u), V.mul(upv, v))));
-  let tip = V.add(h, V.mul(V.norm(V.sub(h, sk.elR)), 6));
-  if (gear === 'gun' && c > 0.05) {          // Gatling: Trommel, sechs Läufe, Tragegriff, Patronengurt
-    const L = 34 * c; b.g().box(M.dark, at(1, 0, 1), [5.4, 5.0, 8], { ax: [side, upv, d], rd: 1.6 }).box(M.gold, at(-4, 0, 1), [5.8, 5.4, 1.4], { ax: [side, upv, d] }).cap(M.gun, at(7), at(12), 5.6, 5.6); b.g().cap(M.dark, at(3, 0, 6), at(3, 0, 9.4), 1.2).cap(M.dark, at(3, 0, 9.4), at(15, 0, 9.4), 1.4).cap(M.dark, at(15, 0, 9.4), at(15, 0, 5), 1.2);
-    b.g(); for (let i = 0; i < 6; i++) { const a = p.b + i / 6 * TAU; b.cap(M.steel, at(11, cos(a) * 3.5, sin(a) * 3.5), at(12 + L, cos(a) * 3.5, sin(a) * 3.5), 1.35, 1.25, { bands: [[0.95, 1.01, M.dark]] }); }
-    b.g().ring(M.gold, at(12 + L * 0.45), d, 4.6, 1.0).ring(M.gold, at(12 + L * 0.90), d, 4.6, 1.1); b.g().cap(M.cyan, at(-1, 5.6, 1), at(6, 5.6, 1), 0.9);
-    const belt = [at(0, -5, -1), at(-6, -8, -9), sk.up([-9, 2, -8]), sk.up([-7, 9, -13])]; b.g(); for (let i = 0; i < 12; i++) { const f = i / 11 * 3, k = Math.min(Math.floor(f), 2), e = V.mix(belt[k], belt[k + 1], f - k); b.cap(M.gold, V.add(e, [-1.6, 0, 0]), V.add(e, [1.8, 0, 0.4]), 1.1, 0.8); }
-    tip = at(14 + L);
-    if (p.a > 0) { const k = p.a, z = 7 + 10 * k; b.g().cap(M.flash, tip, V.add(tip, V.mul(d, z * 1.7)), 4.2 * k + 1, 0.4); for (let i = 0; i < 6; i++) { const a = p.b * 2 + i / 6 * TAU; b.cap(M.flash, V.add(tip, V.mul(d, 1)), V.add(at(16 + L + z * 0.55), V.add(V.mul(side, cos(a) * z * 0.75), V.mul(upv, sin(a) * z * 0.75))), 2.0 * k, 0.3, { k: 1 }); } b.light(V.add(tip, V.mul(d, 4)), '#ffb040', 64 * k + 16, 1.0 * k);
-      const e = at(4, -7 - p.b * 7, 6 + sin(p.b * 3) * 6); b.g().cap(M.gold, e, V.add(e, [-2, 1.4, 0.6]), 1.0, 0.8); }
-    if (o.smoke) for (let i = 0; i < 4; i++) { const f = (p.t * 1.4 + i / 4) % 1; b.g().ball(M.cream, V.add(tip, [sin(f * 5 + i) * 2.5, 4 + f * 26, 0]), 2.6 * sin(f * Math.PI) * c); }
-  }
-  if (gear === 'rifle' && c > 0.05) {        // Strahlgewehr: zwei Schienen, dazwischen sammelt sich das Licht
-    const L = 44 * c; b.g().box(M.gun, at(0, 0, 0.6), [3, 4.4, 11], { ax: [side, upv, d], rd: 1.4 }).box(M.dark, at(-12, 0, -0.6), [2.4, 5.4, 5], { ax: [side, upv, d], rd: 1.4 }).box(M.gold, at(9, 0, 0.6), [3.4, 4.9, 1.2], { ax: [side, upv, d] }); b.g().cap(M.dark, at(-2, 0, 7), at(8, 0, 7), 1.7).ball(M.cyan, at(9, 0, 7), 1.5);
-    for (const s of [-1, 1]) b.g().blade(M.steel, at(9, 0, s * 3.2), at(9 + L, 0, s * 2.8), upv, 2.0, 1.7, { tip: 9 }); const k = p.a; b.g().cap(M.cyan, at(9), at(9 + L * 0.94), 0.7 + k * 0.9, 0.5 + k * 0.9); for (let i = 0; i < 3; i++) b.g().ring(M.gold, at(15 + i * 11 * c), d, 4.2, 0.9);
-    tip = at(12 + L); b.g().ball(M.cyan, tip, 1 + k * 4.2); if (k > 0.5) for (let i = 0; i < 3; i++) b.g().ring(M.cyan, at(12 + L - i * 3), V.norm(V.add(d, V.mul(side, sin(p.b + i * 2) * 0.5))), 5 + i * 2 + k * 2, 0.5); b.light(tip, '#40e0ff', 26 + k * 34, 0.5 + k * 0.6);
-  }
-  if (gear === 'pod' && c > 0.05) {          // Raketenkästen klappen über beide Schultern
-    for (const s of [-1, 1]) { const a = lerp(-1.9, 0.42, c), f = v => rotX(-a)(v), o0 = sk.up([s * 15.5, 26, -4]), B = v => V.add(o0, sk.tilt(f(v))), ax = [sk.tilt([1, 0, 0]), sk.tilt(f([0, 1, 0])), sk.tilt(f([0, 0, 1]))]; b.g().cap(M.dark, sk.up([s * 9, 20, -9]), o0, 2.4); b.g().box(M.gun, B([0, 5, 4]), [6.6, 6.6, 11], { ax, rd: 1.4 }).box(M.gold, B([0, 5, 13.6]), [7, 7, 1.2], { ax }).box(M.wine, B([0, 11.8, 2]), [3, 0.7, 8], { ax });
-      for (let i = 0; i < 4; i++) { const t0 = B([(i % 2 ? 3 : -3), 2 + (i > 1 ? 6 : 0), 14.8]); b.g().ball(M.hole ?? M.black, t0, 2.3).cap(M.ember, V.add(t0, V.mul(ax[2], 0.2)), V.add(t0, V.mul(ax[2], 1.8)), 1.3, 0.3); const n = Math.floor(p.a); if (n > 0 && (i + (s > 0 ? 4 : 0)) % 6 === (n - 1) % 6) { b.g().cap(M.flash, t0, V.add(t0, V.mul(ax[2], 16)), 4.6, 0.6); b.light(V.add(t0, V.mul(ax[2], 6)), '#ffb040', 44, 1); } }
-      if (s > 0) tip = B([0, 5, 18]); }
-  }
-  if (gear === 'spear' && c > 0.05) {        // Naginata aus gebündeltem Licht
-    const L = 50 * c; b.g().cap(M.arcane, at(-L * 0.9), at(L * 0.72), 1.3, 1.3); b.g().blade(M.arcane, at(L * 0.70), at(L * 1.12), upv, 4.6 * c, 1.6, { tip: 2.4, curve: 4 }); b.g().ring(M.gold, at(L * 0.70), d, 2.6, 0.9); for (let i = 0; i < 3; i++) b.g().ring(M.runeV, at(L * (0.2 - i * 0.35)), d, 3.4 + sin(p.t * TAU + i) * 0.8, 0.5); tip = at(L * 1.1); b.light(at(L * 0.6), '#a860ff', 40, 0.9 * c).light(at(0), '#a860ff', 22, 0.6 * c);
-  }
-  if (gear === 'call') { tip = V.add(h, [0, 9, 0]); b.g().cone(M.dark, h, V.add(h, [0, 6, 0]), 4.2, 5).ring(M.gold, V.add(h, [0, 6, 0]), [0, 1, 0], 4.6, 1); if (p.a > 0) { b.g().ball(M.cyan, tip, 2.4 + p.a * 1.8); for (let i = 0; i < 3; i++) b.g().ring(M.cyan, V.add(tip, [0, i * 4 - 2, 0]), [0.2 * sin(p.t * TAU + i), 1, 0.2], 6 + i * 2, 0.6); b.light(tip, '#40e0ff', 46, p.a * 0.8); } }
-  if (gear === 'mend' && p.a > 0) { const m0 = V.mul(V.add(sk.haR, sk.haL), 0.5); tip = V.add(m0, [0, 0, 5]); b.g().ball(M.cyan, tip, 1.5 + p.a * 2.6); for (let i = 0; i < 2; i++) b.g().ring(M.cyan, tip, V.norm([sin(p.t * TAU + i * 2), 1, cos(p.t * TAU + i * 2)]), 7 + i * 3, 0.6); b.light(tip, '#40e0ff', 38, p.a * 0.7); }
-  b.mark('tip', tip).mark('hilt', gear === 'gun' || gear === 'rifle' ? at(0) : h);
-  // Sode: große Schulterplatten aus drei Lagen
-  for (const s of [-1, 1]) { const S1 = V.add(s < 0 ? sk.shR : sk.shL, sk.tilt([s * 2.6, 2.4, 0])); b.g().ell(M.gun, S1, [7, 5.6, 7], { ax: sk.tx }); for (let i = 0; i < 3; i++) b.g().box(i === 1 ? M.wine : M.gun, V.add(S1, sk.tilt([s * (4.6 + i * 1.5), 0.4 - i * 4.2, 0])), [1.5, 2.5, 7.4 - i * 0.3], { ax: [sk.tilt(V.norm([1, s * 0.42, 0])), sk.tilt(V.norm([-s * 0.42, 1, 0])), sk.tx[2]], rd: 0.8 }); b.g().ball(M.cyan, V.add(S1, sk.tilt([s * 1.5, 2.2, 6])), 1.5); }
-  // Kabuto: Helmglocke, Nackenschutz, goldene Hörner, Menpo mit Reißzähnen
-  const R = FS.head, H = v => V.add(sk.head, sk.hf(v)); b.head = sk.head; const kopf = b.begin();
-  b.g().ell(M.gun, H([0, 0.5, 0]), [R * 0.96, R * 1.02, R * 1.0], { ax: sk.ax }); b.g().cone(M.gun, H([0, 1, -1]), H([0, -8.5, -3.4]), R * 0.98, R * 1.42, { bands: [[0.30, 0.42, M.wine], [0.66, 0.78, M.wine], [0.92, 1.01, M.gold]] }).cap(M.black, H([0, -4, 9]), H([0, -4, 22]), 9.4, 11, { neg: 1 });
-  b.g().ell(M.black, H([0, 0.2, 4.2]), [R * 0.80, 4.0, R * 0.70], { ax: sk.ax }); b.g(); for (const s of [-1, 1]) b.ell(M.cyan, H([s * 3.9, 0.6 , 10.7]), [2.5, 1.5 * Math.max(p.eye, 0.25), 1.4], { ax: [sk.hf(V.norm([1, s * 0.25, 0])), sk.hf(V.norm([-s * 0.25, 1, 0])), sk.ax[2]] }); b.light(H([0, 0, 17]), '#38d8e8', 13, 0.7);
-  b.g().ell(M.wine, H([0, -6.2, 4.4]), [7, 4.6, 6.6], { ax: sk.ax }).cap(M.wine, H([0, -4.4, 10]), H([0, -5.4, 12.2]), 1.7, 1.2, { k: 1 }); b.g(); for (const s of [-1, 1]) b.cap(M.cream, H([s * 3, -8.6, 9.6]), H([s * 3.4, -5.4, 11.2]), 0.9, 0.3);
-  b.g().ell(M.gun, H([0, 5.2, 7]), [8.6, 2, 5], { ax: sk.ax }).ball(M.gold, H([0, 7.6, 10.4]), 2.4); for (const s of [-1, 1]) b.g().chain(M.gold, [H([s * 1.4, 8, 10.4]), H([s * 7, 12, 9.6]), H([s * 11.4, 18.5, 7.4]), H([s * 12.4, 26, 4.6])], 2.0, 0.5, { k: 0.8 });
-  b.resize(kopf, sk.neck, FS.k);
-}
 
 // ---------- Dorf ----------
 /** Älteste Theobald: gebeugter Schreinhüter mit Laterne und langem Bart */

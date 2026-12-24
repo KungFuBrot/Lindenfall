@@ -1,82 +1,13 @@
-// Die drei Plagen: Schlotbaron, Monopolfürst, Spalter. Hager, kantig, zersplittert:
+// Die drei Plagen Schlotbaron, Monopolfürst, Spalter und Die Stille. Hager, kantig, zersplittert:
 // gebaut aus Platten (hull), kantigen Säulen (prism) und Klingen statt aus Kugeln.
 // Antrieb d wie in monsters.mjs (wind, str, cast, rel, rec, fall, roar, br, t).
-import { V, mat, rotX, rotY, rotZ, lerp, clamp } from './engine.mjs';
+import { V, rotX, rotY, rotZ, lerp, clamp } from './engine.mjs';
 import { skeleton } from './rig.mjs';
 import { ofuda } from './people.mjs';
-import { M, hum, mane, shimenawa } from './monsters.mjs';
+import { M, hum, shimenawa } from './monsters.mjs';
+import { P, mir, local, along, spike, plate, teeth, talons, shroud, fumes, shard, deathMask, limb, bladeTail, robe, sleeve, tresses } from './parts.mjs';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max;
-export const P = {
-  plate: mat('#07070c #14151d #282a37 #444858 #757a8e #c2c8d8', { metal: 0.20, edge: 0.30, line: 2 }), rust: mat('#100508 #2a0e12 #56211e #8e4028 #cc7840', { edge: 0.32, line: 2 }),
-  char: mat('#070406 #160c10 #2e1a1a #523029 #84594a', { edge: 0.45, line: 2 }), ash: mat('#1c1214 #43302c #7a5e50 #b0917a #e2cdb2', { edge: 0.42, line: 2, lift: 0.06 }), bronze: mat('#160a06 #3a1c0c #6e3c14 #a86a24 #dca850', { metal: 0.25, edge: 0.35, line: 2 }), bone: mat('#241820 #55423e #94795f #ceb68a #f4e8c8', { edge: 0.40, line: 2 }),
-  soot: mat('#0a0910 #1a1822 #2e2b3a #4a4658 #6e697e', { hair: 1, strand: 0.22, line: 1.6 }), rag: mat('#0e0308 #260710 #4c0e18 #7e1c20 #a83c30', { cloth: 0.8, line: 1.8 }), ragB: mat('#06050a #100e18 #201c2c #383248 #5a526c', { cloth: 0.8, line: 1.8 }),
-  gold: mat('#241004 #56300a #9a6616 #d8a030 #ffe890', { metal: 0.30, edge: 0.35, line: 2 }), white: mat('#4e4a62 #8480a0 #c0bcd2 #e8e6f0 #ffffff', { lift: 0.10, edge: 0.35, line: 2.2, rim: 0.4 }), pale: mat('#3a3444 #766c80 #b0a4ae #d8d0d0 #f6f2ee', { lift: 0.06, edge: 0.35, line: 1.8 }),
-  silk: mat('#06041a #100c30 #1e1850 #342c78 #5a52a8', { cloth: 0.5, edge: 0.25, line: 2 }), blood: mat('#1a040a #440a14 #7e1420 #b8242c #e8584c', { edge: 0.45, line: 2 }), ivory: mat('#5c5870 #9894ae #cfccdc #f0eef4 #ffffff', { lift: 0.12, edge: 0.32, line: 2, rim: 0.4 }),
-  skin: mat('#1c0408 #46101a #7e2024 #b43c34 #e0705a', { edge: 0.45, line: 2 }), hairW: mat('#54506a #8a88a6 #bebcd2 #e6e6f2 #ffffff', { hair: 1, strand: 0.18, line: 1.8 }), hairB: mat('#040308 #0c0a14 #1a1626 #302a42 #544c6a', { hair: 1, strand: 0.18, line: 1.8 }),
-};
-const mir = (s, pts) => pts.map(p => [p[0] * s, p[1], p[2]]);
-/** Örtliches Achsenkreuz: at([x, y, z]) in Vielfachen von r um o, gedreht mit f */
-const local = (o, f, r = 1) => v => V.add(o, f(V.mul(v, r)));
-/** Achsenkreuz längs einer Strecke: x quer, y von a nach c (0..1 -> Länge), z nach vorn */
-function along(a, c, front = [0, 0, 1]) { const d = V.sub(c, a), y = V.norm(d); let z = V.sub(front, V.mul(y, V.dot(front, y))); z = V.len(z) < 0.05 ? [1, 0, 0] : V.norm(z); const x = V.cross(y, z); return v => V.add(V.add(a, V.mul(d, v[1])), V.add(V.mul(x, v[0]), V.mul(z, v[2]))); }
-const spike = (b, m, a, c, r, o = {}) => b.prism(m, a, c, r, 0.25, { n: 4, ...o });
-const plate = (b, m, at, pts, o) => b.hull(m, pts.map(at), o);
-/** Zahnreihe: spitze Zähne zwischen zwei Punktreihen; from(u), to(u) für u = 0..1 */
-function teeth(b, m, n, from, to, r) { for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) : 0.5, a = from(u), c = to(u, i); b.g().prism(m, a, V.mix(a, c, 0.55 + 0.45 * abs(sin(i * 2.7 + 1))), r, 0.15, { n: 3 }); } }
-/** Klauenhand: vier lange Klingenfinger und Daumen. dir Zeigerichtung, up Handrücken */
-function talons(b, m, mt, h, dir, up, size, o = {}) {
-  const d = V.norm(dir), s = V.norm(V.cross(d, up)), u = V.cross(s, d), sp = o.spread ?? 0.42, bent = o.bent ?? 0.75;
-  b.g().hull(m, [[-0.42, 0.16, -0.1], [0.42, 0.16, -0.1], [-0.52, 0.10, 0.55], [0.52, 0.10, 0.55], [-0.36, -0.20, 0], [0.36, -0.20, 0], [-0.40, -0.16, 0.5], [0.40, -0.16, 0.5]].map(q => V.add(h, V.mul(V.add(V.add(V.mul(s, q[0]), V.mul(u, q[1])), V.mul(d, q[2])), size))));
-  for (let i = 0; i < 5; i++) { const th = i === 4, x = th ? -0.55 : (i - 1.5) * 0.30, a = th ? -1.1 : (i - 1.5) * sp, root = V.add(h, V.mul(V.add(V.mul(s, x), V.mul(d, th ? 0.05 : 0.5)), size)), q = V.norm(V.add(V.mul(d, cos(a)), V.mul(s, sin(a)))), L = (th ? 0.55 : [0.8, 1, 0.96, 0.78][i]) * size;
-    const k = V.add(root, V.add(V.mul(q, L * 0.8), V.mul(u, L * 0.32))), tip = V.add(k, V.mul(V.norm(V.sub(q, V.mul(u, bent))), L * 1.5)); b.g().prism(m, root, k, size * 0.15, size * 0.12, { n: 4, up: u }).prism(mt, V.mix(root, k, 0.86), tip, size * 0.14, 0.15, { n: 3, up: u }); }
-}
-/** Zerfetzter Umhang aus flachen, spitz auslaufenden Bahnen */
-function shroud(b, mats, sk, o) {
-  for (let i = 0; i < o.n; i++) { const u = i / (o.n - 1) * 2 - 1, len = o.len * (0.70 + 0.30 * abs(sin(i * 2.9 + 0.6))), pts = [], seg = 5; b.g();
-    for (let j = 0; j <= seg; j++) { const f = j / seg, w = sin(o.t * TAU - f * 3 + i * 1.7) * (1.5 + o.wind * 0.10) * f * 2.4, out = o.wind * f ** 1.2; pts.push(V.add(sk.up([u * o.w * (1 + (o.flare ?? 0.5) * f), sk.S.torso * 0.92, -(o.back ?? 6) - (1 - u * u) * 3]), [w * 0.6, -Math.sqrt(max(1 - Math.min(out / o.len, 0.95) ** 2, 0.05)) * len * f, -out - w - f * 3])); }
-    const r = (o.w / o.n) * (o.fat ?? 1.7); for (let j = 0; j < seg; j++) b.prism(mats[i % mats.length], pts[j], V.add(pts[j + 1], V.mul(V.norm(V.sub(pts[j + 1], pts[j])), j < seg - 1 ? 1.5 : 0)), r * (1 - j * 0.07), j === seg - 1 ? 0.3 : r * (1 - (j + 1) * 0.07), { n: 4, flat: 0.16, up: [1, 0, u * 0.5], k: 0.6 }); }
-}
-/** Rauchfahne: eine züngelnde Schwade, die spitz abreißt, daneben lose Fetzen */
-function fumes(b, c, t, n, len, r, seed = 0) {
-  const at = (v, k) => V.add(c, [sin(v * 6.4 - t * TAU + seed * 9 + k * 2.1) * 8 * v ** 0.8 - v * 16 + k * 6 * v, v * len * 1.35 * (1 - k * 0.22), -v * 9]), N = 12; b.g();
-  for (let i = 0; i < N; i++) { const q = v => r * (0.62 + 0.55 * sin(Math.PI * Math.min(v * 1.25, 1)) + 0.16 * sin(v * 11 - t * TAU * 2)) * (1 - v ** 1.6 * 0.95); b.cap(P.soot, at(i / N, 0), at((i + 1) / N, 0), q(i / N), i === N - 1 ? 0.2 : q((i + 1) / N), { k: r * 0.8 }); }
-  for (let i = 1; i < n; i++) { const f = (t + i / n + seed) % 1, k = i % 2 ? 1 : -1.3; b.g().curl(P.soot, at(0.25 + f * 0.55, k), at(0.38 + f * 0.6, k * 1.4), at(0.55 + f * 0.65, k), r * 0.75 * sin(Math.PI * f) * 0.7 + 0.3, { root: 0.1, full: 0.3 }); }
-}
-/** Glühende Splitter */
-const shard = (b, m, c, r, turn = 0) => b.g().hull(m, [[r, 0, 0], [-r, 0, 0], [0, r * 1.5, 0], [0, -r * 1.5, 0], [0, 0, r * 0.6], [0, 0, -r * 0.6]].map(q => V.add(c, rotY(turn)(rotZ(turn * 0.6)(q)))));
-
-/** Totenmaske aus Platten: Stirn, zornige Brauen, Jochbögen, Nasenloch, Fletschgebiss.
- *  o: m Knochen, tooth, eye, jaw 0..1, len Länge der Zähne, side nur eine Hälfte (-1/1) */
-function deathMask(b, at, o) {
-  const m = o.m, j = o.jaw ?? 0, S = o.side ? [o.side] : [-1, 1], J = v => { const q = rotX(j * 0.55)([v[0], v[1] + 0.30, v[2] - 0.05]); return at([q[0], q[1] - 0.30, q[2] + 0.05]); }, L = o.len ?? 0.26, mid = o.side ? 0.02 * o.side : 0;
-  b.g(); for (const s of S) b.hull(M.hole, [[mid, 0.45, 0.55], [s * 0.62, 0.40, 0.38], [s * 0.60, -0.45, 0.30], [mid, -0.62, 0.58], [mid, 0.3, -0.2], [s * 0.5, 0, -0.2], [mid, -0.5, -0.1]].map(at));
-  // Stirn, Brauen, Jochbögen, Nase und Oberkiefer wachsen ineinander, die Höhlen bleiben offen
-  const K = { k: o.r * 0.20 }; b.g();
-  for (const s of S) {
-    const bone = pts => b.hull(m, mir(s, pts).map(at), K);
-    bone([[0, 0.98, 0.30], [0.46, 0.92, 0.12], [0.76, 0.52, 0.05], [0.68, 0.36, 0.46], [0, 0.40, 0.82], [0, 0.80, 0.58], [0, 0.7, -0.3], [0.5, 0.6, -0.4]]);
-    bone([[0.02, 0.18, 0.98], [0.02, 0.44, 0.84], [0.34, 0.40, 0.86], [0.84, 0.64, 0.40], [0.78, 0.40, 0.44], [0.34, 0.20, 0.88], [0.70, 0.5, 0.1]]);   // zornige Braue
-    bone([[0.14, 0.00, 0.86], [0.44, -0.04, 0.76], [0.88, 0.18, 0.26], [0.84, -0.08, 0.20], [0.54, -0.36, 0.50], [0.18, -0.28, 0.84], [0.6, 0.0, -0.1]]);   // Jochbogen
-    bone([[0, 0.26, 0.96], [0, -0.06, 1.14], [0.12, -0.10, 0.96], [0.09, 0.24, 0.86], [0, 0.1, 0.6]]);
-    bone([[0, -0.22, 0.96], [0, -0.40, 0.95], [0.22, -0.24, 0.88], [0.24, -0.40, 0.83], [0.58, -0.22, 0.42], [0.55, -0.36, 0.36], [0, -0.3, 0.5]]);
-  }
-  b.g(); for (const s of S) b.hull(m, [[0, -0.72, 0.92], [0, -1.02, 0.80], [0.20, -0.72, 0.84], [0.22, -1.00, 0.68], [0.60, -0.52, 0.28], [0.52, -0.80, 0.22], [0.62, -0.30, 0.06], [0, -0.8, 0.4]].map(v => J([v[0] * s, v[1], v[2]])), K);
-  for (const s of S) {
-    const arc = (y, k = 1) => u => [s * lerp(0.05, 0.52, u) * k, y + u * u * 0.06, lerp(0.95, 0.44, u ** 1.4)], n = o.n ?? 6;
-    teeth(b, o.tooth, n, u => at(arc(-0.34)(u)), (u, i) => at(V.add(arc(-0.34)(u), [0, -L * (i === 2 ? 1.7 : 1), 0.03])), (o.tr ?? 0.055) * o.r); teeth(b, o.tooth, n, u => J(arc(-0.76, 0.96)(u + 0.06)), (u, i) => J(V.add(arc(-0.76, 0.96)(u + 0.06), [0, L * (i === 1 ? 1.8 : 1), 0.02])), (o.tr ?? 0.055) * o.r);
-    b.g().curl(o.eye, at([s * 0.20, 0.03, 0.72]), at([s * 0.36, 0.09, 0.70]), at([s * 0.56, 0.24, 0.52]), o.r * (o.pupil ?? 0.075), { root: 0.35, full: 0.35 });
-  }
-}
-/** Kantiges Bein: Schenkel, Schiene mit Grat, Kniedorn, Klauenstiefel */
-function limb(b, sk, side, o) {
-  const R = side === 'R', h = R ? sk.hipR : sk.hipL, k = R ? sk.knR : sk.knL, a = R ? sk.anR : sk.anL, g = R ? -1 : 1, r = o.r ?? 8, T = along(h, k), S = along(k, a);
-  b.g().prism(o.flesh, h, k, r, r * 0.66, { n: 5 }).prism(o.flesh, k, a, r * 0.62, r * 0.5, { n: 5 });
-  b.g().hull(o.plate, [[-r * 1.1, 0.02, r * 0.5], [r * 1.1, 0.02, r * 0.5], [-r * 0.95, 0.72, r * 0.6], [r * 0.95, 0.72, r * 0.6], [0, 0.05, r * 1.6], [0, 0.86, r * 1.35], [g * r * 1.3, 0.3, -r * 0.4]].map(T));
-  b.g().hull(o.plate, [[-r * 0.95, 0.06, r * 0.1], [r * 0.95, 0.06, r * 0.1], [0, 0.0, r * 1.5], [-r * 0.8, 0.86, r * 0.1], [r * 0.8, 0.86, r * 0.1], [0, 0.96, r * 1.0], [0, 0.35, r * 1.75]].map(S));
-  spike(b.g(), o.trim, V.add(k, [0, -2, r * 0.7]), V.add(k, [g * r * 0.3, r * 1.5, r * 2.3]), r * 0.62); if (o.trim2) b.g().hull(o.trim2, [[-r * 1.05, 0.80, -r * 0.4], [r * 1.05, 0.80, -r * 0.4], [-r * 1.05, 0.90, -r * 0.4], [r * 1.05, 0.90, -r * 0.4], [0, 0.78, r * 1.5], [0, 0.92, r * 1.4]].map(S));
-  const toe = R ? sk.p.toeR : sk.p.toeL, F = v => V.add(a, rotX(-toe)(V.mul(v, r / 8))); b.g().hull(o.plate, [[-6, 5, -6], [6, 5, -6], [-8, -3.4, -9], [8, -3.4, -9], [-9, -3.4, 11], [9, -3.4, 11], [-4, 4, 9], [4, 4, 9]].map(F)); for (const x of [-6, 0, 6]) spike(b.g(), o.claw, F([x, -0.5, 9]), F([x * 1.25, -3.2, 21 - abs(x) * 0.4]), r * 0.34);
-}
 
 /** Schlotbaron: verkohlter Eisen-Oni. Sein Brustkorb ist ein offener Ofen, die Rippen sind das Maul */
 export function baron(b, d) {
@@ -115,15 +46,6 @@ export function baron(b, d) {
   for (let i = 0; i < 9; i++) { const a = -1.9 + i / 8 * 3.8, u = f([sin(a) * 13, 0, cos(a) * 13]); spike(b.g(), P.bone, V.add(V.add(hat[1], u), f([0, 6.4 + jaw * 2, 0])), V.add(V.add(hat[1], V.mul(u, 1.04)), f([0, 0.6, 0])), 1.7, { n: 3 }); }
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, o = f([sin(a) * 14, -1, cos(a) * 14]); spike(b.g(), P.rust, V.add(hat[3], o), V.add(V.add(hat[3], V.mul(o, 1.22)), f([0, 5 + (i % 3) * 4, 0])), 5); } b.g().prism(M.ember, hat[3], V.add(hat[3], f([0, 1, 0])), 12.6, 12, { n: 7 }); b.light(V.add(hat[3], [0, 6, 0]), '#ff7a20', 24, 0.7); fumes(b, V.add(hat[3], [0, 2, 0]), d.t, 4, 40 * (0.9 + heat * 0.1), 8, 0.45);
   ofuda(b, F([10, 31, 12]), f([0.15, 1, 0]), f([0.3, 0, 1]), 1.5); b.light(F([0, 0, 30]), '#ff6a18', 24, 0.6).mark('face', F([0, 3, 17]));
-}
-
-/** Schweif aus überlappenden Klingenschuppen entlang der Punkte, am Ende eine weiße Hakenklinge */
-export function bladeTail(b, pts, m, hook, size = 1) {
-  const n = pts.length - 1; for (let j = 0; j < n - 1; j++) {
-    const q = j / n, e = V.sub(pts[j + 1], pts[j]), dn = V.norm(e), sd = V.norm(V.cross(dn, [0, 0.12, 1])), fr = V.cross(sd, dn), w = (2.2 + 5.2 * sin(Math.PI * (0.06 + q * 0.80))) * size, at = (x, l, z) => V.add(pts[j], V.add(V.mul(sd, x), V.add(V.mul(e, l), V.mul(fr, z * size))));
-    if (j === n - 2) { b.g().hull(P.white, [at(-w, -0.1, 0), at(w, -0.1, 0), at(0, 0, 2.6), at(0, 0, -2), at(hook * w * 0.9, 1.0, 0), at(-hook * w * 0.4, 1.3, 0), at(hook * 9 * size, 2.5, 0)]); continue; }
-    b.g().hull(m, [at(-w * 0.7, -0.25, -0.5), at(w * 0.7, -0.25, -0.5), at(-w * 1.1, 0.75, 1.0), at(w * 1.1, 0.75, 1.0), at(0, 0.1, 3.0), at(0, 1.55, 3.0), at(0, 0.5, -2.4)]); for (const s of [-1, 1]) b.hull(m, [at(s * w * 0.6, 0.1, 0), at(s * w * 0.9, 0.85, 1), at(s * w * 0.5, 0.8, 1.8), at(s * w * 0.6, 0.6, -1), at(s * w * 1.75, 1.35, 0.4)]);
-  }
 }
 
 /** Monopolfürst: Fuchsdämon in Hoftracht. Weiße Schnauzenmaske voller Goldnadeln, neun Klingenschweife */
@@ -221,4 +143,39 @@ export function spalter(b, d) {
   // Im Riss: Glut, Sehnen, die ihn noch halten
   b.g().hull(M.rageD, [[-gap, 4, -4], [gap, 4, -4], [-gap - 1, 52, -6], [gap + 1, 52, -6], [0, 2, 6], [0, 54, 6], [0, 30, 10]].map(B)); for (let i = 0; i < 4; i++) shard(b, i % 2 ? M.rage : M.rageD, B([sin(i * 2.4 + d.t * TAU) * 1.5, 12 + i * 12, 9]), 3 + gap * 0.35, i + d.t * TAU); for (let i = 0; i < 5; i++) { const yy = 10 + i * 10, sg = sin(d.t * TAU + i) * 1.2; b.g().prism(P.blood, B([-gap - 4, yy + 3, 8]), B([0, yy - 1 + sg, 12]), 1.3, 0.7, { n: 4 }).prism(P.blood, B([0, yy - 1 + sg, 12]), B([gap + 4, yy + 2, 8]), 0.7, 1.3, { n: 4 }); }
   b.g().prism(M.rageD, sk.neck, V.add(sk.head, sk.hf([0, 14, -4])), 3 + gap * 0.3, 2.4 + gap * 0.3, { n: 5 }); b.light(B([0, 38, 30]), '#ff4a1c', 54, 0.9 + d.cast * 0.4).mark('face', V.add(sk.head, sk.hf([0, 1.4, 14]))); for (let i = 0; i < 9; i++) { const f = (d.t + i / 9) % 1; shard(b, i % 2 ? M.rage : M.rageD, B([sin(i * 3 + f * 3) * (5 + gap), 6 + f * 96, 18 - f * 5]), 1.7 * (1 - f) + 0.5, i + f * 6); }
+}
+
+/** Die Stille: Spinnenfrau im Trauerkimono. Die Maske ist halb zersprungen, dahinter nur Leere und Augen */
+export function stille(b, d) {
+  const y = 60 + d.br * 3 + d.roar * 12 + d.wind * 8 + d.cast * 12 - d.str * 10 - d.fall * 46, fw = d.str * 16 - d.wind * 9 - d.rec * 8, c = [0, y, fw], C = v => V.add(c, v);
+  // Acht Beine: gepanzert, bedornt, unten bleiche Klingen
+  for (let i = 0; i < 8; i++) {
+    const s = i < 4 ? -1 : 1, j = i % 4, a = [0.42, 1.12, 1.9, 2.6][j], st = j === 0 ? d.str + d.roar * 1.1 + d.wind * 1.25 + d.cast * 0.9 : 0, r = 86 - (j % 2) * 7 + d.fall * 14, tap = max(sin(d.t * TAU + i * 1.7), 0) * 2.5, ft = [s * sin(a) * r * (1 - d.str * (j ? 0 : 0.5)), 1 + tap + st * 54 * (1 - d.str * 0.80), cos(a) * r * 0.62 + st * 24 + fw * 0.3], hp = C([s * sin(a) * 13, -2, cos(a) * 14 - 7]), kn = V.add(V.mix(hp, ft, 0.44), [s * sin(a) * 8, 50 - d.fall * 22 + (j % 2) * 7, 0]), an = V.add(V.mix(kn, ft, 0.60), [s * sin(a) * 7, 6, cos(a) * 4]), out = V.norm([s * sin(a), 0.5, cos(a) * 0.6]);
+    b.g().prism(P.silk, hp, kn, 4.6, 2.8, { n: 5, soft: 0.4, bands: [[0.52, 0.60, P.blood], [0.78, 0.84, P.blood]] }); spike(b, P.silk, V.mix(hp, kn, 0.93), V.add(kn, V.mul(out, 11)), 3); b.g().prism(P.silk, kn, an, 3.2, 2.2, { n: 5, soft: 0.4, bands: [[0.35, 0.43, P.blood], [0.64, 0.70, P.blood]] }); for (let k = 0; k < 3; k++) { const o = V.mix(kn, an, 0.2 + k * 0.27); spike(b, P.silk, o, V.add(o, V.mul(out, 6.4 - k)), 1.3); }
+    b.g().prism(P.ivory, V.mix(kn, an, 0.94), ft, 2.7, 0.15, { n: 4 }); if (j === 0 && s < 0) b.mark('hilt', an).mark('blade', ft);
+  }
+  // Leib: übereinandergeschobene Panzerringe, rotes Mal, Stachel
+  b.g().hull(P.silk, [[-15, 7, 8], [15, 7, 8], [-15, 7, -12], [15, 7, -12], [-13, -8, 6], [13, -8, 6], [-12, -9, -10], [12, -9, -10], [0, 13, 0], [0, -14, 0], [0, 0, 15]].map(C), { soft: 8 });
+  for (let i = 4; i >= 0; i--) { const z = -13 - i * 10, w = [15, 22, 24, 19, 11][i], h = [13, 20, 22, 17, 9][i], yy = 3 + [0, 3, 5, 5, 3][i], q = (a, k, zz) => C([sin(a) * w * k, yy + cos(a) * h * k, zz]), pts = []; for (let j = 0; j < 9; j++) { const a = j / 9 * TAU; pts.push(q(a, 1, z), q(a, 0.80, z - 13), q(a, 0.7, z + 6)); } b.g().hull(P.silk, pts, { soft: 5 }); b.g().hull(P.blood, [q(-0.22, 1.05, z - 1), q(0.22, 1.05, z - 1), q(0, 0.9, z - 13), q(0, 1.09, z - 5), q(0, 0.8, z - 4)]); for (const s of [-1, 1]) spike(b.g(), P.silk, q(s * 0.75, 0.96, z - 6), q(s * 0.75, 1.36, z - 17), 2.2); }
+  b.g().curl(P.ivory, C([0, 4, -62]), C([0, 0, -76]), C([0, 14, -88]), 4, { root: 1, full: 0.1 });
+  const T = v => V.add(c, rotX(-d.roar * 0.18 - d.cast * 0.10 + d.str * 0.36 - d.rec * 0.3 + d.fall * 0.8)(v)), f = v => rotZ(0.14)(rotX(0.10 - d.roar * 0.4 - d.cast * 0.25 - d.rec * 0.3 + d.fall * 0.5)(v)), hd = T([0, 82, 7]), F = local(hd, f), rage = clamp(d.roar + d.go * 0.8 + d.cast * 0.4), tilt = v => V.sub(T(v), c);
+  // Zerbrochener Mond aus Knochenbögen und Haarnadeln
+  const hc = T([0, 90, -16]), e = (a, r) => V.add(hc, [cos(a) * r, sin(a) * r, 0]); for (let i = 0; i < 24; i++) { if (i === 5 || i === 6 || i === 17) continue; const a0 = i / 24 * TAU, a1 = (i + 0.96) / 24 * TAU, r = 35 + (i % 5 === 2 ? 1.6 : 0); b.g().prism(P.ivory, e(a0, r), e(a1, r), 2.0, 1.5, { n: 4 }); } b.g().ring(M.vio, V.add(hc, [0, 0, -2]), [0, 0, 1], 29.4, 0.8); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + 0.05, L = i % 3 ? 49 : 60; spike(b.g(), P.gold, e(a, 34), e(a, L), 1.5); if (i % 3) shard(b, P.blood, e(a, 42), 1.9, a); } b.light(V.add(hc, [0, 0, 8]), '#9850ff', 44, 0.5);
+  // Kimono: ausgefranste Lagen über dem Spinnenleib, bleiche Schultern
+  const hem = T([0, -13, 13]); robe(b, T, [hem[0], 0, hem[2]], { y0: 30, r0: 10, r1: 29, y1: hem[1], t: d.t, wind: d.go * 16, rings: [[P.ivory, P.white], [P.blood, P.blood], [P.silk, P.silk], [P.silk, P.ragB]], n: 11, step: 6.5, rag: 12 });
+  b.g().hull(P.silk, [[-12, 51, -4], [12, 51, -4], [-12, 48, 7], [12, 48, 7], [-8, 30, 8], [8, 30, 8], [-8, 30, -4], [8, 30, -4], [0, 44, 12]].map(T)); b.g().prism(P.gold, T([0, 27, 3]), T([0, 36, 3]), 10.4, 9.6, { n: 8, bands: [[0.38, 0.62, P.blood]] }); b.g().hull(P.pale, [[-14, 57, -2], [14, 57, -2], [-11, 50, 5], [11, 50, 5], [0, 62, 0], [0, 48, 9], [0, 55, -7]].map(T)); for (const s of [-1, 1]) { b.g().prism(P.blood, T([s * 15, 55, 4]), T([-s * 1.5, 36, 12]), 2.6, 2, { n: 4, flat: 0.5, up: [1, 0, 0] }); b.g().prism(P.ivory, T([s * 12.6, 56, 5]), T([-s * 0.5, 39, 12.8]), 1.9, 1.5, { n: 4, flat: 0.5, up: [1, 0, 0] }); b.g().prism(P.pale, T([s * 1.5, 57, 6]), T([s * 11, 58.4, 4]), 0.8, 0.5, { n: 4 }); }
+  // Zwei Armpaare; das vordere spannt rote Fäden
+  const H4 = []; for (const s of [-1, 1]) for (const k of [0, 1]) { const sh = T([s * 12, 54 - k * 11, 3]); let h = k ? V.mix(T([s * 13, 36 + d.br * 1.5, 28]), T([s * 24, 52, 30]), d.cast) : V.mix(T([s * 38, 48 + d.br * 3, 18]), T([s * 44, 106, 4]), max(d.wind, d.roar, d.cast)); h = V.mix(h, T([s * (k ? 26 : 9), k ? 42 : 50, k ? 34 : 56]), d.go); const el = V.add(V.mix(sh, h, 0.48), [s * 10, -9, -7]); H4.push(h);
+    b.g().prism(P.silk, sh, el, 4.2, 3.4, { n: 5 }); b.g().prism(P.pale, V.mix(el, h, 0.12), h, 2.3, 1.6, { n: 5 }); if (!k) sleeve(b, P.silk, P.blood, el, h, { drop: 40 - d.go * 10, wind: d.go * 12, w: 7 }); talons(b, P.pale, P.ivory, h, k && !d.go ? [-s * 0.6, 0.8, 0.4] : [s * 0.15, -0.3 + d.wind + d.roar + d.cast, 1], k && !d.go ? [0, 0.3, 1] : [0, 1, 0.3], k ? 7.4 : 9.6, { bent: 0.55, spread: 0.36 }); if (!k && s < 0) b.mark('tip', h); }
+  if (d.fall < 0.5) { b.g(); const [a0, a1, b0, b1] = H4; for (let i = 0; i < 5; i++) { const o = [0, 5 - i * 2.6, 4]; b.cap(M.seal, V.add(a1, o), V.add(b1, [0, -5 + i * 2.6, 4]), 0.42); } b.cap(M.seal, V.add(a1, [0, 4, 2]), V.add(a0, [0, -1, 2]), 0.38).cap(M.seal, V.add(b1, [0, 4, 2]), V.add(b0, [0, -1, 2]), 0.38); }
+  // Kopf: links die Leere mit Augen und Giftklauen, rechts die weiße Maske mit vernähtem Mund
+  b.g().prism(P.pale, T([0, 56, 2]), F([0, -10, -2]), 3.6, 3.2, { n: 6 }); tresses(b, P.hairB, F([0, 2, -4]), f, 15, d.t, { n: 25, from: -1.92, to: 1.92, len: 92, flare: 18, back: 14 + d.go * 18 + d.roar * 9, r: 4.0, up: d.cast * 0.28 + d.roar * 0.12 });
+  for (const s of [-1, 1]) { b.g().curl(P.hairB, F([s * 3, 14, -3]), F([s * 25, 24, -6]), F([s * 24, 2, -8]), 6.6, { root: 0.6, full: 0.45 }); b.g().curl(P.hairB, F([s * 2, 15, -5]), F([s * 9, 34, -8]), F([s * 21, 26, -10]), 5.4, { root: 0.7, full: 0.35 }); }
+  b.g().hull(P.hole, [[-11, 12, 4], [6, 12, 4], [-12, 0, 5], [6, 0, 5], [-7, -13, 4], [5, -14, 4], [-3, 6, 11], [-2, -6, 11], [-4, 0, -8]].map(F)); const sm = { ...P.ivory }, K = { k: 3, soft: 8 }, nk = [0, -(d.roar * 3 + d.go * 2), 0];
+  b.g().hull(sm, [[-1, 15.6, 3], [7, 15, 2], [0, 14, 9.4], [12.4, 7, 2.4], [-2.4, 5, 12], [8, 5, 10], [11.6, -3, 3.4], [0, 0, 5]].map(F), K).hull(sm, [[-3, 5, 12.4], [9, 5, 9.6], [12, 1, 2.4], [8, -8, 7], [10, -6, 2], [-2.4, -4, 13], [2, 0, 4]].map(F), K).hull(sm, [[-1.4, 4, 12.6], [1.6, 4, 12.4], [0, -2.6, 16], [1.8, -3.2, 13], [-1.6, -3.2, 13], [0, 0, 8]].map(F), { k: 1.6 }); b.g().hull(sm, [[-6.4, -6, 10.6], [6.4, -6, 10], [-1, -5.4, 13.4], [0, -16.6, 8], [-4, -14, 6], [4.6, -14, 6], [8, -7, 3], [-7, -8, 5], [0, -9, 2]].map(v => F(V.add(v, nk))), K);
+  b.paint(sm, hd, [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])], 16, (x, yy, z) => { if (z < 0.1) return null; const q = ((x - 0.38) / 0.20) ** 2 + ((yy - 0.12 - (x - 0.38) * 0.25) / (0.045 + rage * 0.07)) ** 2; if (q < 1) return rage > 0.3 && q < 0.25 ? '#c070ff' : '#06040c'; if (abs(x - 0.36) < 0.022 && yy < 0.08 && yy > -0.36) return '#3c1a58'; if (((x - 0.34) / 0.14) ** 2 + ((yy - 0.52) / 0.06) ** 2 < 1) return '#4a4460'; if (yy < -0.44 && yy > -0.74 && abs(x) < 0.36) { if (abs(yy + 0.58 - x * x * 0.3) < 0.020) return '#7c0f1c'; if (abs((x + 5) % 0.12 - 0.06) < 0.017) return '#22060e'; } for (const [a, k, lo, hi] of [[0.02, 0.35, 0.30, 1.0], [0.60, -0.5, -0.4, 0.2]]) if (yy > lo && yy < hi && abs(x - a - k * (yy - lo) - sin(yy * 14) * 0.03) < 0.013) return '#4a4460'; return null; });
+  for (const [x, yy, z, r] of [[-5.6, 2.2, 10.0, 3.2], [-10.0, 5.6, 6.6, 2.3], [-5.0, 8.4, 9.8, 2.1], [-9.4, -1.6, 7.4, 2.0], [-8.0, 11.0, 6.8, 1.6], [-12.2, 1.4, 4.4, 1.4]]) { b.g().hull(M.vio, [[-r, 0, 0], [r, 0, 0], [0, r * (0.75 + rage * 0.4), 0], [0, -r * (0.75 + rage * 0.4), 0], [0, 0, r * 0.7], [0, 0, -r]].map(q => F([x + q[0], yy + q[1], z + q[2]])), { soft: 1.6 }); b.g().hull(P.hole, [[-r * 0.24, 0, r * 0.4], [r * 0.24, 0, r * 0.4], [0, r * 0.7, r * 0.4], [0, -r * 0.7, r * 0.4], [0, 0, r * 0.95], [0, 0, 0]].map(q => F([x + q[0], yy + q[1], z + q[2]])), { soft: 0.4 }); }
+  for (const [x, yy, z, r, a] of [[-13, 9, 8, 3, 0.4], [-15.6, 3, 7, 2.2, 1.2], [-12, 14, 5, 2.4, 2.0], [-14, -4, 8, 1.8, 2.8]]) shard(b, P.ivory, F([x - rage * 3, yy + sin(d.t * TAU + a * 3) * 1.2, z]), r * 0.8, a); for (const [x, z] of [[-6.6, 9], [-2.6, 11]]) b.g().curl(P.plate, F([x, -6, z]), F([x - 5 - rage * 5, -11, z + 8]), F([x + 1.6, -19 - rage * 2, z + 4]), 1.5, { root: 1, full: 0.1 });
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const o = F([s * (24 + i * 3), 28 - i * 8, -9]); b.g().prism(P.gold, F([s * 5, 17 - i * 3, -7]), o, 1.1, 0.7, { n: 4 }); shard(b, i % 2 ? P.blood : P.gold, o, 2.4, i); if (i === 0) for (let j = 1; j <= 4; j++) shard(b, P.blood, V.add(o, [sin(d.t * TAU + j * 0.4) * j * 0.4, -j * 4.4, 0]), 1.4, j); }
+  b.light(F([0, 0, 26]), '#b080ff', 22, 0.4 + rage * 0.6).mark('face', F([0, 3, 13]));
 }
