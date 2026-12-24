@@ -167,8 +167,8 @@ func _build_boss_bar() -> void:
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.add_theme_font_size_override("font_size", 20)
 	name_l.add_theme_color_override("font_color", st["banner"])
-	name_l.add_theme_color_override("font_outline_color", st["banner_outline"])
-	name_l.add_theme_constant_override("outline_size", 6)
+	name_l.add_theme_color_override("font_outline_color", (st["banner_outline"] as Color).darkened(0.7))
+	name_l.add_theme_constant_override("outline_size", 10)
 	boss_bar_holder.add_child(name_l)
 	var bg := ColorRect.new()
 	bg.size = Vector2(420, 16)

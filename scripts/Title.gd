@@ -36,6 +36,7 @@ var pad_label: Label
 var debug_label: Label
 var settings_index := 0
 var ui: CanvasLayer
+var shade: TextureRect
 var _locked := false
 
 func _ready() -> void:
@@ -50,7 +51,7 @@ func _build_ui() -> void:
 	add_child(ui)
 	ui.add_child(Fx.screen_layer(SpriteFactory.vignette(240, 135)))
 	# Dunkler Verlauf links trägt Logo und Menü
-	var shade := TextureRect.new()
+	shade = TextureRect.new()
 	var g := Gradient.new()
 	g.set_color(0, Color(0.01, 0.015, 0.05, 0.86))
 	g.set_color(1, Color(0.01, 0.015, 0.05, 0.0))
@@ -83,7 +84,7 @@ func _build_ui() -> void:
 	_line(settings_panel, "Tip: tap 5 times quickly to bring the pad back", 13, Color(0.6, 0.6, 0.75))
 	_line(settings_panel, "Debug: all abilities and dungeons unlocked", 13, Color(0.6, 0.6, 0.75))
 	_refresh_settings_labels()
-	credits_panel = _panel(Vector2(96, 10), 768, 0)
+	credits_panel = _panel(Vector2(96, 104), 768, 0)
 	# Eigener, fast deckender Hintergrund: die Standardtafel ist zu durchsichtig,
 	# das Logo schlug durch die Namensnennung durch.
 	credits_panel.add_theme_stylebox_override("panel", Fx.panel_style(1.0, 16))
@@ -202,10 +203,12 @@ static func logo(board: Node) -> void:
 	pulse.tween_property(glow, "modulate:a", 0.34, 2.4).set_trans(Tween.TRANS_SINE)
 
 func _redraw_menu() -> void:
+	var pad := TouchControls.on_screen(get_tree())
+	shade.size.x = 860.0 if pad else 560.0
 	for i in menu_labels.size():
 		var l: Label = menu_labels[i]
 		var selected := i == menu_index
-		l.position.x = 312.0 if TouchControls.on_screen(get_tree()) else 64.0   # neben das Steuerkreuz
+		l.position.x = 312.0 if pad else 64.0   # neben das Steuerkreuz
 		l.text = ("> " if selected else "") + MENU_ITEMS[i]
 		l.add_theme_color_override("font_color",
 			Color(1.0, 0.80, 0.56) if selected else Color(0.72, 0.70, 0.82))
