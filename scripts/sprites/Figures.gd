@@ -3,8 +3,7 @@ extends RefCounted
 ## Alle Figuren des Spiels: Helden, Helens Wolf, Dorfbewohner, 13 Gegner und
 ## 4 Bosse aus den selbst gebackenen Blättern in assets/figures (Werkzeug:
 ## tools/figures). Zwischen zwei Bildnummern liegen gebackene Zwischenbilder, damit
-## Bewegungen fließen. Nur "stand" und "walk" haben drei Zeilen (seitlich, von vorn,
-## von hinten). Alle Figuren blicken nach rechts, der Kampf spiegelt die Helden.
+## Bewegungen fließen. Nur TURNING hat drei Zeilen (seitlich, von vorn, von hinten). Alle Figuren blicken nach rechts, der Kampf spiegelt die Helden.
 ##
 ## Die Blätter sind feiner gezeichnet als die Spielfläche (960 x 540), jedes Bild ist
 ## einzeln beschnitten. Nach außen zählt trotzdem alles in Spielpixeln: das Blatt
@@ -13,6 +12,8 @@ extends RefCounted
 
 const DIR := "res://assets/figures/"
 const ROWS := {"side": 0, "down": 1, "up": 2}
+const TURNING := ["stand", "walk", "lope"]
+const GAIT := {"wolf": "lope"}   # so schnell wie Helen läuft, galoppiert ein Wolf
 
 static var _cache := {}   # "id/anim" -> Bilder je Zeile und gebackenem Bild
 static var _table := {}   # "id/anim" -> Lage der Bilder im Blatt
@@ -121,4 +122,4 @@ static func anchor(id: String, anim: String, frame: float, name: String) -> Vect
 
 ## Figur auf der Karte. dir: "side" | "up" | "down".
 static func field(id: String, walking: bool, frame: float, dir: String) -> Texture2D:
-	return picture(id, "walk" if walking else "stand", frame, int(ROWS.get(dir, 0)))
+	return picture(id, GAIT.get(id, "walk") if walking else "stand", frame, int(ROWS.get(dir, 0)))

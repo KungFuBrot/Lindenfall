@@ -153,100 +153,342 @@ static func _possess(c: Cinema, who: Cinema.Actor, boss: String, tint: Color) ->
 	await c.hold(1.9)
 
 ## ---------- Eröffnung ----------
+## Drei Akte: Der Winter, in dem ein Kind verschwand. Der Abend, an dem Konrad sich
+## vergaß. Elf Tage später kommen die Jäger. Wer die vierte Laterne trug und wie das
+## Kind hieß, bleibt offen: das erzählen erst "confession" und "naming".
 
 static func intro(c: Cinema) -> void:
 	AudioManager.hush(1.2)
+	await _winter(c)
+	await _autumn(c)
+	await _hunters_come(c)
+
+static func _winter(c: Cinema) -> void:
+	await _lost_child(c)
+	await _four_lanterns(c)
+
+static func _autumn(c: Cinema) -> void:
+	await _last_supper(c)
+	await _masks(c)
+	await _cold_soup(c)
+
+## 1 Der Baum der Namen und das Kind, das hinausgeht.
+static func _lost_child(c: Cinema) -> void:
 	await c.stage("town", true)
 	names(c.land, 1.0)
 	AudioManager.play_sfx("wind")
 	AudioManager.play_sfx("lullaby")
-	# 1 Der Baum der Namen
-	var mira := c.actor("npc_mira", 9.05, 9.2, "up")
-	var light := _carry(mira)
-	c.ride(TREE + Vector3(-0.8, 5.5, 9.4), TREE + Vector3(-0.5, 3.35, 9.2), 7.5)
-	c.curtain(0.0, 1.6)
-	await c.tell("In Lindenhain, every name hangs in the old linden tree.", 4.0)
-	await c.tell("As long as the tree remembers you, you cannot be lost.", 3.6)
-	# 2 Das Kind geht in den Schnee
-	mira.look("down")
-	await c.hold(0.5)
-	c.walk(mira, 14.6, 9.6, 5.2)
-	c.ride(TREE + Vector3(-0.5, 3.35, 9.2), TREE + Vector3(0.9, 3.0, 7.0), 5.2, 30.0, 38.0)
-	c.caption("Twenty winters ago, a child walked out into the snow.")
-	await c.hold(3.6)
-	mira.f.fade_to(0.0, 1.5)
-	light.create_tween().tween_property(light, "light_energy", 0.0, 1.5)
+	var child := c.actor("npc_mira", 8.7, 9.0, "up")
+	var light := _carry(child)
+	# Was die Rückblenden später erklären, ist hier schon zu sehen: Konrads Feuer
+	# brennt noch, und am Tor steht jemand.
+	var beacon := _hearth(c, 6.4, 6.7)
+	var keeper := c.actor("npc_warden", 12.7, 6.7, "left")
+	keeper.f.tint(Color(0.10, 0.12, 0.22))
+	# Zwischen den leuchtenden Zetteln hindurch hinab auf den Platz
+	c.ride(c.view(TREE + Vector3(0.9, 2.45, 1.0), 6.2), c.view(TREE + Vector3(-0.4, 1.35, 1.2), 9.4), 13.0, 22.0, 30.0)
+	c.curtain(0.0, 2.2)
+	await c.hold(1.4)
+	await c.tell("In Lindenhain, every name hangs in the old linden tree.", 4.2)
+	await c.tell("When a child is born, its name is tied to a branch.", 3.8)
+	await c.tell("As long as the tree remembers you, you cannot be lost.", 4.0)
+	c.ride(c.view(Vector3(9.0, 0.60, 9.0), 9.0), c.view(Vector3(8.8, 0.55, 9.0), 9.0), 9.0, 19.0, 16.5)
+	await c.say("A child", "Good evening, tree. Is my name still up there? Hold on to it, please. I have a long way to go tonight.")
+	child.f.hop(0.12)
+	await c.say("A child", "I'll be back before the soup gets cold!")
+	c.hush()
+	# Durch das Tor hinaus; das Licht ist noch zu sehen, als sie es nicht mehr ist
+	c.walk(child, 13.5, 7.1, 5.0)
+	c.ride(c.view(Vector3(10.2, 1.1, 8.6), 9.2), c.view(Vector3(13.8, 1.3, 6.6), 9.2), 7.6, 24.0, 27.0)
+	c.caption("Twenty winters ago, on the longest night of the year, a child walked out into the snow.")
+	await c.hold(4.9)
 	AudioManager.play_sfx("wind")
-	await c.hold(1.7)
-	await c.curtain(1.0, 0.5)
-	# 3 Vier Laternen
-	mira.f.visible = false
-	for q: Array in [["npc_smith", 4.4, 9.6], ["npc_trader", 5.9, 10.4], ["npc_warden", 7.6, 9.5], ["npc_elder", 3.0, 10.3]]:
+	c.walk(child, 16.0, 5.7, 3.4)
+	keeper.look("side")
+	child.f.fade_to(0.0, 2.6)
+	light.create_tween().tween_property(light, "omni_range", 1.6, 3.0)
+	await c.hold(2.8)
+	c.caption("Her lantern was the last thing anyone saw.")
+	light.create_tween().tween_property(light, "light_energy", 0.0, 2.4)
+	await c.hold(3.4)
+	c.caption("")
+	await c.curtain(1.0, 0.8)
+	child.f.visible = false
+	keeper.f.visible = false
+	beacon.visible = false
+
+## 2 Vier suchen, drei schwören, der Vierte geht allein zum Baum.
+static func _four_lanterns(c: Cinema) -> void:
+	var seekers: Array[Cinema.Actor] = []
+	for q: Array in [["npc_smith", 4.6, 9.5], ["npc_trader", 6.1, 10.4], ["npc_warden", 7.7, 9.4], ["npc_elder", 3.1, 10.3]]:
 		var a := c.actor(q[0], q[1], q[2])
 		a.f.tint(Color(0.42, 0.46, 0.66))
 		_carry(a, 3.0, 1.9)
-		c.walk(a, float(q[1]) + 5.6, q[2], 7.4)
-	c.ride(TREE + Vector3(-3.0, 2.8, 7.4), TREE + Vector3(0.3, 2.9, 7.4), 7.4, 38.0)
+		c.walk(a, float(q[1]) + 5.4, q[2], 7.2)
+		seekers.append(a)
+	c.ride(c.view(TREE + Vector3(-3.2, 0.9, 1.6), 8.4), c.view(TREE + Vector3(0.6, 0.9, 1.6), 8.4), 7.4, 36.0)
+	c.curtain(0.0, 0.9)
+	await c.tell("Four people went out to look for her.", 3.4)
+	await c.tell("They called until they had no voices left.", 3.4)
+	await c.curtain(1.0, 0.7)
+	c.caption("")
+	# Im Morgengrauen: jeder für sich
+	var places: Array[Vector3] = [Vector3(6.9, 0, 9.5), Vector3(8.9, 0, 10.0), Vector3(10.9, 0, 9.5)]
+	for i in 3:
+		seekers[i].f.position = c.ground(places[i].x, places[i].z)
+		seekers[i].look("down")
+		seekers[i].play("stand", 1.4)
+		seekers[i].f.tint(Color(0.86, 0.88, 1.0))
+	seekers[3].f.visible = false
+	c.ride(c.view(Vector3(8.9, 1.2, 9.2), 9.0), c.view(Vector3(8.9, 1.0, 9.4), 9.0), 5.0, 31.0, 28.0)
+	c.curtain(0.0, 0.9)
+	await c.tell("In the morning they came back without her. Each of them believed it was his fault.", 4.8)
+	var oaths := [["Konrad", "No one in this valley will ever be cold again. I swear it."],
+		["Aldric", "Nothing will ever be lost again. I swear it."],
+		["Wendel", "No one will ever pass this gate again. I swear it."]]
+	for i in 3:
+		var at: Vector3 = places[i] + Vector3(-0.25, 0.42, 0)
+		c.ride(c.view(at, 9.0), c.view(at + Vector3(-0.12, 0, 0), 9.0), 6.0, 14.5, 13.5)
+		await c.say(oaths[i][0], oaths[i][1])
+	c.hush()
+	await c.curtain(1.0, 0.5)
+	for i in 3:
+		seekers[i].f.visible = false
+	# Der Vierte: nur ein Umriss. Ein Name löst sich, sein Licht verlischt.
+	var fourth := seekers[3]
+	fourth.f.visible = true
+	fourth.f.position = c.ground(9.6, 9.0)
+	fourth.look("up")
+	fourth.play("stand", 1.2)
+	fourth.f.tint(Color(0.05, 0.06, 0.12))
+	c.ride(c.view(TREE + Vector3(-0.1, 2.0, 1.4), 8.6), c.view(TREE + Vector3(-0.1, 1.1, 1.5), 8.6), 7.0, 26.0, 22.0)
 	c.curtain(0.0, 0.7)
-	await c.tell("Four people searched for her until dawn.", 3.2)
-	await c.tell("Three of them swore an oath. The fourth took her name down.", 3.8)
-	# 4 Heute: ein Name fällt, und ein Mensch vergisst sich selbst
-	await c.card("Twenty years later, the names began to fall by themselves.", c.stage.bind("town"), 1.8)
-	names(c.land, 0.0, 16)
-	var konrad := c.actor("npc_smith", 11.4, 9.4, "left")
-	c.ride(Vector3(10.6, 3.5, 15.1), Vector3(11.3, 3.5, 14.9), 9.0, 44.0)
-	await c.curtain(0.0, 0.6)
-	c.caption("Whose name falls, forgets who he is. Only the oath is left ...")
-	_later(c, 3.2, c.caption.bind("... and something else moves in."))
+	c.caption("The fourth swore nothing. He went to the tree alone.")
+	await c.hold(2.6)
+	AudioManager.play_sfx("paper")
+	var slip := _falling(c, TREE + Vector3(-0.2, 2.5, 1.9), c.ground(9.75, 9.3) + Vector3(0, 0.75, 0), 3.0)
+	var glow := Kit3D.lamp(slip, Vector3(0, 0, 0.4), GOLD, 2.6, 2.4)
+	await c.hold(2.9)
+	glow.create_tween().tween_property(glow, "light_energy", 0.0, 1.2)
+	c.saturate(0.8, 1.4)
+	await c.hold(1.0)
+	await c.tell("By noon, no one remembered whom they had been looking for.", 4.4)
+
+## 3 Zwanzig Winter später: Konrad vergisst erst, warum, dann, wer er ist.
+static func _last_supper(c: Cinema) -> void:
+	await c.card("Twenty winters later", c.stage.bind("town"), 1.4)
+	AudioManager.play_music("town")
+	names(c.land, 0.35, 20)
+	var hearth := _hearth(c, 6.2, 7.6)
+	_kettle(hearth, Vector3(0, 1.0, 0.1))
+	var konrad := c.actor("npc_smith", 8.0, 7.8, "left")
+	var finni := c.actor("rax", 5.0, 8.1)
+	c.ride(c.view(Vector3(6.5, 0.9, 7.8), 9.4), c.view(Vector3(6.6, 0.6, 7.8), 9.2), 14.0, 26.0, 20.0)
+	await c.curtain(0.0, 0.9)
+	await c.hold(0.6)
+	await c.say("Finni", "The soup is ready, Konrad. You have been working for two days.")
+	await c.say("Konrad", "One more house, little stove. No one may be cold. I swore it once ...", true)
+	konrad.look("side")
+	await c.say("Konrad", "... Odd. I don't remember why.", true)
+	konrad.look("left")
+	await c.say("Finni", "Then sit. Remembering is easier with soup.")
+	await c.say("Konrad", "Keep it warm for me. I only want to look at the tree. I'll be right back.", true)
+	c.hush()
+	c.walk(konrad, 12.4, 8.9, 4.6)
+	c.ride(c.view(Vector3(6.6, 0.6, 7.8), 9.2), c.view(Vector3(7.2, 0.9, 7.8), 9.2), 4.0, 20.0, 24.0)
+	await c.hold(2.0)
+	finni.f.hop(0.05)
+	await c.say("Finni", "Keeping things warm is what I am for.")
+	c.hush()
+	AudioManager.hush(2.0)
+	await c.curtain(1.0, 0.6)
+	hearth.visible = false
+	finni.f.visible = false
+	# Unter der Linde
+	konrad.f.visible = false
+	konrad = c.actor("npc_smith", 8.6, 9.3)
+	c.walk(konrad, 11.4, 9.4, 3.0)
+	c.ride(c.view(TREE + Vector3(0.0, 1.7, 1.6), 8.6), c.view(TREE + Vector3(1.0, 1.1, 1.9), 8.6), 8.0, 36.0, 29.0)
+	AudioManager.play_sfx("wind")
+	for i in 4:
+		_falling(c, TREE + Vector3(randf_range(-1.6, 1.8), randf_range(2.4, 3.6), randf_range(1.0, 2.0)),
+			TREE + Vector3(randf_range(-2.4, 2.2), 0.1, randf_range(1.6, 3.2)), randf_range(3.6, 6.5), 0.32)
+	c.curtain(0.0, 0.7)
+	await c.tell("That autumn, the names had begun to fall by themselves.", 3.6)
+	konrad.look("up")
+	await c.say("Konrad", "It hung right there. My name. It began with ... What did it begin with?")
+	c.hush()
+	c.ride(c.view(TREE + Vector3(1.0, 1.1, 1.9), 8.6), c.view(TREE + Vector3(1.3, 1.45, 1.9), 8.6), 7.0, 29.0, 34.0)
+	c.caption("Whose name falls, forgets who he is. Only his oath is left ...")
+	_later(c, 3.6, c.caption.bind("... and something else moves in."))
 	await _possess(c, konrad, "boss", Color(0.72, 1.0, 0.34))
-	# 5 Die beiden anderen
+	await c.hold(0.7)
+
+## 4 Die beiden anderen, kürzer: man weiß jetzt, was geschieht.
+static func _masks(c: Cinema) -> void:
 	await c.card("\"Nothing will ever be lost again.\"", c.stage.bind("dungeon2", false, 13.0), 1.0)
-	var prince := c.actor("boss2", 11.4, 10.6, "side", "idle", 2.4)
 	_coin_rain(c, Vector3(11.4, 0, 10.4))
-	_menace(c, prince, Vector3(11.4, 0, 10.6), "coin_hit")
-	await c.hold(3.1)
+	await _turn(c, "npc_trader", "boss2", Vector3(11.4, 0, 10.6), Color(1.0, 0.80, 0.32), "coin_hit")
 	await c.card("\"No one will ever pass this gate again.\"", c.stage.bind("dungeon3", false, 13.0), 1.0)
-	var divider := c.actor("boss3", 18.2, 6.6, "side", "idle", 2.4)
 	for x: float in [16.6, 19.8]:
 		Kit3D.fire(c.land, Vector3(x, 0, 5.6), Color(1.0, 0.34, 0.16), 1.5, 6.5, 2.6)
-	_menace(c, divider, Vector3(18.2, 0, 6.6), "stone_rise")
-	await c.hold(3.1)
-	# 6 Die Jäger
-	await c.card("When people turn into demons, someone sends for the hunters.", c.stage.bind("town"))
-	AudioManager.play_music("title")
+	await _turn(c, "npc_warden", "boss3", Vector3(18.2, 0, 6.6), Color(1.0, 0.34, 0.24), "stone_rise")
+
+## 5 Finni sucht Konrad und findet nur einen leeren Zettel.
+static func _cold_soup(c: Cinema) -> void:
+	await c.card("The next evening", c.stage.bind("town"), 0.9)
 	names(c.land, 0.0, 16)
-	for i in 8:
-		_falling(c, TREE + Vector3(randf_range(-2.2, 2.2), randf_range(2.6, 4.4), randf_range(0.6, 1.8)),
-			TREE + Vector3(randf_range(-3.0, 3.0), 0.12, randf_range(1.2, 3.4)), randf_range(5.0, 11.0), 0.30)
-	var finni := c.actor("rax", 8.6, 9.7, "side")
-	var helen := c.actor("serena", 15.0, 9.4, "left")
-	var yuki := c.actor("wolf", 14.2, 10.3, "left")
-	var janosch := c.actor("milo", 16.2, 9.1, "left")
-	c.ride(Vector3(11.8, 3.0, 14.9), Vector3(10.3, 2.6, 14.3), 5.0, 42.0, 38.0)
+	AudioManager.play_sfx("wind")
+	var slip := Kit3D.quad(c.land, c.ground(11.1, 10.0) + Vector3(0, 0.05, 0), Vector2(0.42, 1.0) * 0.34, Kit3D.plain(Color(0.94, 0.92, 0.86), 0.7, 0.9))
+	slip.rotation = Vector3(-1.35, 0.3, 0.25)
+	Kit3D.lamp(c.land, Vector3(11.1, 0.7, 10.6), Color(0.80, 0.86, 1.0), 2.2, 1.0)
+	var finni := c.actor("rax", 5.4, 9.5)
+	var greta := c.actor("npc_shop", 15.4, 9.2, "left")
+	c.walk(finni, 8.6, 9.6, 3.6)
+	c.ride(c.view(Vector3(8.0, 1.2, 9.4), 9.0), c.view(Vector3(10.6, 0.65, 9.6), 9.0), 9.0, 32.0, 22.0)
+	await c.curtain(0.0, 0.9)
+	await c.hold(1.0)
+	await c.say("Finni", "Konrad? The soup is getting cold.")
+	c.hush()
+	c.walk(finni, 10.4, 9.7, 2.4)
+	await c.hold(2.8)
+	await c.say("Finni", "... Konrad?")
+	c.hush()
+	c.walk(greta, 12.2, 9.4, 2.4)
+	await c.hold(1.8)
+	await c.say("Greta", "He isn't here, Finni. There is only that thing in the Smokeworks now.", true)
+	finni.look("down")
+	await c.say("Finni", "This paper had his name on it. Now it is blank.")
+	finni.look("side")
+	await c.say("Greta", "I have sent for the hunters. They will need eleven days to get here.", true)
+	await c.say("Finni", "Then I will keep the soup warm for eleven days.")
+	c.hush()
+	await c.hold(0.8)
+
+## 6 Elf Tage später am Tor: eine Fratze, ein Wolf, zwei Jäger.
+static func _hunters_come(c: Cinema) -> void:
+	await c.card("Eleven days later", c.stage.bind("town"), 1.2)
+	names(c.land, 0.0, 12)
+	var finni := c.actor("rax", 10.4, 9.5)
+	_kettle(c.land, c.ground(11.2, 9.8))
+	c.ride(c.view(Vector3(10.8, 0.9, 9.4), 9.0), c.view(Vector3(9.2, 0.95, 9.4), 9.0), 4.6, 25.0, 28.0)
 	c.curtain(0.0, 0.8)
-	c.walk(yuki, 10.4, 10.3, 3.7)
-	c.walk(helen, 11.1, 9.4, 3.8)
-	c.walk(janosch, 12.3, 9.1, 3.8)
-	await c.hold(4.0)
-	await c.say("Finni", "Hunters. My maker is missing. Konrad, the smith. He built me. Please find him.")
-	await c.say("Janosch", "A stove that says please. We should have come sooner.", true)
-	await c.say("Helen", "Can you walk?", true)
+	await c.hold(1.9)
+	AudioManager.play_sfx("astray")
+	var demon := c.actor("wutgeist", 4.6, 9.4, "side", "idle", 6.0)
+	demon.f.scale = Vector3.ONE / 1.1
+	Kit3D.lamp(demon.f, Vector3(0, 0.9, 0.8), Color(1.0, 0.26, 0.14), 3.6, 2.4)
+	demon.f.fade(0.0)
+	demon.f.fade_to(1.0, 1.2)
+	demon.f.create_tween().tween_method(func(t: float) -> void: demon.f.position = c.ground(lerpf(4.6, 8.0, t), 9.4), 0.0, 1.0, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await c.hold(1.7)
+	finni.look("left")
+	await c.say("Finni", "Good evening. If you are Konrad, please say so now.")
+	c.hush()
+	demon.play("special", 9.0)
+	AudioManager.play_sfx("growl")
+	await c.hold(0.6)
+	# Der Wolf ist schneller
+	AudioManager.play_sfx("growl_wolf")
+	var yuki := c.actor("wolf", 16.6, 10.0, "left")
+	yuki.play("lope", 24.0)
+	yuki.f.create_tween().tween_method(func(t: float) -> void:
+		var up := clampf((t - 0.62) / 0.38, 0.0, 1.0)
+		yuki.f.position = c.ground(lerpf(16.6, 8.75, t), lerpf(10.0, 9.55, t)) + Vector3(0, sin(up * PI) * 0.75, 0), 0.0, 1.0, 1.05)
+	_later(c, 0.66, yuki.play.bind("bite", 16.0, true, 3.0))
+	await c.hold(1.0)
+	AudioManager.play_sfx("bite")
+	c.flash(Color(1.0, 0.90, 0.86), 0.35)
+	c.shake(0.14)
+	demon.play("hit", 10.0, true)
+	demon.f.create_tween().tween_method(func(t: float) -> void: demon.f.position = c.ground(lerpf(8.0, 6.7, t), 9.4), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var helen := c.actor("serena", 16.4, 9.2, "left")
+	helen.play("run", 16.0)
+	helen.f.create_tween().tween_method(func(t: float) -> void: helen.f.position = c.ground(lerpf(16.4, 7.9, t), 9.2), 0.0, 1.0, 0.95)
+	await c.hold(0.55)
+	yuki.play("block", 7.0)
+	_later(c, 0.12, AudioManager.play_sfx.bind("katana_draw"))
+	_later(c, 0.22, helen.play.bind("attack", 17.0, true, 3.0))
+	_later(c, 0.68, helen.play.bind("noto", 10.0, true))   # Klinge zurück in die Scheide
+	await c.hold(0.52)
+	AudioManager.play_sfx("katana_heavy")
+	c.flash(Color(0.86, 0.94, 1.0), 0.5)
+	c.shake(0.18)
+	demon.play("down", 9.0, true)
+	demon.f.fade_to(0.0, 1.3)
+	Kit3D.motes(c.land, demon.f.position + Vector3(0, 0.9, 0.3), Vector3(0.4, 0.5, 0.2), Color(1.0, 0.86, 0.80, 1.0), 30, 0.15, Vector3(0.1, 0.6, 0.1))
+	var janosch := c.actor("milo", 16.6, 9.0, "left")
+	c.walk(janosch, 12.4, 8.9, 4.4)
+	await c.hold(1.5)
+	helen.play("stand", 2.0)
+	yuki.play("idle", 7.0)
+	c.ride(c.view(Vector3(9.2, 0.95, 9.4), 9.0), c.view(Vector3(10.0, 0.62, 9.3), 9.0), 5.0, 28.0, 25.0)
+	await c.say("Helen", "Yuki. Enough. It's gone.", true)
+	c.hush()
+	yuki.look("side")
+	yuki.play("stand", 2.0)
+	helen.look("side")
+	finni.look("left")
+	AudioManager.play_music("title")
+	await c.hold(0.7)
+	await c.say("Finni", "Thank you. You must be the hunters. There is soup. It is eleven days old, but it is warm.")
+	finni.look("side")
+	await c.say("Janosch", "Eleven days. We should have walked faster.", true)
+	await c.say("Finni", "It is for my maker. Konrad, the smith. He went to look at this tree, and only a blank name was left.")
+	c.hush()
+	helen.look("up")
+	c.ride(c.view(Vector3(8.3, 0.62, 9.2), 9.0), c.view(Vector3(8.2, 0.80, 9.2), 9.0), 8.0, 17.0, 16.0)
+	await c.hold(1.2)
+	await c.say("Helen", "Strange. I've never been here before. Why do I know this tree?", true)
+	c.ride(c.view(Vector3(12.0, 0.55, 8.9), 9.0), c.view(Vector3(11.9, 0.55, 8.9), 9.0), 5.0, 17.0, 16.0)
+	await c.say("Janosch", "... You must have seen one like it.", true)
+	c.ride(c.view(Vector3(10.0, 0.62, 9.3), 9.0), c.view(Vector3(9.9, 0.62, 9.3), 9.0), 8.0, 25.0, 24.0)
+	helen.look("side")
+	finni.look("left")
+	await c.say("Helen", "We'll find him. Can you walk?", true)
 	await c.say("Finni", "He insisted on legs. I now believe he knew why.")
 	c.hush()
-	finni.look("side")
+	# Yuki heult, die Kamera steigt in die Krone, der Titel erscheint
 	yuki.play("howl", 9.0, true)
 	AudioManager.play_sfx("howl")
-	c.ride(Vector3(10.3, 2.6, 14.3), TREE + Vector3(-0.2, 5.9, 9.0), 4.4, 38.0, 30.0)
-	await c.hold(1.8)
+	for i in 7:
+		_falling(c, TREE + Vector3(randf_range(-2.0, 2.0), randf_range(2.8, 4.4), randf_range(0.8, 1.8)),
+			TREE + Vector3(randf_range(-2.8, 2.8), 0.12, randf_range(1.2, 3.2)), randf_range(5.0, 9.0), 0.30)
+	c.ride(c.view(Vector3(10.0, 0.62, 9.3), 9.0), TREE + Vector3(-0.2, 5.9, 9.0), 5.0, 25.0, 30.0)
+	await c.hold(2.4)
 	c.flash(Color(1.0, 0.94, 0.86), 0.9)
 	AudioManager.play_sfx("stamp")
 	var board := Control.new()
 	board.position = Vector2(150, 96)
 	c.ui.add_child(board)
 	Title.logo(board)
-	await c.hold(3.2)
-	board.create_tween().tween_property(board, "modulate:a", 0.0, 0.5)
-	await c.curtain(1.0, 0.5)
+	await c.hold(3.8)
+	board.create_tween().tween_property(board, "modulate:a", 0.0, 0.6)
+	await c.curtain(1.0, 0.7)
+
+## Konrads Suppenkessel: gusseisern, mit Henkel, dampft.
+static func _kettle(parent: Node3D, at: Vector3) -> void:
+	var b := Kit3D.Builder.new()
+	var iron := Kit3D.plain(Color(0.13, 0.12, 0.14), 0.0, 0.45, 0.6)
+	b.lathe(iron, at, [Vector2(0.05, 0.02), Vector2(0.17, 0.05), Vector2(0.24, 0.16), Vector2(0.22, 0.27), Vector2(0.16, 0.32), Vector2(0.18, 0.34), Vector2(0.05, 0.38), Vector2(0.0, 0.42)], 16)
+	for i in 6:
+		var a := PI * i / 6.0
+		var z := PI * (i + 1) / 6.0
+		b.beam(iron, at + Vector3(cos(a) * 0.21, 0.27 + sin(a) * 0.24, 0), at + Vector3(cos(z) * 0.21, 0.27 + sin(z) * 0.24, 0), 0.025)
+	b.commit(parent)
+	Kit3D.smoke(parent, at + Vector3(0, 0.45, 0), Color(0.86, 0.90, 1.0, 0.20), 0.32, 8)
+
+## Feuerschale mit Glut. "visible" löscht alles.
+static func _hearth(c: Cinema, x: float, z: float) -> Node3D:
+	var hearth := Node3D.new()
+	c.land.add_child(hearth)
+	hearth.position = c.ground(x, z)
+	var bowl := Kit3D.Builder.new()
+	var iron := Kit3D.plain(Color(0.10, 0.09, 0.10), 0.0, 0.6, 0.4)
+	bowl.lathe(iron, Vector3.ZERO, [Vector2(0.34, 0), Vector2(0.12, 0.14), Vector2(0.10, 0.70), Vector2(0.52, 1.05), Vector2(0.46, 1.05), Vector2(0, 0.90)], 14)
+	bowl.commit(hearth)
+	Kit3D.fire(hearth, Vector3(0, 1.10, 0), Color(1.0, 0.56, 0.22), 1.5, 9.0, 4.2)
+	return hearth
 
 ## Ruft etwas nach einigen Sekunden auf, ohne zu warten; endet mit der Szene.
 static func _later(c: Cinema, secs: float, what: Callable) -> void:
@@ -254,18 +496,27 @@ static func _later(c: Cinema, secs: float, what: Callable) -> void:
 	tw.tween_interval(secs)
 	tw.tween_callback(what)
 
-## Eine Plage stellt sich vor: Kamera fährt von unten heran, Gebrüll, Beben.
-static func _menace(c: Cinema, boss: Cinema.Actor, at: Vector3, sound: String) -> void:
+## Jemand wird zur Plage, in Kurzfassung: die Maske senkt sich, Gebrüll, Beben.
+static func _turn(c: Cinema, who: String, boss: String, at: Vector3, tint: Color, sound: String) -> void:
 	Kit3D.lamp(c.land, at + Vector3(-1.4, 1.8, 2.2), Color(1.0, 0.92, 0.84), 5.0, 1.7)
-	c.ride(at + Vector3(-1.4, 4.9, 12.4), at + Vector3(0.0, 3.8, 9.0), 4.4)
-	c.curtain(0.0, 0.35)
-	var tw := c.create_tween()
-	tw.tween_interval(1.5)
-	tw.tween_callback(func() -> void:
-		boss.play("roar", 9.0, true)
-		AudioManager.play_sfx("roar")
-		AudioManager.play_sfx(sound)
-		c.shake(0.10))
+	var man := c.actor(who, at.x, at.z, "down")
+	c.ride(c.view(at + Vector3(0, 1.1, 0), 9.0), c.view(at + Vector3(0, 1.3, 0), 9.0), 2.6, 21.0, 24.0)
+	c.curtain(0.0, 0.5)
+	await c.hold(0.7)
+	var mask := _mask(c, at + Vector3(0, 2.9, 0.12))
+	mask.f.create_tween().tween_property(mask.f, "position:y", at.y + 1.62, 1.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await c.hold(1.2)
+	man.f.create_tween().tween_method(func(t: float) -> void: man.f.tint(Color.WHITE.lerp(Color(0.02, 0.01, 0.03), t)), 0.0, 1.0, 0.4)
+	await c.hold(0.5)
+	man.f.visible = false
+	mask.f.visible = false
+	c.flash(tint, 0.7)
+	AudioManager.play_sfx("roar")
+	AudioManager.play_sfx(sound)
+	c.shake(0.16)
+	c.actor(boss, at.x, at.z).play("roar", 9.0, true)
+	c.ride(c.view(at + Vector3(0, 1.75, 0), 9.6), c.view(at + Vector3(0, 1.6, 0), 9.0), 3.0, 30.0)
+	await c.hold(2.5)
 
 ## ---------- Rückblenden: wer die Plagen einmal waren ----------
 
@@ -280,14 +531,7 @@ static func memory(c: Cinema, id: String) -> void:
 static func _beacon(c: Cinema) -> void:
 	await c.card("What the Baron had forgotten", c.stage.bind("town", true))
 	AudioManager.play_sfx("wind")
-	var hearth := Node3D.new()
-	c.land.add_child(hearth)
-	hearth.position = c.ground(6.4, 6.7)
-	var bowl := Kit3D.Builder.new()
-	var iron := Kit3D.plain(Color(0.10, 0.09, 0.10), 0.0, 0.6, 0.4)
-	bowl.lathe(iron, hearth.position, [Vector2(0.34, 0), Vector2(0.12, 0.14), Vector2(0.10, 0.70), Vector2(0.52, 1.05), Vector2(0.46, 1.05), Vector2(0, 0.90)], 14)
-	bowl.commit(c.land)
-	Kit3D.fire(hearth, Vector3(0, 1.10, 0), Color(1.0, 0.56, 0.22), 1.5, 9.0, 4.2)
+	var hearth := _hearth(c, 6.4, 6.7)
 	var konrad := c.actor("npc_smith", 7.5, 6.9, "left")
 	var mira := c.actor("npc_mira", 4.9, 8.6)
 	var light := _carry(mira)
@@ -296,7 +540,7 @@ static func _beacon(c: Cinema) -> void:
 	c.walk(mira, 9.6, 8.9, 5.0)
 	await c.tell("The longest night of that winter. A beacon burned at the forge.", 3.4)
 	mira.look("up")
-	await c.say("Mira", "Leave the light on, Mister Konrad! I'm coming right back!")
+	await c.say("A child", "Leave the light on, Mister Konrad! I'm coming right back!")
 	c.hush()
 	c.walk(mira, 14.6, 9.4, 4.6)
 	await c.tell("The wind was loud. He did not hear her.", 2.6)
@@ -355,10 +599,10 @@ static func _half_measure(c: Cinema) -> void:
 	await c.curtain(0.0, 0.8)
 	c.walk(mira, 14.3, 6.4, 1.6)
 	await c.hold(1.5)
-	await c.say("Mira", "Lamp oil, please. For a long way. My sister has a fever, and the healer lives past the forest.")
+	await c.say("A child", "Lamp oil, please. For a long way. My sister has a fever, and the healer lives past the forest.")
 	await c.say("Aldric", "That coin buys half a measure, child. A price is a price.", true)
 	mira.look("down")
-	await c.say("Mira", "... Then I'll walk fast.")
+	await c.say("A child", "... Then I'll walk fast.")
 	c.hush()
 	AudioManager.play_sfx("coin")
 	_carry(mira)
@@ -398,7 +642,7 @@ static func _open_gate(c: Cinema) -> void:
 	c.walk(mira, 12.0, 7.6, 1.4)
 	await c.hold(1.2)
 	await c.say("Wendel", "Nobody goes out tonight. Elder's orders.", true)
-	await c.say("Mira", "Just to the healer and back. Before soup! Please, Wendel!")
+	await c.say("A child", "Just to the healer and back. Before soup! Please, Wendel!")
 	await c.say("Wendel", "... Quick, then. I'll leave the gate open for you.", true)
 	c.hush()
 	wendel.look("side")
@@ -462,14 +706,12 @@ static func fading(c: Cinema) -> void:
 	var helen := c.actor("serena", 5.6, 9.6)
 	var yuki := c.actor("wolf", 5.0, 10.2)
 	c.caption("")
-	yuki.play("run", 20.0)
+	yuki.play("lope", 22.0)
 	helen.play("run", 16.0)
-	helen.f.scale = Vector3.ONE / 1.3
-	yuki.f.scale = Vector3.ONE / 1.3
 	helen.f.create_tween().tween_property(helen.f, "position:x", 9.2, 0.75)
 	AudioManager.play_sfx("growl_wolf")
 	var leap := yuki.f.create_tween()
-	leap.tween_method(func(t: float) -> void: yuki.f.position = c.ground(lerpf(5.0, 11.9, t), 10.05) + Vector3(0, maxf(sin((t - 0.45) / 0.55 * PI), 0.0) * 1.1 if t > 0.45 else 0.0, 0), 0.0, 1.0, 0.85)
+	leap.tween_method(func(t: float) -> void: yuki.f.position = c.ground(lerpf(5.0, 12.75, t), 10.05) + Vector3(0, maxf(sin((t - 0.45) / 0.55 * PI), 0.0) * 1.1 if t > 0.45 else 0.0, 0), 0.0, 1.0, 0.85)
 	await c.hold(0.72)
 	AudioManager.play_sfx("bite")
 	AudioManager.play_sfx("block")
@@ -479,10 +721,8 @@ static func fading(c: Cinema) -> void:
 	Kit3D.motes(c.land, Vector3(11.7, 1.4, 10.1), Vector3(0.4, 0.4, 0.2), Color(1.0, 0.95, 0.92, 1.0), 26, 0.16, Vector3(0.4, -0.5, 0.2))
 	c.saturate(0.16, 0.8)
 	await c.hold(0.35)
-	yuki.f.scale = Vector3.ONE
 	yuki.play("stand", 2.0)
 	yuki.look("left")
-	helen.f.scale = Vector3.ONE
 	helen.play("stand", 2.0)
 	c.actor("milo", 7.8, 9.2)
 	c.actor("rax", 7.4, 10.3)
@@ -552,7 +792,7 @@ static func naming(c: Cinema) -> void:
 	Kit3D.lamp(mira.f, Vector3(0, 0.8, 0.6), GOLD, 4.0, 1.8)
 	AudioManager.play_sfx("way")
 	await c.hold(1.8)
-	await c.say("Mira", "Did the fever go away?", true)
+	await c.say("A child", "Did the fever go away?", true)
 	await c.say("Helen", "... It did. I woke up and asked for someone. And no one knew who I meant.")
 	await c.say("Helen", "You went out there for me.")
 	c.hush()
@@ -566,7 +806,7 @@ static func naming(c: Cinema) -> void:
 		c.caption("")
 		AudioManager.play_sfx("astray")
 		mira.f.fade_to(0.4, 0.4)
-		await c.say("Mira", "Almost! Mister Konrad knew how it starts. And it's in Aldric's book how it ends.", true)
+		await c.say("A child", "Almost! Mister Konrad knew how it starts. And it's in Aldric's book how it ends.", true)
 		c.hush()
 		mira.f.fade_to(0.85, 0.4)
 		c.caption("Say her name.")
@@ -631,7 +871,7 @@ const TALK := {
 		["If you find whoever takes the names, tell them I need mine back.",
 			"Then I'll show you the best skipping spot. Promise!"]],
 	"npc_shop": [
-		["Welcome to Greta's! Hunters pay the same as everyone. No fine print.",
+		["You came! I wrote that letter three times. Hunters still pay the same as everyone, though. No fine print.",
 			"The things out there wear masks. Ever wonder what's under them? I try not to. I may have sold them bread."],
 		["You brought one back! As a person! I'll put the kettle on for the others, then.",
 			"What do you need?"],

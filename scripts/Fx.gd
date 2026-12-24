@@ -329,7 +329,9 @@ void vertex() {
 	// Ecke 0..1 der Zeichenfläche in Texturrichtung (Reihenfolge der Engine).
 	vec2 corner = vec2(VERTEX_ID == 2 || VERTEX_ID == 3 ? 1.0 : -1.0,
 		VERTEX_ID == 1 || VERTEX_ID == 2 ? 1.0 : -1.0);
-	VERTEX += sign(VERTEX) * PAD;
+	// Oben und unten nach der Ecke, nicht nach dem Vorzeichen: niedrige Figuren liegen
+	// ganz unter der Bildmitte und würden sonst gestaucht.
+	VERTEX += vec2(sign(VERTEX.x), corner.y) * PAD;
 	UV += corner * PAD * TEXTURE_PIXEL_SIZE;
 	v_col = COLOR;
 }

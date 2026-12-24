@@ -37,9 +37,9 @@ const ITEMS := {
 ##   gap      Runden Luft zwischen einem Großangriff und dem nächsten Aufladen
 const BOSS_TUNING := {
 	"boss":  {"hp": 1.4, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2, "place": [[1.0, 1.0], [1.0, 0.80], [1.15, 0.78]]},
-	"boss2": {"hp": 1.8, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.8, "ult": [2.8, 3.35], "gap": 2, "place": [[1.12, 1.19], [1.0, 1.0], [1.15, 0.96]]},
-	"boss3": {"hp": 2.85, "atk": 1.5, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.7, "ult": [2.7, 3.2], "gap": 2, "place": [[0.95, 0.90], [1.0, 0.92], [1.0, 1.0]]},
-	"boss4": {"hp": 3.0, "atk": 1.64, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2},
+	"boss2": {"hp": 1.8, "atk": 1.2, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.8, "ult": [2.8, 3.35], "gap": 2, "place": [[1.09, 1.12], [1.0, 1.0], [1.10, 0.92]]},
+	"boss3": {"hp": 2.85, "atk": 1.5, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.7, "ult": [2.7, 3.2], "gap": 2, "place": [[0.95, 0.90], [1.0, 0.92], [0.97, 0.91]]},
+	"boss4": {"hp": 3.0, "atk": 1.58, "actions": 2, "rage_at": 0.5, "rage_atk": 1.15, "aoe": 2.6, "ult": [2.6, 3.1], "gap": 2},
 }
 ## Normale Gegner: leicht angehoben, damit auch der Weg zum Boss zehrt.
 const MOB_TUNING := {"hp": 1.15, "atk": 1.15}

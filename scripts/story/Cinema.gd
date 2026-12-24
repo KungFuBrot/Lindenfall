@@ -15,6 +15,7 @@ signal _answered(index: int)
 const GRADE := [Color(0.40, 0.55, 1.0, 0.07), Color(0.02, 0.02, 0.10, 0.20)]
 const PAST := [Color(0.62, 0.72, 0.95, 0.16), Color(0.05, 0.06, 0.12, 0.22)]
 const BAR := 46.0      # Höhe der Kinobalken
+const BATTLERS := ["serena", "milo", "rax", "wolf"]
 
 ## Schauspieler: eine Figur samt ihrer laufenden Bildfolge.
 class Actor:
@@ -33,6 +34,10 @@ class Actor:
 		once = one_shot
 		from = start
 		time = 0.0
+		# Kampfblätter sind größer gezeichnet als die für die Karte.
+		if id in BATTLERS:
+			f.scale = Vector3.ONE if sheet in Figures.TURNING else Vector3.ONE / 1.3
+			show(0.0)   # Bild und Größe wechseln zugleich
 
 	## Blickrichtung: "side" (nach rechts), "left", "down", "up".
 	func look(to: String) -> void:
@@ -44,7 +49,7 @@ class Actor:
 		var k := from + time * pace
 		if once:
 			k = minf(k, Figures.frames(id, anim) - 1.0)
-		var row: int = Figures.ROWS.get(dir, 0) if anim in ["stand", "walk"] else 0
+		var row: int = Figures.ROWS.get(dir, 0) if anim in Figures.TURNING else 0
 		f.show_frame(Figures.picture(id, anim, k, row))
 
 var story: Callable                 # Ablauf: func(c: Cinema) -> void
@@ -163,6 +168,7 @@ func stage(map_id: String, winter := false, tilt := 15.0) -> void:
 	pitch = tilt
 	land = Land3D.create(map_id, winter)
 	land.staged = true
+	land.open_front = map_id == "town"
 	add_child(land)
 	land.unveil()
 	cam = land.cam
@@ -178,6 +184,10 @@ func stage(map_id: String, winter := false, tilt := 15.0) -> void:
 ## Punkt auf dem Boden der Kulisse.
 func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, land.height(x, z), z)
+
+## Standpunkt der Kamera, von dem aus "at" in der Bildmitte liegt.
+func view(at: Vector3, dist := 9.0) -> Vector3:
+	return at + cam.basis.z * dist
 
 ## Kamera von einem Standpunkt zum nächsten; gleich bleibende Blickrichtung.
 func ride(from: Vector3, to: Vector3, secs: float, fov := 30.0, fov_to := -1.0) -> void:
@@ -230,11 +240,16 @@ func walk(a: Actor, x: float, z: float, secs: float, look := "") -> void:
 	if look == "":
 		look = "side" if x >= start.x else "left"
 	a.look(look)
-	a.play("walk", 10.0)
+	# Bildtempo nach Lauftempo, damit die Füße nicht rutschen; Wölfe galoppieren früher.
+	var speed := Vector2(x - start.x, z - start.z).length() / secs
+	if a.id == "wolf":
+		a.play("lope" if speed > 1.9 else "walk", speed * (4.3 if speed > 1.9 else 16.0))
+	else:
+		a.play("walk", clampf(speed * 11.0, 6.0, 15.0))
 	var tw := a.f.create_tween()
 	tw.tween_method(func(t: float) -> void: a.f.position = ground(lerpf(start.x, x, t), lerpf(start.z, z, t)), 0.0, 1.0, secs)
 	tw.tween_callback(func() -> void:
-		if a.anim == "walk":
+		if a.anim in ["walk", "lope"]:
 			a.play("stand", 2.0))
 
 ## ---------- Schrift ----------
@@ -278,7 +293,7 @@ func say(who: String, text: String, right := false) -> void:
 	_hurry = false
 	while _dialog.typing():
 		await beat
-	await hold(1.3 + text.length() * 0.042)
+	await hold(1.1 + text.length() * 0.035)
 
 func hush() -> void:
 	_dialog.close()

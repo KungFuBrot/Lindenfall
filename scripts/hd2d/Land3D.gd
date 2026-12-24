@@ -39,6 +39,7 @@ var _hh := 0
 var _splat: Texture2D
 var rng := RandomNumberGenerator.new()
 var staged := false            # Kulisse für Titel und Zwischenszenen (NightScene, Cinema)
+var open_front := false        # ohne vorderen Waldrand: dort steht in Zwischenszenen die Kamera
 var winter := false            # verschneit und fahl (Rückblenden)
 
 static func create(id: String, snow := false) -> Land3D:
@@ -412,6 +413,8 @@ func _plant_trees() -> void:
 			# Auf den Hängen der Weltkarte stehen Nadelbäume.
 			var slope := map_id == "world" and c == "m" and n > 0.56 and (y < 1 or x < 1 or x >= w - 1 or y < 3)
 			if not tree and not slope:
+				continue
+			if open_front and y >= h - 1:
 				continue
 			if tree and not inside and n > 0.72:
 				continue

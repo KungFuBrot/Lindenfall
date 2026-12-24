@@ -6,6 +6,7 @@ extends Node2D
 ## die Figuren sind Figure3D; dieser Knoten trägt nur Regeln und Oberfläche.
 
 const STEP_TIME := 0.18      # Sekunden je Kachel in vollem Lauf
+const WOLF_PACE := 1.65     # Yukis Galopp im Verhältnis dazu: so rutschen die Pfoten nicht
 const WALK_PACE := 13.3      # Bildnummern je Sekunde beim Gehen und im Stand
 const STAND_PACE := 2.0
 
@@ -370,7 +371,7 @@ func _wolf_owner_tile() -> Vector2i:
 func _show_wolf(d: Vector2i) -> void:
 	var view := _dir_name(d)
 	var goes: bool = moving and (not split or ids[0] == "serena")
-	wolf.show_frame(Figures.field("wolf", goes, walk_phase * 1.15 if goes else clock * STAND_PACE, view))
+	wolf.show_frame(Figures.field("wolf", goes, walk_phase * WOLF_PACE if goes else clock * STAND_PACE, view))
 	wolf.flip_h = view == "side" and d.x < 0
 
 func _show_still(f: Figure3D, id: String, d: Vector2i) -> void:

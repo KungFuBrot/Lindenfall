@@ -176,6 +176,11 @@ Helens vergessene Schwester. Alles Weitere im Kopf von `Tale.gd`; die Spielenden
 es erst nach und nach erfahren. Kurz halten: ein
 Kapitel rund fünf Minuten (Wunsch des Nutzers, 2026-12-23).
 
+- Das Intro (`Tale.intro`, rund 3,5 Minuten) hat drei Akte: `_winter`, `_autumn`, `_hunters_come`;
+  jeder lässt sich mit `SCENE` einzeln filmen. Es soll sich Zeit nehmen (Wunsch 2026-12-24) und muss
+  zu den Rückblenden passen (gleiche Orte, gleiche Sätze). Der Name des Kindes fällt erst in `naming`.
+- Kamera über `c.view(punkt, abstand)` ausrichten; bei Gesprächen auf y 0,4 bis 0,7 zielen, sonst
+  verdeckt das Band die Figuren.
 - Neue Szene: Funktion `static func name(c: Cinema)` in `Tale`, Aufruf über
   `Main.play_scene`. In ihr nur auf Methoden von `c` warten, dann lässt sie sich
   jederzeit überspringen. `c.card` verdeckt den Aufbau der nächsten Kulisse.
@@ -230,6 +235,9 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   Haare, Federn, Mantelbahnen: `Body.curl` (`locks` für Frisuren).
 - Yuki (`wolf.mjs`) ist im Kampf ein eigenes Dictionary `wolf` ohne Zug: teilt Helens
   Lebenspunkte, folgt ihren Posen (`_wolf_pose`), `busy` hält ihn während eigener Aktionen frei.
+  Er hat ein echtes Wolfsskelett (Schulterblatt, Ellbogen, Knie, Sprunggelenk) und wilde Züge
+  (Wunsch 2026-12-24). `walk` ist der Viertakt-Schritt für Szenen, `lope` der Galopp auf der
+  Karte. Bildtempo immer aus dem Lauftempo rechnen, sonst rutschen die Pfoten.
 - Janosch: menschlich, vielleicht ein Engel. Nur Andeutungen (Mantelbahnen, Ring hinter
   dem Kopf, einzelne Federn), es wird nie aufgelöst.
 - Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
@@ -274,9 +282,11 @@ $env:AUTOBATTLE = "all"; godot --headless --path .
 # Ganze Geschichte durchspielen (löst alle Rätsel, druckt Zeit und Stufe je
 # Kapitel): quick = Kämpfe sofort gewonnen, smart = echte Kämpfe. PLAYORDER ändert
 # die Reihenfolge oder spielt mit einem Namen nur ein Kapitel, PLAYSKIP=1
-# überspringt die Szenen.
+# überspringt die Szenen. fixed_run.gd spielt immer denselben Zufall: zum Messen der
+# Schwierigkeit weglassen und mehrere Läufe je Reihenfolge zählen. Ein einzelnes Kapitel
+# taugt dafür nicht, dort ist die Gruppe zu schwach.
 $env:AUTOPLAY = "quick"; godot --headless --fixed-fps 60 --path . --script tools/fixed_run.gd
-# Zwischenszene als Einzelbilder (intro, memory mit SCENEID=boss..boss3, fading,
+# Zwischenszene als Einzelbilder (intro, _winter, _autumn, _hunters_come, memory mit SCENEID=boss..boss3, fading,
 # confession, naming):
 $env:SCENE = "intro"; $env:SCENEDIR = "$PWD\shots\szene"; godot --rendering-method gl_compatibility --fixed-fps 15 --path . --script tools/fixed_run.gd
 
