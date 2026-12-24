@@ -1,11 +1,10 @@
 // Gegner und Bosse als Yokai. Jede Zeichenfunktion bekommt den Antrieb d:
 //   br  Atem -1..1 | wind Ausholen | str Schlag | cast Sammeln | rel Entladen
 //   rec Rückstoß | fall Zusammenbruch | roar Aufbäumen (alle 0..1) | t Zeit 0..1
-import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, clamp, enlarge, big, tab } from './engine.mjs';
-import { REST, mixPose, skeleton, boot, cape, spikes, face } from './rig.mjs';
-import { M as H, arm, leg, ofuda } from './people.mjs';
+import { Body, V, mat, lerp, smooth, enlarge, big, tab } from './engine.mjs';
+import { REST, mixPose } from './rig.mjs';
+import { M as H } from './people.mjs';
 import { baron, prinz, spalter, stille } from './bosses.mjs';
-import { maskPaint } from './parts.mjs';
 import { schleim, qualm, gnom, gier, paragraf, hund, hetzer, wut, schlaeger, prediger, hohl, schemen, namenlos } from './foes.mjs';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max;
@@ -47,11 +46,6 @@ function hum(d, base, o) {
   p.t = d.t; p.wind = (p.wind ?? 0) + d.br * 1.5 + d.go * 9; return p;
 }
 // ---------- Bauteile ----------
-function rags(b, m, c, r, len, n, t, o = {}) {
-  for (let i = 0; i < n; i++) { const a = i / n * TAU + (o.ph ?? 0), L = len * (0.72 + 0.28 * sin(i * 2.4 + 1)), pts = [];
-    for (let j = 0; j <= 4; j++) { const f = j / 4, w = sin(t * TAU - f * 3 + i * 1.3) * 2.4 * f, rr = r * (1 + (o.flare ?? 0.2) * f) * (1 - (o.taper ?? 0) * f * f); pts.push(V.add(c, [sin(a) * rr + w, -L * f, cos(a) * rr - (o.back ?? 0) * f * f + w * 0.5])); }
-    b.chain(m, pts, o.r0 ?? 4, o.r1 ?? 1, { k: o.k ?? 3, bands: o.bands }); }
-}
 const horn = (b, m, pts, r, o) => b.chain(m, pts, r, 0.6, { k: 1.5, ...o });
 function claw(b, m, h, dir, size, spread = 0.6) {
   const d = V.norm(dir), s = V.norm(V.cross(d, [0, 0.4, 1])), u = V.cross(d, s); b.ball(m, h, size, { k: 1.5 });
@@ -61,17 +55,6 @@ function skull(b, m, c, r, f, eye, jaw = 0) {
   const at = (x, y, z) => V.add(c, f([x * r, y * r, z * r])), ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])];
   b.g().ell(m, at(0, 0.15, -0.05), [r * 0.88, r * 0.85, r * 0.95], { ax }).ell(m, at(0, -0.42, 0.42), [r * 0.56, r * 0.42, r * 0.5], { ax, k: r * 0.3 }); for (const s of [-1, 1]) b.ell(M.hole, at(s * 0.36, 0.04, 0.86), [r * 0.27, r * 0.27, r * 0.4], { ax, neg: 1, paint: 1 }); b.ell(M.hole, at(0, -0.26, 0.98), [r * 0.10, r * 0.15, r * 0.3], { ax, neg: 1, paint: 1 });
   b.g().ell(m, at(0, -0.82 - jaw * 0.45, 0.38), [r * 0.46, r * 0.2, r * 0.44], { ax }); b.g(); for (let i = -2; i <= 2; i++) b.ell(m, at(i * 0.16, -0.68, 0.82 - abs(i) * 0.05), [r * 0.06, r * 0.14, r * 0.08], { ax }); if (eye) { b.g(); for (const s of [-1, 1]) b.ball(eye, at(s * 0.36, 0.04, 0.74), r * 0.17); }
-}
-function mask(b, m, c, f, r, kind, a = 0, o = {}) {
-  const mm = { ...m }, ax = [f([1, 0, 0]), f([0, 1, 0]), f([0, 0, 1])].map(V.norm), at = (x, y, z) => V.add(c, f([x * r, y * r, z * r])); const jaw = kind === 'onna' || kind === 'kitsune' ? 0 : a * 0.18;
-  b.g().ell(mm, at(0, 0.02, 0), [r * 0.80, r * 1.0, r * 0.62], { ax }).ell(mm, at(0, -0.46 - jaw, 0.10), [r * 0.52, r * 0.50, r * 0.50], { ax, k: r * 0.35 }); if (kind !== 'onna') { b.cap(mm, at(0, 0.14, 0.52), at(0, -0.12, 0.76), r * 0.09, r * 0.15, { k: r * 0.12 }); for (const s of [-1, 1]) if (kind !== 'kitsune') b.ell(mm, at(s * 0.32, 0.36, 0.42), [r * 0.26, r * 0.10, r * 0.2], { ax, k: r * 0.12 }); }
-  if (kind === 'kitsune') { b.cap(mm, at(0, -0.10, 0.5), at(0, -0.34, 0.98), r * 0.26, r * 0.12, { k: r * 0.2 }); for (const s of [-1, 1]) b.cap(mm, at(s * 0.52, 0.62, 0), at(s * 0.72, 1.42, -0.05), r * 0.26, r * 0.04, { k: r * 0.1 }); }
-  if (kind === 'hannya' || kind === 'oni') for (const s of [-1, 1]) horn(b.g(), o.horn ?? M.gilt, [at(s * 0.42, 0.72, 0.15), at(s * 0.72, 1.16, 0.10), at(s * 0.78, 1.72, 0.30)], r * 0.17);
-  b.paint(mm, c, ax, r, maskPaint(kind, a, o));
-}
-/** Langes, nasses Haar im Bogen um den Kopf. o: from/to Winkel, len, wave, back, front (Strähnen vors Gesicht) */
-function mane(b, m, c, f, r, t, o) {
-  for (let i = 0; i < o.n; i++) { const a = lerp(o.from ?? -2.2, o.to ?? 2.2, o.n > 1 ? i / (o.n - 1) : 0.5), pts = [], L = o.len * (0.86 + 0.14 * sin(i * 3.1)); for (let j = 0; j <= 6; j++) { const q = j / 6, w = sin(t * TAU - q * 3.4 + i * 1.1) * (o.wave ?? 2.4) * q; const k = j ? 1 : 0.30; pts.push(V.add(V.add(c, f([sin(a) * r * k, r * (j ? 0.72 - q * 0.6 * (1 - (o.up ?? 0)) : 0.98), -cos(a) * r * 0.86 * k])), [sin(a) * (o.flare ?? 6) * q + w, -L * q * (1 - (o.up ?? 0) * 1.6), -(o.back ?? 4) * q * q - w * 0.6])); } b.g().chain(m, pts, o.r0 ?? 3.6, o.r1 ?? 0.7, { k: 1.2 }); }
 }
 /** Irrlicht mit flackerndem Schweif */
 function hitodama(b, c, s, t, m = M.blueF, m2 = M.blueD) { const w = sin(t * TAU) * s * 0.5; b.g().cap(m2, c, V.add(c, [-w, s * 3.6, -s * 1.4]), s * 1.35, 0.3).cap(m2, V.add(c, [s * 0.5, s, 0]), V.add(c, [s + w, s * 2.6, -s]), s * 0.7, 0.3, { k: 1 }); b.g().ball(m, c, s); }
@@ -100,4 +83,4 @@ export function frame(id, anim, i) {
   for (const k of ['hilt', 'blade', 'hilt2', 'blade2']) delete b.marks[k]; return [b, enlarge(cfg)];
 }
 export function portrait(b, id) { const d = drive('idle', 1, 8); CAST[id][0](b, d); return [b.head ?? b.marks.face, CAST[id][4]]; }
-export { M, horn, claw, skull, hum, mane, shimenawa, wings, hitodama };
+export { M, horn, claw, skull, hum, shimenawa, wings, hitodama };

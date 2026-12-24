@@ -1,6 +1,6 @@
 // Requisiten der Kampfeffekte, im selben Stil wie die Figuren gezeichnet.
 // Geschosse fliegen nach rechts; das Spiel dreht sie in ihre Flugrichtung.
-import { Body, V, mat, rotX, rotY, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
+import { Body, V, rotX, rotY, rotZ, lerp, smooth, enlarge, big, tab } from './engine.mjs';
 import { M as H, ofuda as paper } from './people.mjs';
 import { M, skull } from './monsters.mjs';
 import { P as B, bladeTail } from './parts.mjs';

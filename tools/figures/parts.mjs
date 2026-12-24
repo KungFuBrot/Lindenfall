@@ -1,6 +1,6 @@
 // Baukasten für alles, was hager und gestaffelt gebaut ist statt aus Kugeln: Platten,
 // Säulen, Klauen, Totenmasken, Gewänder, Haar. Wird von bosses, foes und finni benutzt.
-import { V, mat, rotX, rotY, rotZ, lerp, clamp } from './engine.mjs';
+import { V, mat, rotX, rotY, rotZ, lerp } from './engine.mjs';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max;
 export const P = {

@@ -3,7 +3,7 @@
 // zurück). Das Spiel fährt sie über BattleFx._clip einzeln an, damit Bild und
 // Bewegung zusammenpassen.
 import { finni } from './finni.mjs';
-import { Body, V, mat, rotX, rotY, lerp, smooth, clamp, enlarge, big } from './engine.mjs';
+import { Body, V, mat, rotY, smooth, clamp, enlarge, big } from './engine.mjs';
 import { REST, keyed, mixPose, skeleton, boot, cape, spikes, ribbon } from './rig.mjs';
 import { head, locks } from './head.mjs';
 
