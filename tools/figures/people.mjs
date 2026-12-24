@@ -22,7 +22,7 @@ export const M = {
   wine: mat('#2a0414 #600c22 #a01c30 #d63c44 #f88068', { cloth: 0.42 }),
   cream: mat('#5c5470 #9890a8 #ccc4d0 #f0eaec #ffffff', { cloth: 0.42 }),
   black: mat('#05050c #0e0e1c #1b1b2e #2e2f48 #4a4c6c', { cloth: 0.42 }),
-  silver: mat('#524c62 #8c8698 #c2bcc0 #e4ded6 #ffffff', { hair: 1, strand: 0.11, gloss: 0.18, lift: 0.05 }), halo: mat('#e8a83c #ffdc84 #fff8dc', { glow: 1 }),
+  silver: mat('#4a4662 #827e9a #b8b4c6 #e0dce4 #ffffff', { hair: 1, strand: 0.11, gloss: 0.18, lift: 0.05 }), halo: mat('#e8a83c #ffdc84 #fff8dc', { glow: 1 }),
   porcelain: mat('#664254 #a67a88 #dcb2b2 #f6dcd4 #fff2ea', { skin: 1, rim: 0.25 }),
   paper: mat('#8a7660 #c0ac8c #e8dab8 #fbf4dc #ffffff', { lift: 0.2, rim: 0.2 }),
   cyan: mat('#2fb8f0 #8cecff #eaffff', { glow: 1 }), arcane: mat('#9a50ff #cf9cff #f8eeff', { glow: 1 }),

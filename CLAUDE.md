@@ -260,7 +260,9 @@ zeichnet. Nie die PNGs bearbeiten, sondern den Entwurf ändern und neu backen:
   (Wunsch 2026-12-24). `walk` ist der Viertakt-Schritt für Szenen, `lope` der Galopp auf der
   Karte. Bildtempo immer aus dem Lauftempo rechnen, sonst rutschen die Pfoten.
 - Janosch: menschlich, vielleicht ein Engel. Nur Andeutungen (Mantelbahnen, Ring hinter
-  dem Kopf, einzelne Federn), es wird nie aufgelöst.
+  dem Kopf, einzelne Federn, feiner Lichtring in der Iris), es wird nie aufgelöst. Er
+  sieht klar männlich aus (Wunsch des Nutzers, 2026-12-24): kräftiger Kiefer, gerade dicke Brauen,
+  schmale Augen ohne Wimpern (`lash` unter 0,35), wilder kurzer Schnitt, ein Mundwinkel höher (`smirk`).
 - Stil: erwachsen, nicht niedlich (Wunsch 2026-12-22). Rund fünf Köpfe hoch,
   gedeckte Farben (`tone` in `engine.mjs`). Köpfe werden größer
   gezeichnet und mit `Body.resize` verkleinert (`k` in den Maßen); `ref` ist die

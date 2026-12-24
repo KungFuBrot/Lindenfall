@@ -12,11 +12,11 @@ const FACE = {
   // Augen: Abstand, Höhe, Breite, Öffnung, Neigung (+ = außen hoch), Lidfalte, Schatten darunter, Wimpern;
   // big: wie stark sie für den Anime-Stil wachsen (Kinder und Frauen 1, alte Männer um 0,4)
   big: 1, ex: 0.345, ey: -0.09, ew: 0.170, eh: 0.082, tilt: 0.10, lid: 1, bags: 0, lash: 1,
-  iris: ['#123a66', '#2c6ca8', '#6cb0d8'], ink: '#1a0e18', white: '#eceaf0',
+  iris: ['#123a66', '#2c6ca8', '#6cb0d8'], halo: null, ink: '#1a0e18', white: '#eceaf0',
   // Brauen: Farbe, Dicke, Höhe, Neigung (+ = Zorn), Länge
   brow: '#5c3c20', browW: 0.040, browY: 0, browT: 0.10, browL: 1,
-  // Mund: Höhe, Breite, Fülle, Mundwinkel (+ = Lächeln), Farbe
-  my: -0.575, mw: 0.155, full: 1, smile: 0, lip: '#9a4648', lipL: '#c4736c',
+  // Mund: Höhe, Breite, Fülle, Mundwinkel (+ = Lächeln), smirk: ein Winkel höher, Farbe
+  my: -0.575, mw: 0.155, full: 1, smile: 0, smirk: 0, lip: '#9a4648', lipL: '#c4736c',
   // Haut: Farbe der weichen Schatten und der durchbluteten Stellen
   shadow: '#7a3a34', warm: '#d8705c', blush: null, age: 0, stubble: null, scar: null, freckles: 0,
   mouth: 0, eye: 1,
@@ -60,7 +60,7 @@ const archOf = u => Math.max(1 - Math.abs(u + 0.08) ** 2.5 / 1.18, 0), sagOf = u
 
 /** Malerei auf dem Gesicht: legt durchscheinende Schichten übereinander, liefert [r, g, b, Deckkraft]. */
 function paint(F) {
-  const [i0, i1, i2] = F.iris.map(hex), ink = hex(F.ink), white = hex(F.white), brow = hex(F.brow), lip = hex(F.lip), lipL = hex(F.lipL), dim = hex(F.shadow), blush = hex(F.blush ?? F.warm), stub = F.stubble && hex(F.stubble);
+  const [i0, i1, i2] = F.iris.map(hex), ink = hex(F.ink), white = hex(F.white), brow = hex(F.brow), lip = hex(F.lip), lipL = hex(F.lipL), dim = hex(F.shadow), blush = hex(F.blush ?? F.warm), stub = F.stubble && hex(F.stubble), halo = F.halo && hex(F.halo);
   const S = 0.014, edge = (d, soft = S) => clamp(0.5 - d / (soft * 2)), line = V.mix(dim, ink, 0.45);   // edge: weiche Kante, 1 innen, 0 außen
   let C = [0, 0, 0], A = 0; const lay = (c, a) => { a = clamp(a); if (a < 0.004) return; const n = a + A * (1 - a), k = A * (1 - a); C = [(c[0] * a + C[0] * k) / n, (c[1] * a + C[1] * k) / n, (c[2] * a + C[2] * k) / n]; A = n; };
   /** Weicher Fleck: 1 in der Mitte, 0 am Rand */
@@ -87,13 +87,15 @@ function paint(F) {
         if (r < 1.08) {
           let c = V.mix(i1, i2, smooth(clamp(0.30 - t * 0.95))); c = V.mix(c, V.mul(i0, 0.62), smooth((t - 0.02) / 0.30) * 0.88);      // oben dunkel, unten hell
           c = V.mix(c, V.mix(i2, [1, 1, 1], 0.35), 0.80 * edge(Math.hypot(px / rx, (py / ry + 0.40) * 1.35) - 0.46, 0.10) * (t < 0 ? 1 : 0));   // heller Bogen am unteren Rand
-          lay(c, inn * edge(r - 1, 0.045)); lay(V.mul(i0, 0.40), inn * edge(Math.abs(r - 0.95) - 0.055, 0.04)); lay(V.mix(ink, i0, 0.25), inn * edge(Math.hypot(px / rx, (py / ry) * 0.86) - 0.40, 0.05)); }
+          lay(c, inn * edge(r - 1, 0.045)); lay(V.mul(i0, 0.40), inn * edge(Math.abs(r - 0.95) - 0.055, 0.04)); lay(V.mix(ink, i0, 0.25), inn * edge(Math.hypot(px / rx, (py / ry) * 0.86) - 0.40, 0.05));
+          if (halo) lay(halo, inn * 0.85 * edge(Math.abs(r - 0.66) - 0.030, 0.04)); }   // feiner Lichtring in der Iris
         const gx = (x - s * F.ex + rx * 0.36) / rx, gy = (py - ry * 0.40) / ry; lay([1, 1, 1], inn * edge(Math.hypot(gx, gy * 0.88) - 0.29, 0.05)); lay([1, 1, 1], inn * 0.92 * edge(Math.hypot(gx - 0.74, gy + 0.86) - 0.14, 0.05));
       }
       // Lidstrich: kräftig, innen spitz, außen in einen klaren Schwung gezogen
-      if (u > -1.10 && u < 1.50) {
+      const far = F.lash < 0.35 ? 1.14 : 1.50;   // ohne Wimpern endet der Strich am Augenwinkel
+      if (u > -1.10 && u < far) {
         const thick = (0.012 + 0.034 * smooth((u + 1.05) / 1.5)) * (0.45 + 0.55 * F.lash), wing = u > 0.66 ? (u - 0.66) ** 1.3 * 0.17 * F.lash : 0, d = yy - top - wing;
-        lay(ink, Math.min(edge(-d - thick * 0.30, 0.007), edge(d - thick * (u > 0.92 ? clamp((1.50 - u) / 0.58) : 1), 0.007)) * clamp((u + 1.10) * 7));
+        lay(ink, Math.min(edge(-d - thick * 0.30, 0.007), edge(d - thick * (u > 0.92 ? clamp((far - u) / (far - 0.92)) : 1), 0.007)) * clamp((u + 1.10) * 7));
         if (F.lash > 0.8) for (const [k, L, bend] of [[0.60, 0.050, 0.75], [0.92, 0.062, 1.2]]) { const h = yy - F.eh * (0.06 + 0.94 * open) * archOf(k) - thick * 0.7, q = h / (L * F.lash); if (q > -0.2 && q < 1) lay(ink, edge(Math.abs(dx - k * F.ew - h * bend) - 0.013 * (1 - Math.max(q, 0)), 0.007)); }
       }
       if (u > -0.35 && u < 1.02) { const db = yy - bot; lay(line, edge(Math.abs(db + 0.004) - 0.0055, 0.008) * smooth((u + 0.35) / 0.8) * clamp((1.02 - u) * 8)); }
@@ -103,7 +105,7 @@ function paint(F) {
     { const bu = (X - 0.12) / (0.44 * F.browL); if (bu > -0.06 && bu < 1.05) {
       const mid = F.ey + F.eh + 0.150 + F.browY - F.browT * (0.40 - bu) * 0.62 + 0.050 * Math.sin(clamp(bu) * Math.PI), wd = F.browW * 0.86 * (bu < 0.10 ? 0.60 + bu * 4 : 1 - 0.90 * Math.max(bu - 0.16, 0) / 0.84); lay(brow, edge(Math.abs(y - mid) - wd, 0.009) * clamp((bu + 0.06) * 14)); } }
     // Mund: feine Linie mit betonten Winkeln, bei vollen Lippen ein Hauch Farbe
-    const mx = x / F.mw, amx = Math.abs(mx), curve = F.smile * 0.055 * mx * mx, tint = clamp((F.full - 0.55) * 1.5) * 0.62;
+    const mx = x / F.mw, amx = Math.abs(mx), curve = F.smile * 0.055 * mx * mx + F.smirk * 0.050 * Math.max(mx, 0) ** 1.6, tint = clamp((F.full - 0.55) * 1.5) * 0.62;
     if (F.mouth > 0.08) {
       const M = F.mouth, c = (y - my + 0.070 * M) / (0.04 + 0.110 * M), wide = F.mw * (0.62 + 0.26 * M) * (1 - 0.22 * clamp(-c)), q = (x / wide) ** 2 + (c > 0 ? c ** 4 : c * c);   // oben gerade, unten rund
       if (q < 1.6) { lay(line, edge(q - 1.14, 0.08)); lay([0.42, 0.10, 0.14], edge(q - 0.92, 0.06)); if (c > 0.42 && M > 0.35) lay([1, 0.98, 0.98], edge(q - 0.84, 0.05)); if (c < -0.20) lay([0.88, 0.42, 0.44], edge((x / (wide * 0.7)) ** 2 + ((c + 0.75) / 0.52) ** 2 - 1, 0.10) * edge(q - 0.88, 0.05)); }
