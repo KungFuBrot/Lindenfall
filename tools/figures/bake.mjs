@@ -14,7 +14,7 @@ import { sheets } from './modules.mjs';
 const SELF = fileURLToPath(import.meta.url), HERE = path.dirname(SELF);
 const TRIAL = process.env.FIGOUT;
 const OUT = TRIAL ?? path.join(HERE, '../../assets/figures');
-const MAX_WIDTH = 2048;   // breitere Blätter machen auf Handys Ärger
+const MAX_WIDTH = 2048, LIMIT = 4096;   // mehr als LIMIT Bildpunkte je Seite können viele Handys nicht
 
 /** Kleinstes Rechteck [x, y, w, h] um alles Gemalte, mit einem Pixel Rand gegen
  *  Durchscheinen der Nachbarn. Leere Bilder werden 2 x 2 groß. */
@@ -29,14 +29,15 @@ function bounds(d, w, h) {
 }
 
 /** Ordnet die Rechtecke in Regalen an, hohe zuerst. Liefert Plätze und Blattgröße. */
-function pack(rects) {
+function pack(rects, wide = MAX_WIDTH) {
   const widest = Math.max(...rects.map(r => r[2])), area = rects.reduce((a, r) => a + (r[2] + 1) * (r[3] + 1), 0);
-  const W = Math.min(Math.max(widest, Math.ceil(Math.sqrt(area * 1.15))), Math.max(MAX_WIDTH, widest)), at = [];
+  const W = Math.min(Math.max(widest, Math.ceil(Math.sqrt(area * 1.15))), Math.max(wide, widest)), at = [];
   let x = 0, y = 0, tall = 0, right = 0;
   for (const i of rects.map((_, i) => i).sort((a, b) => rects[b][3] - rects[a][3])) {
     const [, , w, h] = rects[i]; if (x + w > W) { x = 0; y += tall + 1; tall = 0; }
     at[i] = [x, y]; x += w + 1; right = Math.max(right, x - 1); tall = Math.max(tall, h);
   }
+  if (y + tall > LIMIT && wide < LIMIT) return pack(rects, LIMIT);
   return [at, right, y + tall];
 }
 
