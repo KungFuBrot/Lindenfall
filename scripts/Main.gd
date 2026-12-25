@@ -28,8 +28,8 @@ func _ready() -> void:
 	# allen Szenen bestehen und speist die Input-Actions ein.
 	touch = TouchControls.new()
 	add_child(touch)
-	set_process(OS.has_feature("web"))
-	if OS.has_feature("web"):
+	set_process(Kit3D.adaptive())
+	if Kit3D.adaptive():
 		# Eine Stufe über der zuletzt nötigen beginnen: so holt sich ein schnelleres
 		# Gerät das bessere Bild zurück.
 		Kit3D.save_power(get_tree(), maxi(GameState.thrift - 1, 0))
@@ -40,6 +40,19 @@ func _ready() -> void:
 	else:
 		show_title()
 
+## Zurück-Taste von Android: wirkt wie "B", auf dem Titelbild beendet sie das Spiel.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if current_screen is Title and not (current_screen as Title).panel_open():
+		get_tree().quit()
+		return
+	for pressed: bool in [true, false]:
+		var ev := InputEventAction.new()
+		ev.action = "cancel"
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+
 var _slow := 0           # Sekunden in Folge zu langsam bzw. flüssig
 var _good := 0
 var _frames := 0
@@ -47,7 +60,7 @@ var _span := 0.0
 var _fps_before := 0.0   # Bildrate vor dem letzten Herunterschalten
 var _useless := 0        # so oft hat es nichts gebracht
 
-## Nur im Web: läuft das Spiel zwei Sekunden lang unter 52 Bildern je Sekunde,
+## Nur im Web und auf dem Handy: läuft das Spiel zwei Sekunden lang unter 52 Bildern je Sekunde,
 ## schaltet die Sparstufe hoch (Kit3D.LEVELS), bis es flüssig ist. Bringt das
 ## dreimal nichts, bremst etwas anderes (etwa der Energiesparmodus des Browsers),
 ## und das volle Bild kehrt zurück. Lange Bilder zählen nicht: Laden, anderer Tab,

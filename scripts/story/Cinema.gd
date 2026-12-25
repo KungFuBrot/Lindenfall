@@ -92,7 +92,7 @@ func _ready() -> void:
 	_card = Fx.headline("", 26, Color(1.0, 0.90, 0.72), 238, 0)
 	ui.add_child(_card)
 	var pad := TouchControls.on_screen(get_tree())
-	var hint := Fx.headline("A: Next    B: Skip" if pad else "Z: Next    X: Skip", 14, Color(0.72, 0.74, 0.88, 0.8), 14, 4)
+	var hint := Fx.headline(TouchControls.named(get_tree(), "Z: Next    X: Skip"), 14, Color(0.72, 0.74, 0.88, 0.8), 14, 4)
 	hint.custom_minimum_size.x = 0
 	hint.position.x = 24.0 if pad else 792.0
 	ui.add_child(hint)
@@ -127,6 +127,13 @@ func _process(delta: float) -> void:
 		_shake = move_toward(_shake, 0.0, delta * 0.35)
 		cam.position = _cam_at + Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake
 	beat.emit()
+
+## Auswahl auch durch Antippen.
+func _input(event: InputEvent) -> void:
+	var hit := -1 if _over else TouchControls.row_hit(get_tree(), event, _choices)
+	if hit >= 0:
+		_point(hit)
+		_answered.emit(hit)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _over:

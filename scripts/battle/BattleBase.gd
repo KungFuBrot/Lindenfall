@@ -70,6 +70,7 @@ var msg_label: Label
 var command_panels: Array[Control] = []   # Menü- und Gruppenfeld (im Kino-Bild ausgeblendet)
 var menu_box: VBoxContainer
 var menu_scroll_c: ScrollContainer   # scrollbarer Rahmen um das Auswahlmenü
+var _pressed_at := Vector2.INF        # wo der Finger aufgesetzt hat
 var menu_rows: Array = []            # aktuelle Zeilen-Labels (für Auto-Scroll)
 var party_box: VBoxContainer
 var cursor: Polygon2D

@@ -8,6 +8,8 @@ func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui_layer = layer
+	get_tree().call_group("touch_pad", "fight_mode", true)
+	tree_exiting.connect(func() -> void: get_tree().call_group("touch_pad", "fight_mode", false))
 	# Tiefenunschärfe, Farbstimmung und dunkler Rand: nur die Bühne, die Fenster
 	# kommen später obendrauf.
 	var pal := _palette()
@@ -399,10 +401,18 @@ func _build_menu_rows() -> void:
 	for c in menu_box.get_children():
 		c.queue_free()
 	menu_rows = []
+	# Zum Antippen braucht jede Zeile Platz für einen Finger.
+	var big := TouchControls.on_screen(get_tree())
+	var tall := 210.0 if big else 128.0
+	menu_scroll_c.custom_minimum_size.y = tall
+	command_panels[0].custom_minimum_size.y = tall + 20.0
+	command_panels[0].size.y = tall + 20.0
+	command_panels[0].position.y = 508.0 - tall
 	for i in current_menu.size():
 		var l := Label.new()
-		l.add_theme_font_size_override("font_size", 17)
-		l.custom_minimum_size = Vector2(444, 0)
+		l.add_theme_font_size_override("font_size", 18 if big else 17)
+		l.custom_minimum_size = Vector2(444, 42 if big else 0)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_theme_constant_override("line_spacing", 0)
 		menu_box.add_child(l)
@@ -465,7 +475,7 @@ func _pick_enemy() -> int:
 	menu_index = 0
 	ui_state = "target"
 	_update_cursor()
-	_say("Choose a target (Z: OK, X: Back)")
+	_say("Tap a target (B: Back)" if TouchControls.on_screen(get_tree()) else "Choose a target (Z: OK, X: Back)")
 	await _choice_made
 	cursor.visible = false
 	_clear_outlines()
@@ -532,19 +542,62 @@ func _item_menu(h: Dictionary) -> bool:
 	await _wait(0.8)
 	return true
 
+## Antippen oder Anklicken. Gewählt wird erst beim Loslassen, damit sich eine lange
+## Liste mit dem Finger rollen lässt.
+func _input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	if click == null or click.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if click.pressed:
+		_pressed_at = click.position
+	elif click.position.distance_to(_pressed_at) < 14.0:
+		if ui_state == "menu":
+			_tap_menu(click.position)
+		elif ui_state == "target":
+			_tap_enemy(click.position)
+
+func _tap_menu(at: Vector2) -> void:
+	if not menu_scroll_c.get_global_rect().has_point(at):
+		return
+	for i in menu_rows.size():
+		if not (menu_rows[i] as Control).get_global_rect().has_point(at):
+			continue
+		if menu_dim.has(i):
+			AudioManager.play_sfx("error")
+			return
+		menu_index = i
+		_refresh_menu_highlight()
+		_choose(i)
+		return
+
+## Trifft der Finger mehrere Gegner, zählt der mit der näheren Mitte.
+func _tap_enemy(at: Vector2) -> void:
+	var best := -1
+	var near := INF
+	for i: int in current_menu:
+		var s: Sprite2D = enemies[i]["sprite"]
+		var box := s.get_global_transform_with_canvas() * s.get_rect()
+		var d := box.get_center().distance_to(at)
+		if box.grow(16.0).has_point(at) and d < near:
+			near = d
+			best = i
+	if best >= 0:
+		_choose(best)
+
+func _choose(what: int) -> void:
+	choice = what
+	AudioManager.play_sfx("menu")
+	_choice_made.emit()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if ui_state == "menu":
 		if event.is_action_pressed("move_up"): _menu_move(-1)
 		elif event.is_action_pressed("move_down"): _menu_move(1)
 		elif event.is_action_pressed("confirm"):
-			choice = menu_index
-			AudioManager.play_sfx("menu")
-			_choice_made.emit()
+			_choose(menu_index)
 		elif event.is_action_pressed("cancel"):
 			# B / X ist immer Zurück bzw. Überspringen.
-			choice = -1
-			AudioManager.play_sfx("menu")
-			_choice_made.emit()
+			_choose(-1)
 	elif ui_state == "target":
 		if event.is_action_pressed("move_up") or event.is_action_pressed("move_left"):
 			menu_index = (menu_index - 1 + current_menu.size()) % current_menu.size()
@@ -555,9 +608,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			AudioManager.play_sfx("menu")
 			_update_cursor()
 		elif event.is_action_pressed("confirm"):
-			choice = current_menu[menu_index]
-			AudioManager.play_sfx("menu")
-			_choice_made.emit()
+			_choose(current_menu[menu_index])
 		elif event.is_action_pressed("cancel"):
 			choice = -1
 			_choice_made.emit()

@@ -22,6 +22,7 @@ const CREDIT_LINES := [
 	["\"JRPG Music Packs 1-5\" by Juhani Junkala (SubspaceAudio), CC0", 13, "body"],
 	["Sound effects by Kenney and artisticdude, CC0", 13, "body"],
 	["Fonts \"Lato\" by Lukasz Dziedzic and \"DotGothic16\" by Fontworks Inc., SIL OFL 1.1", 13, "body"],
+	["Made with Godot Engine, MIT license (godotengine.org/license)", 13, "body"],
 	["Z / X: Close", 13, "dim"],
 ]
 const CREDIT_INK := {"head": Color(0.66, 0.86, 1.0), "sec": Color(0.65, 0.88, 1.0),
@@ -35,6 +36,7 @@ var credits_panel: PanelContainer
 var pad_label: Label
 var debug_label: Label
 var settings_index := 0
+var _hints := {}   # Tastenhinweis -> Wortlaut, siehe TouchControls.named
 var ui: CanvasLayer
 var shade: TextureRect
 var _locked := false
@@ -72,10 +74,15 @@ func _build_ui() -> void:
 	var blue := Color(0.66, 0.86, 1.0)
 	var pale := Color(0.75, 0.75, 0.9)
 	help_panel = _panel(Vector2(300, 210), 360, 8)
-	for e: Array in [["— Controls —", 20, blue], ["Arrow keys / WASD — Move", 17, Color.WHITE],
-			["Z / Enter / Space — Confirm, Talk", 17, Color.WHITE], ["X / Esc — Cancel", 17, Color.WHITE],
-			["On mobile: on-screen buttons", 15, pale], ["Z: Close", 15, pale]]:
-		_line(help_panel, e[0], e[1], e[2])
+	var moves := ["Arrow keys / WASD — Move", "Z / Enter / Space — Confirm, Talk", "X / Esc — Cancel",
+		"On mobile: on-screen buttons"]
+	if OS.has_feature("mobile"):
+		moves = ["Arrow buttons — Move", "A — Confirm, Talk", "B / Back — Cancel", "Two fingers work at the same time"]
+	_line(help_panel, "— Controls —", 20, blue)
+	for i in 3:
+		_line(help_panel, moves[i], 17, Color.WHITE)
+	_line(help_panel, moves[3], 15, pale)
+	_line(help_panel, "Z / X: Close", 15, pale)
 	settings_panel = _panel(Vector2(300, 220), 360, 10)
 	_line(settings_panel, "— Settings —", 20, blue)
 	pad_label = _line(settings_panel, "", 18, Color.WHITE)
@@ -93,6 +100,13 @@ func _build_ui() -> void:
 	# Mit gesetztem CREDITSHOT steht die Tafel gleich offen — so erwischt die
 	# Screenshot-Tour sie, ohne dass jemand das Menü bedienen muss.
 	credits_panel.visible = OS.get_environment("CREDITSHOT") != ""
+	_redraw_menu()
+
+## Öffnet oder schließt eine Tafel zum Lesen; das Steuerkreuz läge sonst auf dem Text.
+func _show(panel: PanelContainer, on: bool) -> void:
+	AudioManager.play_sfx("menu")
+	panel.visible = on
+	get_tree().call_group("touch_pad", "show_cross", not on)
 
 ## Tafel über dem Titelbild, anfangs verborgen; _line füllt sie Zeile für Zeile.
 func _panel(pos: Vector2, wide: float, gap: int) -> PanelContainer:
@@ -113,7 +127,12 @@ func _line(panel: PanelContainer, text: String, size: int, color: Color) -> Labe
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel.get_child(0).add_child(l)
+	if "Z" in text and ":" in text:
+		_hints[l] = text
 	return l
+
+func panel_open() -> bool:
+	return help_panel.visible or settings_panel.visible or credits_panel.visible
 
 func _refresh_settings_labels() -> void:
 	var pcur := "> " if settings_index == 0 else "   "
@@ -205,6 +224,8 @@ static func logo(board: Node) -> void:
 func _redraw_menu() -> void:
 	var pad := TouchControls.on_screen(get_tree())
 	shade.size.x = 860.0 if pad else 560.0
+	for l: Label in _hints:
+		l.text = TouchControls.named(get_tree(), _hints[l])
 	for i in menu_labels.size():
 		var l: Label = menu_labels[i]
 		var selected := i == menu_index
@@ -213,18 +234,32 @@ func _redraw_menu() -> void:
 		l.add_theme_color_override("font_color",
 			Color(1.0, 0.80, 0.56) if selected else Color(0.72, 0.70, 0.82))
 
+## Menüzeilen lassen sich auch antippen oder anklicken.
+func _input(event: InputEvent) -> void:
+	if _locked or help_panel.visible or credits_panel.visible:
+		return
+	if settings_panel.visible:
+		var row := TouchControls.row_hit(get_tree(), event, [pad_label, debug_label])
+		if row >= 0:
+			settings_index = row
+			_toggle_setting()
+		return
+	var hit := TouchControls.row_hit(get_tree(), event, menu_labels)
+	if hit >= 0:
+		menu_index = hit
+		_redraw_menu()
+		_open_entry()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _locked:
 		return
 	if help_panel.visible:
 		if event.is_action_pressed("confirm") or event.is_action_pressed("cancel"):
-			AudioManager.play_sfx("menu")
-			help_panel.visible = false
+			_show(help_panel, false)
 		return
 	if credits_panel.visible:
 		if event.is_action_pressed("confirm") or event.is_action_pressed("cancel"):
-			AudioManager.play_sfx("menu")
-			credits_panel.visible = false
+			_show(credits_panel, false)
 		return
 	if settings_panel.visible:
 		if event.is_action_pressed("move_up") or event.is_action_pressed("move_down"):
@@ -233,14 +268,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			settings_index = (settings_index + step + 2) % 2
 			_refresh_settings_labels()
 		elif event.is_action_pressed("confirm"):
-			# Ausgewählte Einstellung umschalten (sofort angewendet + gespeichert)
-			AudioManager.play_sfx("buy")
-			if settings_index == 0:
-				GameState.set_touch_pad(not GameState.touch_pad)
-				_redraw_menu()
-			else:
-				GameState.set_debug_mode(not GameState.debug_mode)
-			_refresh_settings_labels()
+			_toggle_setting()
 		elif event.is_action_pressed("cancel"):
 			AudioManager.play_sfx("menu")
 			settings_panel.visible = false
@@ -254,19 +282,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		menu_index = (menu_index + 1) % MENU_ITEMS.size()
 		_redraw_menu()
 	elif event.is_action_pressed("confirm"):
-		match menu_index:
-			0:
-				_locked = true
-				AudioManager.play_sfx("buy")
-				start_game.emit()
-			1:
-				AudioManager.play_sfx("menu")
-				help_panel.visible = true
-			2:
-				AudioManager.play_sfx("menu")
-				settings_index = 0
-				_refresh_settings_labels()
-				settings_panel.visible = true
-			3:
-				AudioManager.play_sfx("menu")
-				credits_panel.visible = true
+		_open_entry()
+
+## Schaltet die gewählte Einstellung um (sofort angewendet und gespeichert).
+func _toggle_setting() -> void:
+	AudioManager.play_sfx("buy")
+	if settings_index == 0:
+		GameState.set_touch_pad(not GameState.touch_pad)
+		_redraw_menu()
+	else:
+		GameState.set_debug_mode(not GameState.debug_mode)
+	_refresh_settings_labels()
+
+func _open_entry() -> void:
+	match menu_index:
+		0:
+			_locked = true
+			AudioManager.play_sfx("buy")
+			start_game.emit()
+		1:
+			_show(help_panel, true)
+		2:
+			AudioManager.play_sfx("menu")
+			settings_index = 0
+			_refresh_settings_labels()
+			settings_panel.visible = true
+		3:
+			_show(credits_panel, true)

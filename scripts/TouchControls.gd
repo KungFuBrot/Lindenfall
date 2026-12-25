@@ -16,9 +16,14 @@ var _root: Control     # enthält D-Pad + Aktionsknöpfe (per Button ein-/ausble
 var _toggle: Button     # bleibt immer sichtbar, schaltet die Pads um
 var _pads_visible := true
 var _cross: Array[Button] = []
-var _scene := false
-var _steer := false
+var _yes: Button        # "A"
+var _no: Button         # "B"
+var _talk := false      # Gesprächsband offen
+var _scene := false     # Zwischenszene
+var _steer := false     # … mit Auswahl
+var _fight := false     # Kampf: Menü und Gegner werden angetippt
 var _held := {}        # action -> bool, verhindert doppelte Press/Release
+var _fingers := {}     # Fingernummer -> Knopf, den er hält
 
 func _ready() -> void:
 	# Über dem Spiel, aber unter der Fade-/Übergangs-Ebene (layer 100).
@@ -46,7 +51,10 @@ var _tap_times: Array = []
 ## Bildschirm-Tipps es zurück — sonst wäre ein reines Touch-Gerät dauerhaft
 ## ausgesperrt (die Einstellung überlebt ja Neustarts).
 func _input(event: InputEvent) -> void:
-	if visible or not (event is InputEventScreenTouch) or not event.pressed:
+	if visible:
+		_follow_finger(event)
+		return
+	if not (event is InputEventScreenTouch) or not event.pressed:
 		return
 	var now := Time.get_ticks_msec()
 	_tap_times.append(now)
@@ -55,6 +63,45 @@ func _input(event: InputEvent) -> void:
 	if _tap_times.size() >= 5:
 		_tap_times.clear()
 		GameState.set_touch_pad(true)
+
+## Jeder Finger hält seinen eigenen Knopf (laufen und zugleich "A"); auf dem
+## Steuerkreuz darf er von einer Richtung zur nächsten gleiten. Die Knöpfe selbst
+## kennen nur einen Finger, sie bleiben für die Maus zuständig.
+func _follow_finger(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_let_go(event.index)
+		var b: Button = _button_at(event.position) if event.pressed else null
+		if b != null:
+			_hold(event.index, b)
+	elif event is InputEventScreenDrag and _fingers.has(event.index):
+		var b := _button_at(event.position)
+		var now: Button = _fingers[event.index]
+		if b != null and b != now and b.has_meta("arrow") and now.has_meta("arrow"):
+			_let_go(event.index)
+			_hold(event.index, b)
+
+func _button_at(at: Vector2) -> Button:
+	for b: Button in _root.get_children():
+		if b.is_visible_in_tree() and b.get_global_rect().has_point(at):
+			return b
+	return null
+
+func _hold(finger: int, b: Button) -> void:
+	_fingers[finger] = b
+	_light(b, true)
+	_press(b.get_meta("action"))
+
+func _let_go(finger: int) -> void:
+	if not _fingers.has(finger):
+		return
+	var b: Button = _fingers[finger]
+	_fingers.erase(finger)
+	_light(b, false)
+	_release(b.get_meta("action"))
+
+func _light(b: Button, on: bool) -> void:
+	for state: String in ["normal", "hover"]:
+		b.add_theme_stylebox_override(state, b.get_meta("lit" if on else "calm"))
 
 func _build() -> void:
 	_root = Control.new()
@@ -115,12 +162,45 @@ static func on_screen(tree: SceneTree) -> bool:
 	var pad := tree.get_first_node_in_group("touch_pad") as TouchControls
 	return pad != null and pad.visible and pad._pads_visible
 
+## Tastenhinweise: mit Bildschirmknöpfen heißen Z und X dort A und B.
+static func named(tree: SceneTree, text: String) -> String:
+	if not on_screen(tree):
+		return text
+	return text.replace("Z / X:", "A:").replace("Z:", "A:").replace("X:", "B:")
+
+## Welche der untereinander stehenden Zeilen wurde angetippt oder angeklickt? -1 = keine.
+## Tippen auf einen Bildschirmknopf zählt nicht.
+static func row_hit(tree: SceneTree, event: InputEvent, rows: Array) -> int:
+	var click := event as InputEventMouseButton
+	if click == null or click.button_index != MOUSE_BUTTON_LEFT or not click.pressed:
+		return -1
+	var pad := tree.get_first_node_in_group("touch_pad") as TouchControls
+	if pad != null and pad.covers(click.position):
+		return -1
+	for i in rows.size():
+		if (rows[i] as Control).get_global_rect().grow_individual(30, 0, 60, 0).has_point(click.position):
+			return i
+	return -1
+
+func covers(at: Vector2) -> bool:
+	return visible and (_button_at(at) != null or _toggle.get_global_rect().has_point(at))
+
 ## In Gesprächen weicht alles außer "A" den Porträts.
 func show_cross(on: bool) -> void:
+	_talk = not on
+	_arrange()
+
+## Im Kampf läge das Kreuz auf dem Menü. Dort wird getippt, es bleibt nur "B".
+func fight_mode(on: bool) -> void:
+	_fight = on
+	_arrange()
+
+func _arrange() -> void:
 	for b: Button in _cross:
-		b.visible = _steer if _scene else on
-		if _scene and b.text == "B":
-			b.visible = true
+		b.visible = _steer if _scene else not (_talk or _fight)
+	_no.visible = _scene or not _talk
+	_no.position = Vector2(VW - 12 - BTN, 296) if _fight else _no.get_meta("home")
+	_yes.visible = _talk or not _fight
 
 ## Zwischenszenen: nur "A" und "B" (überspringen); das Kreuz erscheint allein,
 ## wenn etwas auszuwählen ist.
@@ -159,13 +239,22 @@ func _make(x: int, y: int, label: String, action: String, tint := Color(0.55, 0.
 	b.add_theme_color_override("font_pressed_color", Color.WHITE)
 	b.add_theme_color_override("font_hover_color", Color(1, 1, 1, 0.92))
 
+	b.set_meta("action", action)
+	b.set_meta("calm", normal)
+	b.set_meta("lit", pressed)
 	b.button_down.connect(_press.bind(action))
 	b.button_up.connect(_release.bind(action))
 	_root.add_child(b)
 
-	if action != "confirm":
+	b.set_meta("home", b.position)
+	if action == "confirm":
+		_yes = b
+	elif action == "cancel":
+		_no = b
+	else:
 		_cross.append(b)
 	if arrow != Vector2.ZERO:
+		b.set_meta("arrow", arrow)
 		_add_arrow(b, arrow)
 
 ## Zeichnet ein Pfeil-Dreieck mittig in einen Knopf (statt eines Schrift-Glyphs,

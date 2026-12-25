@@ -38,7 +38,7 @@ eigenen Werkzeugen gebacken (`tools/figures`, `tools/bake_textures.mjs`).
 | `scripts/AudioManager.gd` | Musik aus Dateien, zwei Synth-Jingles (Sieg, Niederlage), Geräusche mit wechselnden Fassungen |
 | `scripts/Fx.gd` | Shader (Figuren, Wasser, Dissolve, Stoßwelle), Oberflächen-Stile, Schriftzeilen |
 | `scripts/SpriteFactory.gd` | Kleinteile: weiche Kreise, Verläufe, Vignette, Partikelbilder, drei Requisiten |
-| `scripts/TouchControls.gd` | Bildschirm-Pad für Mobile |
+| `scripts/TouchControls.gd` | Bildschirm-Pad für Mobile, Antippen von Zeilen (`row_hit`) |
 
 ### Battle-Vererbungskette (`scripts/battle/` + `scripts/Battle.gd`)
 
@@ -134,6 +134,20 @@ Danach Editor-Lauf. `play_sfx(id)` sucht dort zuerst, dann in `assets/sfx`.
   2 Rautenraster (Kampf); `_fade` bleibt für Titel/Intro/Abspann.
 - Prüfbilder: `MENUSHOT` (Fähigkeiten-Menü), `CREDITSHOT=1` zusammen mit
   `SHOT` (Credits-Tafel).
+
+### Handy und Touch (Android-App, Web)
+
+- Jeder Finger hält seinen eigenen Knopf (`_follow_finger`), das Kreuz erlaubt Gleiten.
+  Neue Listen über `TouchControls.row_hit` antippbar machen, Tastenhinweise über
+  `TouchControls.named` schreiben (dort heißen Z und X dann A und B).
+- Im Kampf blendet `fight_mode` Kreuz und "A" aus, sie lägen auf dem Menü: Zeilen und Gegner
+  werden angetippt, die Zeilen sind höher, solange die Knöpfe sichtbar sind.
+- `Kit3D.adaptive()`: Web und Handy regeln die Bildqualität selbst herunter.
+- Android-Zurück wirkt wie "B" und beendet nur auf dem Titelbild (`Main._notification`).
+- Kein Emulator auf dem Rechner. Ersatz: `FORCE_TOUCH=1` mit `--resolution 1200x540` und
+  Skripten, die `InputEventScreenTouch` schicken; Handy-Zweige testet eine `override.cfg` mit
+  `_custom_features="mobile"` neben den aus der APK entpackten Spieldaten (`assets/`).
+- App-Symbol und `icon.png` kommen aus `tools/bake_icon.gd` (nach neuem Helen-Porträt neu backen).
 
 ### 3D-Kulissen (`scripts/hd2d/`)
 
@@ -333,9 +347,10 @@ $env:SHOT = "$env:TEMP\pck"; godot --rendering-method gl_compatibility --main-pa
 # Web-Export (Ziel web/, wird per GitHub Action auf GitHub Pages ausgeliefert):
 godot --headless --path . --export-release "Web"
 
-# Download-Fassung für Windows samt Lizenztexten -> build/Lindenfall-<version>-windows.zip
-# (danach daraus starten und mit AUTOPLAY prüfen, dann `gh release create`):
-node tools/release.mjs alpha-0.5
+# Download-Fassungen (Windows-ZIP samt Lizenztexten, Android-APK) -> build/. Danach daraus
+# starten und mit AUTOPLAY prüfen, dann `gh release create`. Ohne eigenen Schlüssel in
+# ~/keys/lindenfall entsteht nur eine Android-Testfassung; Schlüssel nie ins Repo:
+node tools/release.mjs alpha-0.6            # nur eine: … alpha-0.6 android
 ```
 
 ## Sitzungsende-Workflow

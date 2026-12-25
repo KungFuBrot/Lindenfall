@@ -60,7 +60,7 @@ func _build_text() -> void:
 		tw.tween_interval(0.6 + i * 0.7)
 		tw.tween_property(l, "modulate:a", 1.0, 0.8)
 	# Hinweis zum Neustart erscheint zuletzt und blinkt sanft
-	var hint := Fx.headline("Z: Begin a new adventure", 17, Color(0.8, 0.8, 0.9), 502, 5)
+	var hint := Fx.headline(TouchControls.named(get_tree(), "Z: Begin a new adventure"), 17, Color(0.8, 0.8, 0.9), 502, 5)
 	hint.modulate.a = 0.0
 	layer.add_child(hint)
 	var ht := hint.create_tween()

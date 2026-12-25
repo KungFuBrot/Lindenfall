@@ -1,7 +1,7 @@
 # Lindenfall
 
 > Hobby project. **Play in the browser:** https://kungfubrot.github.io/Lindenfall/
-> **Download for Windows:** https://github.com/KungFuBrot/Lindenfall/releases/latest
+> **Download for Windows and Android:** https://github.com/KungFuBrot/Lindenfall/releases/latest
 
 ![Title screen: the three companions and the wolf Yuki at the old linden tree](docs/screenshot.png)
 
@@ -35,7 +35,7 @@ Or import `Lindenfall/project.godot` in the editor and press **F5**.
 | Z / Enter / Space | Confirm, talk, buy |
 | X / Escape | Cancel, back, skip scene, switch companion (Hate Fortress) |
 
-On devices without a keyboard an on-screen pad appears.
+On devices without a keyboard an on-screen pad appears. Menus and enemies can also be tapped.
 
 ## Story
 

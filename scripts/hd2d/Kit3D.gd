@@ -26,9 +26,21 @@ const LEVELS := [
 ]
 static var thrift := 0   # laufende Stufe
 
+## Browser und Handys regeln das Bild selbst herunter, wenn es ruckelt (Main._process).
+static func adaptive() -> bool:
+	return OS.has_feature("web") or OS.has_feature("mobile")
+
+## Als App lässt sich die Zeichenfläche nicht begrenzen. Dort rechnet nur die Kulisse
+## so grob, als hätte das Bild "height" Zeilen; Figuren im Kampf und Schrift bleiben scharf.
+static func coarser(scale: float, height: int, rows: int) -> float:
+	return scale if height == 0 else scale * minf(1.0, float(height) / rows)
+
 static func save_power(tree: SceneTree, level: int) -> void:
 	thrift = level
-	tree.root.scaling_3d_scale = LEVELS[level]["scale"]
+	var scale: float = LEVELS[level]["scale"]
+	if OS.has_feature("mobile"):
+		scale = coarser(scale, LEVELS[level]["height"], tree.root.size.y)
+	tree.root.scaling_3d_scale = scale
 	for l: DirectionalLight3D in tree.get_nodes_in_group("sun"):
 		_moonlight(l)
 	for e: WorldEnvironment in tree.get_nodes_in_group("air"):

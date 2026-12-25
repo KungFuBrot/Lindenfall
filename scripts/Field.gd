@@ -423,6 +423,20 @@ func _walk(delta: float) -> void:
 	else:
 		stride = 0.0
 
+## Antworten und Waren lassen sich auch antippen; im Laden kauft erst der zweite Tipp.
+func _input(event: InputEvent) -> void:
+	if state == "ask":
+		var hit := TouchControls.row_hit(get_tree(), event, ask_labels.slice(1))
+		if hit >= 0:
+			_ask_point(hit)
+			_ask_done()
+	elif state == "shop":
+		var hit := TouchControls.row_hit(get_tree(), event, shop_labels.map(func(e: Array) -> Label: return e[0]))
+		if hit >= 0 and hit != shop_index:
+			_shop_move(hit - shop_index)
+		elif hit >= 0:
+			_shop_buy()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if state == "ask":
 		if event.is_action_pressed("move_up"): _ask_point(ask_index - 1)
@@ -707,7 +721,7 @@ func _build_ui() -> void:
 	var svb := VBoxContainer.new()
 	shop_panel.add_child(svb)
 	var title := Label.new()
-	title.text = "— Greta's Shop —   (Z: Buy, X: Back)"
+	title.text = TouchControls.named(get_tree(), "— Greta's Shop —   (Z: Buy, X: Back)")
 	title.add_theme_font_size_override("font_size", 16)
 	svb.add_child(title)
 	shop_gold = Label.new()
