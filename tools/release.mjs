@@ -2,7 +2,7 @@
 // Ergebnis: build/Lindenfall-<version>-windows.zip. Braucht die Windows-Vorlage
 // von Godot 4.7 (windows_release_x86_64.exe im Ordner export_templates).
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const version = process.argv[2];
@@ -24,6 +24,12 @@ rmSync(game, { recursive: true, force: true });
 rmSync(zip, { force: true });
 mkdirSync(join(game, "licenses"), { recursive: true });
 writeFileSync(join(build, ".gdignore"), "");
+
+// Dieselbe Nummer in die Eigenschaften der EXE schreiben (alpha-0.5 -> 0.5.0.0).
+const digits = [...(version.match(/\d+/g) ?? []), 0, 0, 0, 0].slice(0, 4).join(".");
+const presets = join(root, "export_presets.cfg");
+writeFileSync(presets, readFileSync(presets, "utf8")
+	.replace(/(application\/(?:file|product)_version=)"[^"]*"/g, `$1"${digits}"`));
 
 run(godot, ["--headless", "--path", ".", "--export-release", "Windows"]);
 run(godot, ["--headless", "--path", ".", "--script", "tools/engine_license.gd"],
