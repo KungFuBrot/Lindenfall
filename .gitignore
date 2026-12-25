@@ -4,3 +4,6 @@
 
 # Screenshot-Ablage der Debug-Touren (SHOT/SPELLSHOT/BOSSSHOT)
 shots/
+
+# Fertige Download-Fassungen (tools/release.mjs)
+build/

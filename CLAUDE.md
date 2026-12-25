@@ -332,6 +332,10 @@ $env:SHOT = "$env:TEMP\pck"; godot --rendering-method gl_compatibility --main-pa
 
 # Web-Export (Ziel web/, wird per GitHub Action auf GitHub Pages ausgeliefert):
 godot --headless --path . --export-release "Web"
+
+# Download-Fassung für Windows samt Lizenztexten -> build/Lindenfall-<version>-windows.zip
+# (danach daraus starten und mit AUTOPLAY prüfen, dann `gh release create`):
+node tools/release.mjs alpha-0.5
 ```
 
 ## Sitzungsende-Workflow
